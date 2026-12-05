@@ -22,6 +22,11 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Per-run token usage, shown live in the UI.
 - GitHub Actions CI for backend (Linux, Windows), frontend and the Rust crate.
 
+- Team mode: planner, executor and reviewer agents with a live plan checklist and review verdicts.
+- Saved workspaces, allowed workspace roots and a folder browser; workspace picker in the composer.
+- Docker: Compose stack, hardened images, CI smoke test and image scanning, GHCR release workflow, Docker guide.
+- Run again, run search, container-aware model presets.
+
 ### Fixed
 - Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.
 - Local model servers are reached directly even when HTTP(S) proxies are configured.

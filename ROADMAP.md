@@ -22,11 +22,12 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.2.0 — Multi-agent workflows
 
-- [ ] Supervisor and planner.
-- [ ] Developer, researcher, and reviewer agent templates.
-- [ ] LangGraph workflow with explicit state and bounded iterations.
-- [ ] Run history and basic checkpoint persistence.
-- [ ] Workflow trace and error reporting.
+- [x] Supervisor and planner (deterministic supervisor, LLM planner; see ADR 0008).
+- [ ] Developer, researcher, and reviewer agent templates (executor and reviewer done; researcher pending).
+- [x] Workflow with explicit state and bounded iterations (plain Python instead of LangGraph; ADR 0008).
+- [ ] Run history and basic checkpoint persistence (history done; resume after restart pending).
+- [x] Workflow trace and error reporting (agent-tagged events, plan and review in the UI).
+- [x] Saved workspaces with allowed roots and a folder browser.
 
 ## v0.3.0 — Model routing
 

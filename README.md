@@ -48,6 +48,9 @@ Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 
 Agent tools: `list_directory`, `read_file`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval).
 
+- **Two modes per task:** *Single agent* (fast) or *Team*: a planner breaks the task into steps, an executor does each step, and a reviewer checks the result with read-only tools and can send it back for one round of fixes. You see the plan as a live checklist. Approval rules are the same in both modes ([ADR 0008](docs/decisions/0008-team-workflow-without-langgraph.md)).
+- **Workspaces:** save folders by name, pick them from a list, or browse to (and create) a folder. With `AGENTFORGE_WORKSPACE_ROOTS` set (always `/workspaces` in Docker), the agent can never be pointed outside those folders.
+
 Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; shell commands can, which is why they always require approval.
 
 ## Quick start
