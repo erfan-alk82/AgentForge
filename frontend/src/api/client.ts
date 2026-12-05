@@ -1,0 +1,76 @@
+import type {
+  Approval,
+  ConnectionTest,
+  Provider,
+  ProviderInput,
+  Run,
+  Status,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Cannot reach the AgentForge backend. Is it running?");
+  }
+  if (response.status === 204) return undefined as T;
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiError(
+      response.status,
+      error?.code ?? "http_error",
+      error?.message ?? `Request failed with HTTP ${response.status}.`,
+    );
+  }
+  return body as T;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const api = {
+  status: () => request<Status>("/api/v1/status"),
+
+  listProviders: () => request<Provider[]>("/api/v1/providers"),
+  createProvider: (input: ProviderInput) =>
+    request<Provider>("/api/v1/providers", json("POST", input)),
+  updateProvider: (id: string, input: ProviderInput) =>
+    request<Provider>(`/api/v1/providers/${id}`, json("PUT", input)),
+  deleteProvider: (id: string) => request<void>(`/api/v1/providers/${id}`, json("DELETE")),
+  testProvider: (id: string) =>
+    request<ConnectionTest>(`/api/v1/providers/${id}/test`, json("POST")),
+
+  listRuns: () => request<Run[]>("/api/v1/runs"),
+  getRun: (id: string) => request<Run>(`/api/v1/runs/${id}`),
+  createRun: (input: { task: string; provider_id: string; workspace: string | null }) =>
+    request<Run>("/api/v1/runs", json("POST", input)),
+  cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
+  runEventsUrl: (id: string) => `/api/v1/runs/${id}/events`,
+
+  decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
+    request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
+};
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Something went wrong.";
+}
+

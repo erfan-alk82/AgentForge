@@ -1,0 +1,167 @@
+import {
+  Ban,
+  CheckCircle2,
+  FileText,
+  FolderOpen,
+  MessageSquare,
+  PenLine,
+  Play,
+  SquareTerminal,
+  Wrench,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
+import type { TimelineEntry, ToolEntry } from "../lib/timeline";
+import { ApprovalGate } from "./ApprovalGate";
+
+const TOOL_META: Record<string, { icon: LucideIcon; verb: string }> = {
+  list_directory: { icon: FolderOpen, verb: "Listed" },
+  read_file: { icon: FileText, verb: "Read" },
+  write_file: { icon: PenLine, verb: "Write" },
+  run_command: { icon: SquareTerminal, verb: "Run command" },
+};
+
+const PREVIEW_CHARS = 4000;
+
+const DECISION_LABEL = {
+  approved: "Approved",
+  rejected: "Rejected",
+  expired: "Not decided — run ended",
+} as const;
+
+export function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
+  return (
+    <ol className="timeline" aria-label="Run activity">
+      {entries.map((entry) => (
+        <TimelineRow key={entry.key} entry={entry} />
+      ))}
+    </ol>
+  );
+}
+
+function TimelineRow({ entry }: { entry: TimelineEntry }) {
+  switch (entry.kind) {
+    case "start":
+      return (
+        <Row icon={Play} label={<><strong>Started</strong> in <span className="mono">{entry.workspace}</span></>} />
+      );
+    case "message":
+      return (
+        <Row icon={MessageSquare} label={<strong>Agent</strong>}>
+          <p className="tl-message">{entry.text}</p>
+        </Row>
+      );
+    case "tool":
+      return <ToolRow entry={entry} />;
+    case "end":
+      return <EndRow status={entry.status} text={entry.text} />;
+  }
+}
+
+function ToolRow({ entry }: { entry: ToolEntry }) {
+  const meta = TOOL_META[entry.tool] ?? { icon: Wrench, verb: "Call" };
+  const isPending = entry.approval?.state === "pending";
+  const failed = entry.result && !entry.result.ok;
+  const isRefused = entry.approval?.state === "rejected" || entry.approval?.state === "expired";
+  const tone = isPending ? "gate" : failed || isRefused ? "error" : entry.result ? "ok" : undefined;
+  const target = describeTarget(entry);
+
+  return (
+    <Row
+      icon={meta.icon}
+      tone={tone}
+      label={
+        <>
+          <strong>{meta.verb}</strong>
+          {target && <span className="mono">{target}</span>}
+          {entry.approval && entry.approval.state !== "pending" && (
+            <span className="decision" data-approved={entry.approval.state === "approved"}>
+              {entry.approval.state === "approved" ? <CheckCircle2 size={12} aria-hidden /> : <Ban size={12} aria-hidden />}
+              {DECISION_LABEL[entry.approval.state]}
+              {entry.approval.reason ? ` — “${entry.approval.reason}”` : ""}
+            </span>
+          )}
+        </>
+      }
+    >
+      <ToolDetail entry={entry} />
+      {isPending && entry.approval && <ApprovalGate approvalId={entry.approval.id} tool={entry.tool} />}
+      {entry.result && !entry.result.rejected && <ToolOutput entry={entry} />}
+    </Row>
+  );
+}
+
+function ToolDetail({ entry }: { entry: ToolEntry }) {
+  if (entry.tool === "run_command") {
+    return <pre className="code-block">{`$ ${String(entry.args.command ?? "")}`}</pre>;
+  }
+  if (entry.tool === "write_file" && entry.approval) {
+    const content = String(entry.args.content ?? "");
+    return (
+      <details className="output" open={entry.approval.state === "pending"}>
+        <summary>File content ({content.length} characters)</summary>
+        <pre className="code-block">{truncate(content)}</pre>
+      </details>
+    );
+  }
+  return null;
+}
+
+function ToolOutput({ entry }: { entry: ToolEntry }) {
+  const result = entry.result!;
+  if (!result.ok) return <pre className="code-block code-block--error">{truncate(result.output)}</pre>;
+  const isShort = result.output.length < 160 && !result.output.includes("\n");
+  if (isShort) return <p className="tl-message">{result.output}</p>;
+  return (
+    <details className="output" open={entry.tool === "run_command"}>
+      <summary>Output</summary>
+      <pre className="code-block">{truncate(result.output)}</pre>
+    </details>
+  );
+}
+
+function EndRow({ status, text }: { status: "completed" | "failed" | "cancelled"; text: string }) {
+  const config = {
+    completed: { icon: CheckCircle2, title: "Done", tone: "ok" as const },
+    failed: { icon: XCircle, title: "Failed", tone: "error" as const },
+    cancelled: { icon: Ban, title: "Cancelled", tone: undefined },
+  }[status];
+  return (
+    <Row icon={config.icon} tone={config.tone} label={<strong>{config.title}</strong>}>
+      <div className={`result result--${status} enter`} role={status === "failed" ? "alert" : "status"}>
+        <p className="result__text">{text || (status === "cancelled" ? "The run was stopped." : "")}</p>
+      </div>
+    </Row>
+  );
+}
+
+type RowProps = {
+  icon: LucideIcon;
+  label: React.ReactNode;
+  tone?: "ok" | "error" | "gate";
+  children?: React.ReactNode;
+};
+
+function Row({ icon: Icon, label, tone, children }: RowProps) {
+  return (
+    <li className="tl-item" data-tone={tone}>
+      <span className="tl-item__icon" aria-hidden>
+        <Icon size={13} />
+      </span>
+      <div className="tl-item__body">
+        <div className="tl-item__label">{label}</div>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function describeTarget(entry: ToolEntry): string {
+  if (entry.tool === "run_command") return "";
+  const path = entry.args.path;
+  return typeof path === "string" && path ? path : entry.tool === "list_directory" ? "." : entry.tool;
+}
+
+function truncate(text: string): string {
+  return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}\n…` : text;
+}
