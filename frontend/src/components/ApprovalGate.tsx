@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ShieldAlert, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 
@@ -9,19 +9,28 @@ type Props = {
 
 const PROMPTS: Record<string, string> = {
   write_file: "The agent wants to write this file.",
+  edit_file: "The agent wants to change this file.",
   run_command: "The agent wants to run this command on your computer.",
 };
 
-/** Blocks the timeline until the user approves or rejects. A / R are shortcuts when focused. */
+/**
+ * Blocks the timeline until the user approves or rejects.
+ *
+ * Safety: the gate never takes focus by itself. Stealing focus would let a
+ * keystroke meant for something else approve an action nobody reviewed. It is
+ * scrolled into view and announced instead; the A / R shortcuts only work once
+ * the user has deliberately moved focus into the gate.
+ */
 export function ApprovalGate({ approvalId, tool }: Props) {
   const id = useId();
-  const approveRef = useRef<HTMLButtonElement>(null);
+  const gateRef = useRef<HTMLDivElement>(null);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const prompt = PROMPTS[tool] ?? "The agent wants to perform this action.";
 
   useEffect(() => {
-    approveRef.current?.focus({ preventScroll: false });
+    gateRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [approvalId]);
 
   const decide = async (decision: "approve" | "reject") => {
@@ -35,25 +44,31 @@ export function ApprovalGate({ approvalId, tool }: Props) {
     }
   };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.target instanceof HTMLInputElement || pending) return;
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const isTyping = event.target instanceof HTMLInputElement;
+    const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+    if (isTyping || hasModifier || pending) return;
     if (event.key === "a") void decide("approve");
     if (event.key === "r") void decide("reject");
   };
 
   return (
     <div
+      ref={gateRef}
       className="gate enter"
       role="group"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-hint`}
       onKeyDown={handleKeyDown}
     >
+      <p className="visually-hidden" role="status">
+        Approval needed. {prompt}
+      </p>
       <p className="gate__title" id={`${id}-title`}>
         <ShieldAlert size={16} aria-hidden /> Approval needed
       </p>
       <p className="gate__hint" id={`${id}-hint`}>
-        {PROMPTS[tool] ?? "The agent wants to perform this action."} Review it above, then decide.
+        {prompt} Review it above, then decide.
       </p>
       {error && (
         <p className="field__error" role="alert">
@@ -62,7 +77,6 @@ export function ApprovalGate({ approvalId, tool }: Props) {
       )}
       <div className="gate__actions">
         <button
-          ref={approveRef}
           type="button"
           className="btn btn--approve"
           onClick={() => void decide("approve")}

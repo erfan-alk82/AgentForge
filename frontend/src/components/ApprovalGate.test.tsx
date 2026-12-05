@@ -9,12 +9,22 @@ const json = (body: unknown, status = 200) =>
 describe("ApprovalGate", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("focuses Approve and sends the decision with the optional note", async () => {
+  it("never takes focus, so stray keystrokes cannot approve", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "ap1" }));
+    render(<ApprovalGate approvalId="ap1" tool="run_command" />);
+
+    expect(screen.getByRole("button", { name: /approve/i })).not.toHaveFocus();
+    await userEvent.keyboard("a {Enter}");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(/approval needed/i);
+  });
+
+  it("sends the decision with the optional note", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ id: "ap1" }));
     render(<ApprovalGate approvalId="ap1" tool="run_command" />);
 
     const approve = screen.getByRole("button", { name: /approve/i });
-    expect(approve).toHaveFocus();
     await userEvent.type(screen.getByLabelText(/note for the agent/i), "go ahead");
     await userEvent.click(approve);
 
@@ -28,11 +38,12 @@ describe("ApprovalGate", () => {
     expect(approve).toBeDisabled();
   });
 
-  it("supports the R shortcut and shows server errors", async () => {
+  it("supports the R shortcut once focused and shows server errors", async () => {
     const error = { error: { code: "approval_not_pending", message: "Approval is no longer pending." } };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(json(error, 409));
     render(<ApprovalGate approvalId="ap1" tool="write_file" />);
 
+    screen.getByRole("button", { name: /reject/i }).focus();
     await userEvent.keyboard("r");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer pending");
