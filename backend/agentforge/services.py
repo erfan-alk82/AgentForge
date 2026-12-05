@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import httpx
 from fastapi import Request
 
+from agentforge.agent.run_manager import RunManager
 from agentforge.config import Settings
 from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
@@ -18,22 +19,26 @@ class Services:
     storage: Storage
     http: httpx.AsyncClient
     providers: ProviderService
+    runs: RunManager
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
         storage = Storage(settings.db_path)
         http = http or httpx.AsyncClient()
+        providers = ProviderService(storage, http, settings.provider_timeout_s)
         return cls(
             settings=settings,
             storage=storage,
             http=http,
-            providers=ProviderService(storage, http, settings.provider_timeout_s),
+            providers=providers,
+            runs=RunManager(storage, providers, settings),
         )
 
     async def startup(self) -> None:
         await self.storage.fail_interrupted_runs()
 
     async def shutdown(self) -> None:
+        await self.runs.shutdown()
         await self.http.aclose()
         self.storage.close()
 

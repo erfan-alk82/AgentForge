@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from agentforge.models import ProviderKind, ProviderRecord
+from agentforge.models import (
+    ApprovalRecord,
+    ApprovalStatus,
+    ProviderKind,
+    ProviderRecord,
+    RunRecord,
+    RunStatus,
+)
 from agentforge.provider_service import ProviderInput
 
 API_KEY_HINT_CHARS = 4
@@ -86,3 +93,56 @@ class ConnectionTestOut(BaseModel):
     ok: bool
     latency_ms: int
     message: str
+
+
+Task = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
+
+
+class RunCreate(BaseModel):
+    task: Task
+    provider_id: str = Field(min_length=1, max_length=64)
+    workspace: str | None = Field(
+        default=None, max_length=1000, description="Absolute folder; default workspace if omitted."
+    )
+
+
+class RunOut(BaseModel):
+    id: str
+    task: str
+    provider_id: str
+    workspace: str
+    status: RunStatus
+    result: str | None
+    error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_record(cls, record: RunRecord) -> RunOut:
+        return cls(**record.model_dump())
+
+
+class RunEventOut(BaseModel):
+    seq: int
+    type: str
+    data: dict[str, Any]
+    created_at: datetime
+
+
+class ApprovalOut(BaseModel):
+    id: str
+    run_id: str
+    tool: str
+    arguments: dict[str, Any]
+    status: ApprovalStatus
+    created_at: datetime
+    decided_at: datetime | None
+
+    @classmethod
+    def from_record(cls, record: ApprovalRecord) -> ApprovalOut:
+        return cls(**record.model_dump())
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+    reason: str | None = Field(default=None, max_length=2000)

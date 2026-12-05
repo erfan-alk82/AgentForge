@@ -1,0 +1,207 @@
+"""Run lifecycle: start, stream events, pause for approvals, cancel."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from collections import defaultdict
+from typing import Any
+
+from agentforge.agent.loop import AgentLoop, Decision, StepLimitError
+from agentforge.agent.workspace import Workspace, WorkspaceError, validate_workspace_root
+from agentforge.config import Settings
+from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.models import (
+    ApprovalRecord,
+    ApprovalStatus,
+    RunEvent,
+    RunRecord,
+    RunStatus,
+    utcnow,
+)
+from agentforge.provider_service import ProviderService
+from agentforge.providers import ProviderError, ToolCall
+from agentforge.storage import Storage
+
+logger = logging.getLogger(__name__)
+
+TERMINAL_EVENTS = frozenset({"run.completed", "run.failed", "run.cancelled"})
+
+
+class EventBus:
+    """In-process fan-out of run events to live subscribers (SSE streams)."""
+
+    def __init__(self) -> None:
+        self._subscribers: dict[str, set[asyncio.Queue[RunEvent]]] = defaultdict(set)
+
+    def subscribe(self, run_id: str) -> asyncio.Queue[RunEvent]:
+        queue: asyncio.Queue[RunEvent] = asyncio.Queue()
+        self._subscribers[run_id].add(queue)
+        return queue
+
+    def unsubscribe(self, run_id: str, queue: asyncio.Queue[RunEvent]) -> None:
+        subscribers = self._subscribers.get(run_id)
+        if subscribers is None:
+            return
+        subscribers.discard(queue)
+        if not subscribers:
+            del self._subscribers[run_id]
+
+    def publish(self, event: RunEvent) -> None:
+        for queue in self._subscribers.get(event.run_id, ()):
+            queue.put_nowait(event)
+
+
+class RunManager:
+    def __init__(self, storage: Storage, providers: ProviderService, settings: Settings) -> None:
+        self._storage = storage
+        self._providers = providers
+        self._settings = settings
+        self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._pending: dict[str, asyncio.Future[Decision]] = {}
+        self.bus = EventBus()
+
+    # -- public API -------------------------------------------------------
+
+    async def start(self, task: str, provider_id: str, workspace: str | None) -> RunRecord:
+        record = await self._providers.get(provider_id)
+        try:
+            root = validate_workspace_root(
+                workspace or str(self._settings.default_workspace.resolve()),
+                create=workspace is None,
+            )
+        except WorkspaceError as exc:
+            raise AppError("invalid_workspace", str(exc)) from exc
+        try:
+            provider = self._providers.chat_provider(record)
+        except ProviderError as exc:
+            raise AppError(exc.code, exc.message) from exc
+
+        now = utcnow()
+        run = RunRecord(
+            id=uuid.uuid4().hex,
+            task=task,
+            provider_id=provider_id,
+            workspace=str(root),
+            status=RunStatus.RUNNING,
+            created_at=now,
+            updated_at=now,
+        )
+        await self._storage.add_run(run)
+        workspace_ = Workspace(
+            root,
+            max_output_chars=self._settings.max_tool_output_chars,
+            command_timeout_s=self._settings.command_timeout_s,
+        )
+        loop = AgentLoop(
+            provider,
+            workspace_,
+            emit=lambda kind, data: self.emit(run.id, kind, data),
+            request_approval=lambda call: self._request_approval(run.id, call),
+            max_steps=self._settings.max_agent_steps,
+        )
+        self._tasks[run.id] = asyncio.create_task(self._execute(run, loop))
+        return run
+
+    async def get(self, run_id: str) -> RunRecord:
+        run = await self._storage.get_run(run_id)
+        if run is None:
+            raise NotFoundError("run_not_found", "Run not found.")
+        return run
+
+    async def cancel(self, run_id: str) -> RunRecord:
+        run = await self.get(run_id)
+        task = self._tasks.get(run_id)
+        if run.status.is_terminal or task is None:
+            raise ConflictError("run_not_active", "Run is not active.")
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return await self.get(run_id)
+
+    async def decide(self, approval_id: str, approve: bool, reason: str | None) -> ApprovalRecord:
+        approval = await self._storage.get_approval(approval_id)
+        if approval is None:
+            raise NotFoundError("approval_not_found", "Approval not found.")
+        future = self._pending.get(approval_id)
+        if approval.status is not ApprovalStatus.PENDING or future is None or future.done():
+            raise ConflictError("approval_not_pending", "Approval is no longer pending.")
+        status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
+        await self._storage.decide_approval(approval_id, status)
+        future.set_result(Decision(approved=approve, reason=reason))
+        return approval.model_copy(update={"status": status, "decided_at": utcnow()})
+
+    async def emit(self, run_id: str, kind: str, data: dict[str, Any]) -> None:
+        self.bus.publish(await self._storage.add_event(run_id, kind, data))
+
+    async def shutdown(self) -> None:
+        tasks = list(self._tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    # -- internals --------------------------------------------------------
+
+    async def _execute(self, run: RunRecord, loop: AgentLoop) -> None:
+        await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
+        try:
+            summary = await loop.run(run.task)
+        except asyncio.CancelledError:
+            await self._finish(run.id, RunStatus.CANCELLED, "run.cancelled", {})
+        except (ProviderError, StepLimitError) as exc:
+            message = exc.message if isinstance(exc, ProviderError) else str(exc)
+            await self._finish(run.id, RunStatus.FAILED, "run.failed", {"error": message})
+        except Exception:
+            logger.exception("Run %s crashed", run.id)
+            error = "Internal error while running the agent. See server logs."
+            await self._finish(run.id, RunStatus.FAILED, "run.failed", {"error": error})
+        else:
+            await self._finish(run.id, RunStatus.COMPLETED, "run.completed", {"result": summary})
+        finally:
+            self._tasks.pop(run.id, None)
+
+    async def _finish(
+        self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any]
+    ) -> None:
+        await self._storage.update_run_status(
+            run_id, status, result=data.get("result"), error=data.get("error")
+        )
+        await self.emit(run_id, kind, data)
+
+    async def _request_approval(self, run_id: str, call: ToolCall) -> Decision:
+        approval = ApprovalRecord(
+            id=uuid.uuid4().hex,
+            run_id=run_id,
+            tool=call.name,
+            arguments=call.arguments,
+            status=ApprovalStatus.PENDING,
+            created_at=utcnow(),
+        )
+        future: asyncio.Future[Decision] = asyncio.get_running_loop().create_future()
+        self._pending[approval.id] = future
+        await self._storage.add_approval(approval)
+        await self._storage.update_run_status(run_id, RunStatus.AWAITING_APPROVAL)
+        await self.emit(
+            run_id,
+            "approval.requested",
+            {
+                "approval_id": approval.id,
+                "call_id": call.id,
+                "tool": call.name,
+                "arguments": call.arguments,
+            },
+        )
+        try:
+            decision = await future
+        except asyncio.CancelledError:
+            await self._storage.decide_approval(approval.id, ApprovalStatus.EXPIRED)
+            raise
+        finally:
+            self._pending.pop(approval.id, None)
+        await self._storage.update_run_status(run_id, RunStatus.RUNNING)
+        await self.emit(
+            run_id,
+            "approval.decided",
+            {"approval_id": approval.id, "approved": decision.approved, "reason": decision.reason},
+        )
+        return decision
