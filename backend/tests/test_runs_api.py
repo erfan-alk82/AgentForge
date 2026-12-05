@@ -145,3 +145,18 @@ def test_rejects_missing_workspace_and_unknown_provider(api: TestClient, tmp_pat
     assert missing.status_code == 400
     assert missing.json()["error"]["code"] == "invalid_workspace"
     assert unknown.status_code == 404
+
+
+def test_team_mode_is_stored_and_invalid_modes_rejected(api: TestClient, tmp_path: Path) -> None:
+    provider_id = _provider(api)
+
+    run = api.post(
+        "/api/v1/runs",
+        json={"task": "t", "provider_id": provider_id, "workspace": str(tmp_path), "mode": "team"},
+    ).json()
+    bad = api.post("/api/v1/runs", json={"task": "t", "provider_id": provider_id, "mode": "swarm"})
+
+    assert run["mode"] == "team"
+    assert api.get(f"/api/v1/runs/{run['id']}").json()["mode"] == "team"
+    assert bad.status_code == 422
+    api.post(f"/api/v1/runs/{run['id']}/cancel")

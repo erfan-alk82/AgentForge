@@ -100,7 +100,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
     root, workspace = await services.workspaces.resolve_for_run(
         body.workspace_id, body.workspace or None
     )
-    run = await services.runs.start(body.task, body.provider_id, root)
+    run = await services.runs.start(body.task, body.provider_id, root, body.mode)
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
     return RunOut.from_record(run)

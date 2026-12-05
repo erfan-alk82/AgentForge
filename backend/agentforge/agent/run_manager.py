@@ -9,8 +9,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from agentforge.agent.loop import AgentLoop, Decision, StepLimitError
+from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
 from agentforge.agent.search import load_engine
+from agentforge.agent.team import TeamWorkflow
 from agentforge.agent.workspace import Workspace
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
@@ -18,6 +19,7 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     RunEvent,
+    RunMode,
     RunRecord,
     RunStatus,
     utcnow,
@@ -68,7 +70,9 @@ class RunManager:
 
     # -- public API -------------------------------------------------------
 
-    async def start(self, task: str, provider_id: str, root: Path) -> RunRecord:
+    async def start(
+        self, task: str, provider_id: str, root: Path, mode: RunMode = RunMode.SINGLE
+    ) -> RunRecord:
         """Start a run in `root`, a folder already validated by the workspace service."""
         record = await self._providers.get(provider_id)
         try:
@@ -82,6 +86,7 @@ class RunManager:
             task=task,
             provider_id=provider_id,
             workspace=str(root),
+            mode=mode,
             status=RunStatus.RUNNING,
             created_at=now,
             updated_at=now,
@@ -93,14 +98,26 @@ class RunManager:
             command_timeout_s=self._settings.command_timeout_s,
             search_engine=self.search_engine,
         )
-        loop = AgentLoop(
-            provider,
-            workspace_,
-            emit=lambda kind, data: self.emit(run.id, kind, data),
-            request_approval=lambda call: self._request_approval(run.id, call),
-            max_steps=self._settings.max_agent_steps,
-        )
-        self._tasks[run.id] = asyncio.create_task(self._execute(run, loop))
+        emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
+        approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
+        worker: AgentLoop | TeamWorkflow
+        if mode is RunMode.TEAM:
+            worker = TeamWorkflow(
+                provider,
+                workspace_,
+                emit=emit,
+                request_approval=approve,
+                max_steps_per_agent=self._settings.max_agent_steps,
+            )
+        else:
+            worker = AgentLoop(
+                provider,
+                workspace_,
+                emit=emit,
+                request_approval=approve,
+                max_steps=self._settings.max_agent_steps,
+            )
+        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
         return run
 
     async def get(self, run_id: str) -> RunRecord:
@@ -141,7 +158,7 @@ class RunManager:
 
     # -- internals --------------------------------------------------------
 
-    async def _execute(self, run: RunRecord, loop: AgentLoop) -> None:
+    async def _execute(self, run: RunRecord, loop: AgentLoop | TeamWorkflow) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
         try:
             outcome = await self._outcome(run, loop)
@@ -150,7 +167,7 @@ class RunManager:
             self._tasks.pop(run.id, None)
 
     async def _outcome(
-        self, run: RunRecord, loop: AgentLoop
+        self, run: RunRecord, loop: AgentLoop | TeamWorkflow
     ) -> tuple[RunStatus, str, dict[str, Any]]:
         try:
             summary = await loop.run(run.task)

@@ -12,6 +12,7 @@ from agentforge.models import (
     ApprovalStatus,
     ProviderKind,
     ProviderRecord,
+    RunMode,
     RunRecord,
     RunStatus,
     WorkspaceRecord,
@@ -104,6 +105,9 @@ Task = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class RunCreate(BaseModel):
     task: Task
     provider_id: str = Field(min_length=1, max_length=64)
+    mode: RunMode = Field(
+        default=RunMode.SINGLE, description="single agent, or a planner/executor/reviewer team"
+    )
     workspace_id: str | None = Field(default=None, max_length=64)
     workspace: str | None = Field(
         default=None,
@@ -117,6 +121,7 @@ class RunOut(BaseModel):
     task: str
     provider_id: str
     workspace: str
+    mode: RunMode
     status: RunStatus
     result: str | None
     error: str | None

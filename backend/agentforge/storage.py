@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS runs (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    mode TEXT NOT NULL DEFAULT 'single'
 );
 CREATE TABLE IF NOT EXISTS events (
     run_id TEXT NOT NULL,
@@ -81,6 +82,7 @@ RUN_LIST_LIMIT = 100
 RUN_COLUMN_MIGRATIONS = (
     ("input_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("output_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("mode", "TEXT NOT NULL DEFAULT 'single'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -167,7 +169,7 @@ class Storage:
     async def add_run(self, run: RunRecord) -> RunRecord:
         await self._run(
             "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
-            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, updated_at, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -178,6 +180,7 @@ class Storage:
                 run.error,
                 run.created_at.isoformat(),
                 run.updated_at.isoformat(),
+                run.mode.value,
             ),
         )
         return run

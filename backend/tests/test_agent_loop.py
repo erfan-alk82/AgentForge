@@ -99,4 +99,4 @@ async def test_unknown_tool_and_step_limit(tmp_path: Path) -> None:
     with pytest.raises(StepLimitError):
         await _loop(provider, tmp_path, Decision(True), events).run("loop")
 
-    assert "Unknown tool" in provider.seen[1][-1].content
+    assert "is not available" in provider.seen[1][-1].content

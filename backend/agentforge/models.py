@@ -18,6 +18,11 @@ class ProviderKind(StrEnum):
     ANTHROPIC = "anthropic"
 
 
+class RunMode(StrEnum):
+    SINGLE = "single"
+    TEAM = "team"
+
+
 class RunStatus(StrEnum):
     RUNNING = "running"
     AWAITING_APPROVAL = "awaiting_approval"
@@ -52,6 +57,7 @@ class RunRecord(BaseModel):
     task: str
     provider_id: str
     workspace: str
+    mode: RunMode = RunMode.SINGLE
     status: RunStatus
     result: str | None = None
     error: str | None = None

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import platform
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, Tool
+from agentforge.agent.tools import TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
@@ -48,6 +48,17 @@ Rules:
   the outcome, without calling any tool."""
 
 
+class UsageMeter:
+    """Running token totals, shared by every agent that works on one run."""
+
+    def __init__(self) -> None:
+        self.total = Usage()
+
+    def add(self, usage: Usage) -> Usage:
+        self.total = self.total + usage
+        return self.total
+
+
 class AgentLoop:
     def __init__(
         self,
@@ -57,30 +68,42 @@ class AgentLoop:
         emit: Emit,
         request_approval: RequestApproval,
         max_steps: int,
+        tools: Sequence[Tool] = TOOLS,
+        role_prompt: str = "",
+        agent: str | None = None,
+        meter: UsageMeter | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
-        self._emit = emit
+        self._raw_emit = emit
         self._request_approval = request_approval
         self._max_steps = max_steps
-        self.usage = Usage()
+        self._tools = {tool.name: tool for tool in tools}
+        self._role_prompt = role_prompt
+        self._agent = agent
+        self._meter = meter or UsageMeter()
+
+    @property
+    def usage(self) -> Usage:
+        return self._meter.total
+
+    async def _emit(self, kind: str, data: dict[str, Any]) -> None:
+        # Tag events with the acting agent so the UI can show who did what.
+        await self._raw_emit(kind, {**data, "agent": self._agent} if self._agent else data)
 
     async def run(self, task: str) -> str:
         messages = [
             Message(role="system", content=self._system_prompt()),
             Message(role="user", content=task),
         ]
-        specs = [tool.spec for tool in TOOLS]
+        specs = [tool.spec for tool in self._tools.values()]
         for step in range(1, self._max_steps + 1):
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
-            self.usage = self.usage + turn.usage
+            total = self._meter.add(turn.usage)
             await self._emit(
                 "usage.updated",
-                {
-                    "input_tokens": self.usage.input_tokens,
-                    "output_tokens": self.usage.output_tokens,
-                },
+                {"input_tokens": total.input_tokens, "output_tokens": total.output_tokens},
             )
             if turn.text:
                 await self._emit("assistant.message", {"text": turn.text})
@@ -95,14 +118,15 @@ class AgentLoop:
         raise StepLimitError(f"Stopped after reaching the limit of {self._max_steps} steps.")
 
     def _system_prompt(self) -> str:
-        return SYSTEM_PROMPT.format(
+        base = SYSTEM_PROMPT.format(
             os=f"{platform.system()} {platform.release()}",
             shell=shell_name(),
             workspace=self._workspace.root,
         )
+        return f"{base}\n\n{self._role_prompt}" if self._role_prompt else base
 
     async def _handle_call(self, call: ToolCall) -> str:
-        tool = TOOLS_BY_NAME.get(call.name)
+        tool = self._tools.get(call.name)
         preview, preview_error = await self._preview(tool, call)
         await self._emit(
             "tool.call",
@@ -115,7 +139,10 @@ class AgentLoop:
             },
         )
         if tool is None:
-            return await self._result(call, False, f"Unknown tool '{call.name}'.")
+            available = ", ".join(self._tools)
+            return await self._result(
+                call, False, f"Tool '{call.name}' is not available. Available: {available}."
+            )
         if preview_error is not None:
             # The action cannot succeed, so don't ask the user to approve it.
             return await self._result(call, False, f"Error: {preview_error}")
