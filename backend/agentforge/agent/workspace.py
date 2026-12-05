@@ -16,6 +16,12 @@ from pathlib import Path
 
 from agentforge.agent.edits import apply_edit, unified_diff
 from agentforge.agent.errors import WorkspaceError
+from agentforge.agent.search import (
+    PythonSearchEngine,
+    SearchEngine,
+    SearchQuery,
+    SearchResult,
+)
 
 __all__ = ["CommandResult", "Workspace", "WorkspaceError", "validate_workspace_root"]
 
@@ -46,10 +52,21 @@ def validate_workspace_root(raw: str, *, create: bool) -> Path:
 
 
 class Workspace:
-    def __init__(self, root: Path, *, max_output_chars: int, command_timeout_s: float) -> None:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        max_output_chars: int,
+        command_timeout_s: float,
+        search_engine: SearchEngine | None = None,
+    ) -> None:
         self.root = root.resolve()
         self._max_output_chars = max_output_chars
         self._command_timeout_s = command_timeout_s
+        self._search_engine: SearchEngine = search_engine or PythonSearchEngine()
+
+    async def search(self, query: SearchQuery) -> SearchResult:
+        return await asyncio.to_thread(self._search_engine.search, self.root, query)
 
     def resolve(self, relative: str) -> Path:
         candidate = (self.root / relative).resolve()

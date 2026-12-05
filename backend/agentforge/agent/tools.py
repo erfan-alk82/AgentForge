@@ -6,11 +6,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from agentforge.agent.search import SearchQuery
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.providers import ToolSpec
 
 MAX_COMMAND_CHARS = 4000
 MAX_WRITE_CHARS = 1_000_000
+SEARCH_MAX_MATCHES = 100
 
 Handler = Callable[[Workspace, dict[str, Any]], Awaitable[str]]
 Preview = Callable[[Workspace, dict[str, Any]], Awaitable[str | None]]
@@ -75,6 +77,26 @@ async def _preview_edit(ws: Workspace, args: dict[str, Any]) -> str | None:
     return await ws.preview_edit(*_edit_args(args))
 
 
+async def _search_files(ws: Workspace, args: dict[str, Any]) -> str:
+    glob = args.get("glob")
+    query = SearchQuery(
+        pattern=_string_arg(args, "pattern"),
+        is_regex=bool(args.get("regex", False)),
+        case_sensitive=bool(args.get("case_sensitive", False)),
+        glob=glob if isinstance(glob, str) and glob else None,
+        max_matches=SEARCH_MAX_MATCHES,
+    )
+    result = await ws.search(query)
+    if not result.matches:
+        return "No matches."
+    lines = [f"{m.path}:{m.line}: {m.text}" for m in result.matches]
+    files = len({m.path for m in result.matches})
+    summary = f"{len(result.matches)} matches in {files} files."
+    if result.truncated:
+        summary += f" Stopped at {SEARCH_MAX_MATCHES}; narrow the pattern or use glob."
+    return ws.truncate("\n".join([*lines, summary]))
+
+
 async def _run_command(ws: Workspace, args: dict[str, Any]) -> str:
     command = _string_arg(args, "command").strip()
     if not command:
@@ -114,6 +136,29 @@ TOOLS: tuple[Tool, ...] = (
         },
         requires_approval=False,
         handler=_read_file,
+    ),
+    Tool(
+        name="search_files",
+        description=(
+            "Search text across all files in the workspace and return matching lines as "
+            "path:line: text. Skips .git, node_modules, virtualenvs, build output and binary "
+            "files. Use this to find where something is defined or used before reading files."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "Text to find (literal by default)."},
+                "regex": {"type": "boolean", "description": "Treat pattern as a regex."},
+                "case_sensitive": {"type": "boolean", "description": "Default false."},
+                "glob": {
+                    "type": "string",
+                    "description": "Only file names matching this, e.g. '*.py'. Supports * and ?.",
+                },
+            },
+            "required": ["pattern"],
+        },
+        requires_approval=False,
+        handler=_search_files,
     ),
     Tool(
         name="write_file",

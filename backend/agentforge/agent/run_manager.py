@@ -9,6 +9,7 @@ from collections import defaultdict
 from typing import Any
 
 from agentforge.agent.loop import AgentLoop, Decision, StepLimitError
+from agentforge.agent.search import load_engine
 from agentforge.agent.workspace import Workspace, WorkspaceError, validate_workspace_root
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
@@ -61,6 +62,8 @@ class RunManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._pending: dict[str, asyncio.Future[Decision]] = {}
         self.bus = EventBus()
+        self.search_engine = load_engine(settings.search_engine)
+        logger.info("Workspace search engine: %s", self.search_engine.name)
 
     # -- public API -------------------------------------------------------
 
@@ -93,6 +96,7 @@ class RunManager:
             root,
             max_output_chars=self._settings.max_tool_output_chars,
             command_timeout_s=self._settings.command_timeout_s,
+            search_engine=self.search_engine,
         )
         loop = AgentLoop(
             provider,

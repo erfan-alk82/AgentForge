@@ -23,6 +23,8 @@ class Settings:
     provider_timeout_s: float = 120.0
     command_timeout_s: float = 120.0
     max_tool_output_chars: int = 16_000
+    # "auto" uses the optional Rust extension when installed, else pure Python.
+    search_engine: str = "auto"
 
     @property
     def db_path(self) -> Path:
@@ -50,4 +52,5 @@ class Settings:
             command_timeout_s=float(
                 env.get("AGENTFORGE_COMMAND_TIMEOUT_S", defaults.command_timeout_s)
             ),
+            search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
         )
