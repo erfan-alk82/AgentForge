@@ -312,6 +312,70 @@ class Storage:
         rows = await self._run("SELECT * FROM approvals WHERE id=?", (approval_id,))
         return _approval(rows[0]) if rows else None
 
+    async def run_statistics(self, *, since: str, failures: int) -> dict[str, Any]:
+        """Aggregates for the monitoring page (one round trip per query, all bounded)."""
+
+        def query() -> dict[str, Any]:
+            with self._lock:
+                c = self._conn
+                by_status = dict(c.execute("SELECT status, COUNT(*) FROM runs GROUP BY status"))
+                by_mode = dict(c.execute("SELECT mode, COUNT(*) FROM runs GROUP BY mode"))
+                tokens = c.execute(
+                    "SELECT COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM runs"
+                ).fetchone()
+                by_provider = c.execute(
+                    "SELECT p.id, COALESCE(p.name, '(deleted provider)'), COALESCE(p.model, ''),"
+                    " COUNT(*), SUM(r.input_tokens), SUM(r.output_tokens)"
+                    " FROM runs r LEFT JOIN providers p ON p.id = r.provider_id"
+                    " GROUP BY r.provider_id ORDER BY SUM(r.input_tokens + r.output_tokens) DESC"
+                ).fetchall()
+                duration = c.execute(
+                    "SELECT AVG((julianday(updated_at) - julianday(created_at)) * 86400)"
+                    " FROM runs WHERE status = 'completed'"
+                ).fetchone()[0]
+                activity = c.execute(
+                    "SELECT substr(created_at, 1, 10) AS day, COUNT(*),"
+                    " SUM(status = 'failed'), SUM(input_tokens + output_tokens)"
+                    " FROM runs WHERE substr(created_at, 1, 10) >= ? GROUP BY day ORDER BY day",
+                    (since,),
+                ).fetchall()
+                failed = c.execute(
+                    "SELECT id, task, error, updated_at FROM runs WHERE status = 'failed'"
+                    " ORDER BY updated_at DESC LIMIT ?",
+                    (failures,),
+                ).fetchall()
+                pending = c.execute(
+                    "SELECT COUNT(*) FROM approvals WHERE status = 'pending'"
+                ).fetchone()[0]
+            return {
+                "runs_by_status": by_status,
+                "runs_by_mode": by_mode,
+                "total_runs": sum(by_status.values()),
+                "tokens": {"input": tokens[0], "output": tokens[1]},
+                "by_provider": [
+                    {
+                        "provider_id": row[0],
+                        "name": row[1],
+                        "model": row[2],
+                        "runs": row[3],
+                        "input_tokens": row[4] or 0,
+                        "output_tokens": row[5] or 0,
+                    }
+                    for row in by_provider
+                ],
+                "avg_duration_s": round(duration, 1) if duration is not None else None,
+                "activity": [
+                    {"day": r[0], "runs": r[1], "failed": r[2] or 0, "tokens": r[3] or 0}
+                    for r in activity
+                ],
+                "recent_failures": [
+                    {"id": r[0], "task": r[1], "error": r[2], "at": r[3]} for r in failed
+                ],
+                "pending_approvals": pending,
+            }
+
+        return await asyncio.to_thread(query)
+
     # -- agents and settings -----------------------------------------------
 
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:

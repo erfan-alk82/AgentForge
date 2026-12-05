@@ -150,6 +150,10 @@ class RunManager:
             },
         )
 
+    @property
+    def active_count(self) -> int:
+        return len(self._tasks)
+
     async def get(self, run_id: str) -> RunRecord:
         run = await self._storage.get_run(run_id)
         if run is None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
@@ -275,3 +275,16 @@ async def get_team(services: ServicesDep) -> TeamOut:
 async def set_team(body: TeamOut, services: ServicesDep) -> TeamOut:
     mapping = {role: agent for role, agent in body.model_dump().items() if agent}
     return TeamOut(**await services.agents.set_team(mapping))
+
+
+# -- monitoring -------------------------------------------------------------------
+
+
+@router.get("/api/v1/monitoring/summary")
+async def monitoring_summary(services: ServicesDep) -> dict[str, Any]:
+    return await services.monitoring.summary(services.runs.active_count)
+
+
+@router.get("/api/v1/monitoring/resources")
+async def monitoring_resources(services: ServicesDep) -> dict[str, Any]:
+    return await services.monitoring.resources(services.runs.active_count)

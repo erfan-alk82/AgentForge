@@ -160,3 +160,25 @@ def test_team_mode_is_stored_and_invalid_modes_rejected(api: TestClient, tmp_pat
     assert api.get(f"/api/v1/runs/{run['id']}").json()["mode"] == "team"
     assert bad.status_code == 422
     api.post(f"/api/v1/runs/{run['id']}/cancel")
+
+
+def test_monitoring_summary_and_resources(api: TestClient, tmp_path: Path) -> None:
+    provider_id = _provider(api)
+    run = api.post(
+        "/api/v1/runs",
+        json={"task": "t", "provider_id": provider_id, "workspace": str(tmp_path)},
+    ).json()
+    _wait_for(api, run["id"], "awaiting_approval")
+    approval = api.get("/api/v1/approvals", params={"status": "pending"}).json()[0]
+    api.post(f"/api/v1/approvals/{approval['id']}", json={"decision": "approve"})
+    _wait_for(api, run["id"], "completed")
+
+    summary = api.get("/api/v1/monitoring/summary").json()
+    resources = api.get("/api/v1/monitoring/resources").json()
+
+    assert summary["total_runs"] == 1 and summary["runs_by_status"] == {"completed": 1}
+    assert summary["tokens"] == {"input": 120, "output": 30}
+    assert summary["by_provider"][0]["name"] == "Mock" and summary["by_provider"][0]["runs"] == 1
+    assert len(summary["activity"]) == 14 and summary["activity"][-1]["runs"] == 1
+    assert 0 <= resources["cpu_percent"] <= 100 and resources["memory"]["total"] > 0
+    assert resources["disks"][0]["label"] == "Data" and resources["process"]["rss"] > 0
