@@ -1,0 +1,51 @@
+# Security Model
+
+## Threat model
+
+AgentForge may process untrusted user prompts, retrieved web content, files, tool output, and model-generated instructions. A malicious or compromised input may attempt to influence an agent into taking unauthorized actions.
+
+Primary assets:
+
+- User files and project workspaces.
+- Provider credentials.
+- Local model and application configuration.
+- Run history and memory.
+- External accounts accessed through tools.
+
+## Trust boundaries
+
+1. Browser UI to local API.
+2. API/orchestrator to model provider.
+3. Agent runtime to tool execution.
+4. Tool process to filesystem and network.
+5. Retrieved content to model context.
+6. Optional cloud provider boundary.
+
+## Required controls
+
+- Authentication if the API is reachable beyond localhost.
+- Strict input validation.
+- Per-tool allowlists and permission checks.
+- Workspace path canonicalization and traversal protection.
+- Approval for high-impact actions.
+- Timeouts, output limits, and cancellation.
+- Secret redaction.
+- Audit events for tool calls and approval decisions.
+- Network restrictions where feasible.
+- Isolation for untrusted code execution.
+
+## Prompt injection
+
+Prompt instructions are not a security boundary. Retrieved documents and webpages must be labeled as untrusted data. A model may recommend an action, but the application must independently authorize it.
+
+## Code execution
+
+A subprocess launched under the same user account can often access that user's files and credentials. It is not a secure sandbox. For untrusted code, use a properly restricted container or OS sandbox with limited mounts, non-root identity, resource limits, and network policy. If those controls are unavailable, disable arbitrary code execution.
+
+## Default posture
+
+- Localhost-only API.
+- No arbitrary shell tool enabled by default.
+- Workspace-scoped file access.
+- No cloud fallback in local-only mode.
+- Explicit user approval for sensitive actions.
