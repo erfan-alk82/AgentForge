@@ -10,6 +10,9 @@ import { NewTaskView } from "./views/NewTaskView";
 import { ProvidersView } from "./views/ProvidersView";
 import { RunView } from "./views/RunView";
 import { WorkspacesView } from "./views/WorkspacesView";
+import { AgentsView } from "./views/AgentsView";
+import { IntegrationsView } from "./views/IntegrationsView";
+import { MonitoringView } from "./views/MonitoringView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
@@ -70,12 +73,16 @@ export function App() {
           <NewTaskView
             providers={providers}
             workspaces={workspaces}
+            runs={runList ?? []}
             onCreated={() => {
               void runs.reload();
               void workspaces.reload();
             }}
           />
         )}
+        {route.name === "agents" && <AgentsView providers={providers} />}
+        {route.name === "monitoring" && <MonitoringView />}
+        {route.name === "integrations" && <IntegrationsView />}
         {route.name === "workspaces" && (
           <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
         )}
@@ -85,6 +92,7 @@ export function App() {
             runId={route.runId}
             providers={providers.data ?? []}
             onStatusChange={runs.reload}
+            runs={runList ?? []}
           />
         )}
       </main>

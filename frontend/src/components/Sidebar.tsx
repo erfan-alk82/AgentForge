@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cable, FolderTree, Plus, Search, Users, X } from "lucide-react";
+import { Activity, Bot, Cable, FolderTree, Plug, Plus, Search, Users, X } from "lucide-react";
 import type { Run } from "../api/types";
 import type { Resource } from "../hooks/useResource";
 import { routeHref, type Route } from "../hooks/useHashRoute";
@@ -59,6 +59,27 @@ export function Sidebar({ route, runs, isOpen, onClose }: Props) {
           aria-current={route.name === "workspaces" ? "page" : undefined}
         >
           <FolderTree size={16} aria-hidden /> Workspaces
+        </a>
+        <a
+          className="nav-item"
+          href={routeHref.agents}
+          aria-current={route.name === "agents" ? "page" : undefined}
+        >
+          <Bot size={16} aria-hidden /> Agents
+        </a>
+        <a
+          className="nav-item"
+          href={routeHref.integrations}
+          aria-current={route.name === "integrations" ? "page" : undefined}
+        >
+          <Plug size={16} aria-hidden /> Integrations
+        </a>
+        <a
+          className="nav-item"
+          href={routeHref.monitoring}
+          aria-current={route.name === "monitoring" ? "page" : undefined}
+        >
+          <Activity size={16} aria-hidden /> Monitoring
         </a>
       </div>
       <h2 className="sidebar__section-label" id="runs-heading">

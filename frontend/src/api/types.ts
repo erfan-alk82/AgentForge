@@ -55,6 +55,18 @@ export interface Run {
   updated_at: string;
   input_tokens: number;
   output_tokens: number;
+  agents: RunAgent[];
+  parent_run_id: string | null;
+  context_run_ids: string[];
+}
+
+export interface RunAgent {
+  role: string;
+  agent_id: string | null;
+  name: string;
+  provider_id: string;
+  provider_name: string;
+  model: string;
 }
 
 export interface RunEvent {
@@ -97,4 +109,68 @@ export interface RunInput {
   provider_id: string;
   mode: RunMode;
   workspace_id: string | null;
+  agent_id?: string | null;
+  parent_run_id?: string | null;
+  context_run_ids?: string[];
+}
+
+export type AgentRole = "planner" | "executor" | "reviewer";
+
+export interface Agent {
+  id: string;
+  name: string;
+  role: AgentRole;
+  provider_id: string | null;
+  instructions: string;
+  tools: string[];
+  max_steps: number;
+  created_at: string;
+}
+
+export type AgentInput = Omit<Agent, "id" | "created_at">;
+
+export type Team = Partial<Record<AgentRole, string>>;
+
+export interface ToolInfo {
+  name: string;
+  description: string;
+  requires_approval: boolean;
+  integration: string | null;
+}
+
+export interface GitHubStatus {
+  connected: boolean;
+  login: string | null;
+  token_hint: string | null;
+}
+
+export interface MonitoringSummary {
+  total_runs: number;
+  active_runs: number;
+  pending_approvals: number;
+  runs_by_status: Partial<Record<RunStatus, number>>;
+  runs_by_mode: Partial<Record<RunMode, number>>;
+  tokens: { input: number; output: number };
+  by_provider: {
+    provider_id: string | null;
+    name: string;
+    model: string;
+    runs: number;
+    input_tokens: number;
+    output_tokens: number;
+  }[];
+  avg_duration_s: number | null;
+  activity: { day: string; runs: number; failed: number; tokens: number }[];
+  recent_failures: { id: string; task: string; error: string | null; at: string }[];
+}
+
+export interface Resources {
+  cpu_percent: number;
+  cpu_count: number;
+  load_avg: number[] | null;
+  memory: { total: number; used: number; percent: number };
+  disks: { label: string; path: string; total: number; used: number; free: number; percent: number }[];
+  process: { rss: number; threads: number; cpu_percent: number; uptime_s: number; children: number };
+  active_runs: number;
+  sampled_at: string;
 }

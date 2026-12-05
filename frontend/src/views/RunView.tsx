@@ -4,6 +4,7 @@ import {
   Bot,
   Coins,
   Folder,
+  Link2,
   Loader2,
   RotateCcw,
   Square,
@@ -13,21 +14,25 @@ import {
 import { api, errorMessage } from "../api/client";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
 import { PlanPanel } from "../components/PlanPanel";
+import { AgentCards } from "../components/AgentCards";
+import { ContinueBox } from "../components/ContinueBox";
 import { Timeline } from "../components/Timeline";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { saveDraft } from "../lib/draft";
+import { agentStates } from "../lib/agents";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
-import { formatTokens, STATUS_LABEL } from "../lib/format";
+import { firstLine, formatTokens, STATUS_LABEL } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
 
 type Props = {
   runId: string;
   providers: readonly Provider[];
   onStatusChange: () => void;
+  runs: readonly Run[];
 };
 
-export function RunView({ runId, providers, onStatusChange }: Props) {
+export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [run, setRun] = useState<Run | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -77,6 +82,8 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
   const pending = findPendingApproval(entries);
   // Live totals while running; the stored totals cover runs loaded after they finished.
   const usage = latestUsage(events) ?? { input: run.input_tokens, output: run.output_tokens };
+  const agents = agentStates(run.agents, events, isActive);
+  const taskOf = (id: string) => runs.find((r) => r.id === id)?.task ?? "Earlier task";
 
   const runAgain = () => {
     saveDraft({
@@ -149,6 +156,20 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
         )}
       </header>
 
+      {run.context_run_ids.length > 0 && (
+        <p className="context-chips">
+          <Link2 size={14} aria-hidden />
+          {run.parent_run_id ? "Continues" : "Context from"}
+          {run.context_run_ids.map((id) => (
+            <a key={id} className="chip" href={routeHref.run(id)}>
+              {firstLine(taskOf(id))}
+            </a>
+          ))}
+        </p>
+      )}
+
+      <AgentCards agents={agents} />
+
       {plan && <PlanPanel plan={plan} />}
 
       <Timeline entries={entries} />
@@ -158,6 +179,7 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
           <Loader2 size={16} className="spin" aria-hidden /> Agent is working…
         </p>
       )}
+      {!isActive && <ContinueBox run={run} onStarted={onStatusChange} />}
     </div>
   );
 }

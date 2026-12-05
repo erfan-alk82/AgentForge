@@ -1,12 +1,19 @@
 import type {
+  Agent,
+  AgentInput,
   Approval,
   ConnectionTest,
   Provider,
   ProviderInput,
   DirectoryListing,
+  GitHubStatus,
+  MonitoringSummary,
+  Resources,
   Run,
   RunInput,
   Status,
+  Team,
+  ToolInfo,
   Workspace,
 } from "./types";
 
@@ -77,6 +84,23 @@ export const api = {
     request<DirectoryListing>(
       `/api/v1/workspaces/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`,
     ),
+
+  listTools: () => request<ToolInfo[]>("/api/v1/tools"),
+  listAgents: () => request<Agent[]>("/api/v1/agents"),
+  createAgent: (input: AgentInput) => request<Agent>("/api/v1/agents", json("POST", input)),
+  updateAgent: (id: string, input: AgentInput) =>
+    request<Agent>(`/api/v1/agents/${id}`, json("PUT", input)),
+  deleteAgent: (id: string) => request<void>(`/api/v1/agents/${id}`, json("DELETE")),
+  getTeam: () => request<Team>("/api/v1/team"),
+  setTeam: (team: Team) => request<Team>("/api/v1/team", json("PUT", team)),
+
+  githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),
+  githubConnect: (token: string) =>
+    request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),
+  githubDisconnect: () => request<void>("/api/v1/integrations/github", json("DELETE")),
+
+  monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
+  resources: () => request<Resources>("/api/v1/monitoring/resources"),
 
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),

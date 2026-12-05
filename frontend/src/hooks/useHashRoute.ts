@@ -4,6 +4,9 @@ export type Route =
   | { name: "new" }
   | { name: "providers" }
   | { name: "workspaces" }
+  | { name: "agents" }
+  | { name: "monitoring" }
+  | { name: "integrations" }
   | { name: "run"; runId: string };
 
 export function parseHash(hash: string): Route {
@@ -12,6 +15,9 @@ export function parseHash(hash: string): Route {
   if (runMatch) return { name: "run", runId: runMatch[1] };
   if (path === "/providers") return { name: "providers" };
   if (path === "/workspaces") return { name: "workspaces" };
+  if (path === "/agents") return { name: "agents" };
+  if (path === "/monitoring") return { name: "monitoring" };
+  if (path === "/integrations") return { name: "integrations" };
   return { name: "new" };
 }
 
@@ -19,6 +25,9 @@ export const routeHref = {
   newTask: "#/",
   providers: "#/providers",
   workspaces: "#/workspaces",
+  agents: "#/agents",
+  monitoring: "#/monitoring",
+  integrations: "#/integrations",
   run: (id: string) => `#/runs/${id}`,
 };
 

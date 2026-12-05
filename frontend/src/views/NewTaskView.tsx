@@ -2,10 +2,11 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AlertCircle, Cable, Play, ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Provider, Run, RunMode, Workspace } from "../api/types";
+import { ContextPicker } from "../components/ContextPicker";
 import { ModeToggle } from "../components/ModeToggle";
 import { WorkspacePicker } from "../components/WorkspacePicker";
 import { navigate, routeHref } from "../hooks/useHashRoute";
-import type { Resource } from "../hooks/useResource";
+import { useResource, type Resource } from "../hooks/useResource";
 import { takeDraft, type Draft } from "../lib/draft";
 
 const EXAMPLES = [
@@ -17,6 +18,7 @@ const EXAMPLES = [
 type Props = {
   providers: Resource<Provider[]>;
   workspaces: Resource<Workspace[]>;
+  runs: readonly Run[];
   onCreated: (run: Run) => void;
 };
 
@@ -26,13 +28,17 @@ function initialWorkspace(workspaces: readonly Workspace[], draft: Draft | null)
   return (fromDraft ?? workspaces[0])?.id ?? "";
 }
 
-export function NewTaskView({ providers, workspaces, onCreated }: Props) {
+export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const id = useId();
   const [draft] = useState(takeDraft);
   const [task, setTask] = useState(draft?.task ?? "");
   const [mode, setMode] = useState<RunMode>(draft?.mode ?? "single");
   const [providerId, setProviderId] = useState(draft?.providerId ?? "");
   const [workspaceId, setWorkspaceId] = useState("");
+  const [agentId, setAgentId] = useState("");
+  const [contextIds, setContextIds] = useState<string[]>([]);
+  const agents = useResource(api.listAgents);
+  const executors = (agents.data ?? []).filter((a) => a.role === "executor");
   const [error, setError] = useState<string | null>(null);
   const [isTaskInvalid, setTaskInvalid] = useState(false);
   const [isStarting, setStarting] = useState(false);
@@ -58,6 +64,8 @@ export function NewTaskView({ providers, workspaces, onCreated }: Props) {
         provider_id: selectedProvider,
         mode,
         workspace_id: selectedWorkspace || null,
+        agent_id: mode === "single" && agentId ? agentId : null,
+        context_run_ids: contextIds,
       });
       onCreated(run);
       navigate(routeHref.run(run.id));
@@ -163,13 +171,36 @@ export function NewTaskView({ providers, workspaces, onCreated }: Props) {
                 onChange={setWorkspaceId}
                 onCreated={() => void workspaces.reload()}
               />
-              <ModeToggle value={mode} onChange={setMode} />
+              <div className="composer__agents">
+                <ModeToggle value={mode} onChange={setMode} />
+                {mode === "single" && executors.length > 0 && (
+                  <div className="field">
+                    <label className="field__label" htmlFor={`${id}-agent`}>
+                      Agent
+                    </label>
+                    <select
+                      id={`${id}-agent`}
+                      className="select"
+                      value={agentId}
+                      onChange={(e) => setAgentId(e.target.value)}
+                    >
+                      <option value="">Default agent</option>
+                      {executors.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
               <button type="submit" className="btn btn--primary composer__start" disabled={isStarting}>
                 <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start"}
                 <kbd aria-hidden>Ctrl ↵</kbd>
               </button>
             </div>
           </div>
+          <ContextPicker runs={runs} value={contextIds} onChange={setContextIds} />
           {isTaskInvalid && (
             <p className="field__error" id={`${id}-task-error`} role="alert">
               Describe the task before starting.

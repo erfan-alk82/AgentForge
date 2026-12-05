@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { Provider, Workspace } from "../api/types";
 import type { Resource } from "../hooks/useResource";
 import { NewTaskView } from "./NewTaskView";
@@ -39,39 +39,62 @@ const resource = (data: Provider[]): Resource<Provider[]> => ({
   reload: vi.fn(),
 });
 
+type FetchMock = MockInstance<typeof fetch>;
+
+/** Agents list is empty; POST /api/v1/runs returns `run`. */
+function mockApi(run: unknown): FetchMock {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const body = String(input).endsWith("/api/v1/agents") ? [] : run;
+    return new Response(JSON.stringify(body), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+}
+
+function runRequests(fetchMock: FetchMock) {
+  return fetchMock.mock.calls.filter(([url]) => String(url) === "/api/v1/runs");
+}
+
 describe("NewTaskView", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("asks to connect a provider when none exist", () => {
-    render(<NewTaskView providers={resource([])} workspaces={workspaceResource([])} onCreated={vi.fn()} />);
+    render(<NewTaskView providers={resource([])} workspaces={workspaceResource([])} runs={[]} onCreated={vi.fn()} />);
 
     const link = screen.getByRole("link", { name: /connect a provider/i });
     expect(link).toHaveAttribute("href", "#/providers");
   });
 
   it("validates an empty task without calling the API", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch");
-    render(<NewTaskView providers={resource([provider])} workspaces={workspaceResource([workspace])} onCreated={vi.fn()} />);
+    const fetchMock = mockApi({ id: "r1" });
+    render(<NewTaskView providers={resource([provider])} workspaces={workspaceResource([workspace])} runs={[]} onCreated={vi.fn()} />);
 
     await userEvent.click(screen.getByRole("button", { name: /start/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(/describe the task/i);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(runRequests(fetchMock)).toHaveLength(0);
   });
 
   it("creates a run with the selected provider and opens it", async () => {
     const run = { id: "r1", status: "running" };
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify(run), { status: 201, headers: { "Content-Type": "application/json" } }),
-    );
+    const fetchMock = mockApi(run);
     const onCreated = vi.fn();
-    render(<NewTaskView providers={resource([provider])} workspaces={workspaceResource([workspace])} onCreated={onCreated} />);
+    render(<NewTaskView providers={resource([provider])} workspaces={workspaceResource([workspace])} runs={[]} onCreated={onCreated} />);
 
     await userEvent.type(screen.getByLabelText("Task"), "List files");
     await userEvent.click(screen.getByRole("button", { name: /start/i }));
 
-    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
-    expect(body).toEqual({ task: "List files", provider_id: "p1", mode: "single", workspace_id: "w1" });
+    const [request] = runRequests(fetchMock);
+    const body = JSON.parse(request[1]?.body as string);
+    expect(body).toEqual({
+      task: "List files",
+      provider_id: "p1",
+      mode: "single",
+      workspace_id: "w1",
+      agent_id: null,
+      context_run_ids: [],
+    });
     expect(onCreated).toHaveBeenCalledWith(run);
     expect(window.location.hash).toBe("#/runs/r1");
   });
