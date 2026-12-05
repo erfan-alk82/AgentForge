@@ -26,3 +26,4 @@ data/
 Thumbs.db
 .vscode/
 .idea/
+*.tsbuildinfo

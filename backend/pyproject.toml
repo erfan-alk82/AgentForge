@@ -3,7 +3,7 @@ name = "agentforge"
 version = "0.1.0"
 description = "Local-first multi-agent AI platform — backend API and agent runtime."
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.30",
