@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import httpx
 from fastapi import Request
 
 from agentforge.config import Settings
+from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
 
 
@@ -14,15 +16,25 @@ from agentforge.storage import Storage
 class Services:
     settings: Settings
     storage: Storage
+    http: httpx.AsyncClient
+    providers: ProviderService
 
     @classmethod
-    def create(cls, settings: Settings) -> Services:
-        return cls(settings=settings, storage=Storage(settings.db_path))
+    def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
+        storage = Storage(settings.db_path)
+        http = http or httpx.AsyncClient()
+        return cls(
+            settings=settings,
+            storage=storage,
+            http=http,
+            providers=ProviderService(storage, http, settings.provider_timeout_s),
+        )
 
     async def startup(self) -> None:
         await self.storage.fail_interrupted_runs()
 
     async def shutdown(self) -> None:
+        await self.http.aclose()
         self.storage.close()
 
 
