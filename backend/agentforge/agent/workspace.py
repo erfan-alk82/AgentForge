@@ -109,7 +109,8 @@ class Workspace:
             raise WorkspaceError(f"'{relative}' is a directory.")
         path.parent.mkdir(parents=True, exist_ok=True)
         existed = path.exists()
-        path.write_text(content, encoding="utf-8")
+        # newline="" writes the content as given (no CRLF translation on Windows).
+        path.write_text(content, encoding="utf-8", newline="")
         verb = "Updated" if existed else "Created"
         return f"{verb} {self.display(path)} ({len(content.encode('utf-8'))} bytes)."
 

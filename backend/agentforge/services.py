@@ -24,7 +24,7 @@ class Services:
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
         storage = Storage(settings.db_path)
-        http = http or httpx.AsyncClient()
+        http = http or create_http_client()
         providers = ProviderService(storage, http, settings.provider_timeout_s)
         return cls(
             settings=settings,
@@ -41,6 +41,15 @@ class Services:
         await self.runs.shutdown()
         await self.http.aclose()
         self.storage.close()
+
+
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def create_http_client() -> httpx.AsyncClient:
+    """HTTP client that honours proxy settings but always reaches local model servers directly."""
+    direct = {f"all://{host}": httpx.AsyncHTTPTransport() for host in LOOPBACK_HOSTS}
+    return httpx.AsyncClient(mounts=direct)
 
 
 def get_services(request: Request) -> Services:

@@ -195,6 +195,7 @@ class RunManager:
             decision = await future
         except asyncio.CancelledError:
             await self._storage.decide_approval(approval.id, ApprovalStatus.EXPIRED)
+            await self.emit(run_id, "approval.expired", {"approval_id": approval.id})
             raise
         finally:
             self._pending.pop(approval.id, None)

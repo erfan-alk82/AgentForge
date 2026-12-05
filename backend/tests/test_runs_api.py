@@ -123,6 +123,8 @@ def test_cancel_while_awaiting_approval(api: TestClient, tmp_path: Path) -> None
 
     assert cancelled["status"] == "cancelled"
     assert api.get("/api/v1/approvals", params={"status": "pending"}).json() == []
+    types = [e["type"] for e in api.get(f"/api/v1/runs/{run['id']}/events.json").json()]
+    assert types[-2:] == ["approval.expired", "run.cancelled"]
     again = api.post(f"/api/v1/runs/{run['id']}/cancel")
     assert again.status_code == 409
 

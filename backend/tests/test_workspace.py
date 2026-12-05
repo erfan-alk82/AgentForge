@@ -35,6 +35,13 @@ async def test_write_then_read_round_trip(ws: Workspace) -> None:
 
 
 @pytest.mark.anyio
+async def test_write_preserves_line_endings(ws: Workspace, tmp_path: Path) -> None:
+    await ws.write_file("unix.txt", "a\nb\n")
+
+    assert (tmp_path / "unix.txt").read_bytes() == b"a\nb\n"
+
+
+@pytest.mark.anyio
 async def test_read_truncates_long_files(ws: Workspace) -> None:
     await ws.write_file("big.txt", "x" * 500)
 
