@@ -176,6 +176,21 @@ async def test_post_json_does_not_retry_auth_errors() -> None:
 
 
 @pytest.mark.anyio
+async def test_post_json_explains_insufficient_balance() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(402, json={"error": {"message": "Insufficient Balance"}})
+
+    with pytest.raises(ProviderError) as info:
+        await post_json(
+            _client(handler), "http://x", headers={}, payload={}, timeout_s=1, sleep=_no_sleep
+        )
+
+    assert info.value.code == "provider_billing"
+    assert "no credit" in info.value.message
+    assert "Insufficient Balance" in info.value.message
+
+
+@pytest.mark.anyio
 async def test_post_json_reports_unreachable_after_retries() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("refused", request=request)

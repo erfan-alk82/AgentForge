@@ -124,6 +124,12 @@ def _http_error(response: httpx.Response) -> ProviderError:
     detail = _error_detail(response)
     if status in (401, 403):
         return ProviderError("provider_auth", f"Authentication failed ({status}). {detail}".strip())
+    if status == 402:
+        return ProviderError(
+            "provider_billing",
+            f"The provider account has no credit or billing is not set up (402). {detail} "
+            "API access is usually prepaid and separate from chat subscriptions.".strip(),
+        )
     if status == 404:
         return ProviderError(
             "provider_not_found", f"Endpoint or model not found (404). {detail}".strip()
