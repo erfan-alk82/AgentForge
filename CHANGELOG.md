@@ -17,6 +17,15 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Runs API with cancellation and Server-Sent Events stream; approvals API.
 - React console: provider setup, task composer, live run timeline with approval gates.
 - pytest and Vitest test suites.
+- `edit_file` tool (exact, unique snippet replacement) and diff previews in approval prompts.
+- `search_files` tool with an optional Rust engine (`rust/agentforge-core`, PyO3), parity-tested against the Python engine; see the workspace search benchmark.
+- Per-run token usage, shown live in the UI.
+- GitHub Actions CI for backend (Linux, Windows), frontend and the Rust crate.
+
+### Fixed
+- Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.
+- Local model servers are reached directly even when HTTP(S) proxies are configured.
+- Written files keep their line endings on Windows.
 
 ### Planned
 - Multi-agent workflows (supervisor, planner, reviewer).

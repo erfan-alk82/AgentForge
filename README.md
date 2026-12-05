@@ -34,15 +34,19 @@ The Rust component is deliberately a **library first**, not a separate network s
 
 - `backend/`: Python package `agentforge` — FastAPI API, provider adapters, agent runtime, SQLite storage.
 - `frontend/`: React + TypeScript + Vite console.
-- `docs/`: architecture, setup, and contributor documentation.
+- `rust/agentforge-core/`: optional Rust accelerators (workspace search), exposed to Python via PyO3.
+- `docs/`: architecture, decisions, benchmarks, setup, and contributor documentation.
 
-Planned (not yet present): `rust/` optional performance crate, `configs/`, `prompts/`, `workflows/`, `infra/`.
+Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 
 ## What works today (v0.1 preview)
 
 - Connect an AI provider from the UI: any OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, …) or Anthropic. Keys are stored in the local SQLite database and never returned to the browser.
-- Give the agent a task and a workspace folder. It can list and read files on its own; **every file write and every shell command waits for your approval** in the UI.
-- Watch the run live (Server-Sent Events), approve or reject actions with an optional note, stop a run at any time.
+- Give the agent a task and a workspace folder. It can list, read and search files on its own; **every file write, file edit and shell command waits for your approval** in the UI.
+- Edits and overwrites show a diff in the approval prompt, so you approve the exact change.
+- Watch the run live (Server-Sent Events), approve or reject actions with an optional note, stop a run at any time, and see the tokens each run used.
+
+Agent tools: `list_directory`, `read_file`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval).
 
 Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; shell commands can, which is why they always require approval.
 
@@ -80,6 +84,18 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_MAX_AGENT_STEPS` | `25` | Model turns per run |
 | `AGENTFORGE_COMMAND_TIMEOUT_S` | `120` | Shell command timeout |
 | `AGENTFORGE_ALLOWED_ORIGINS` | Vite dev origins | Browser origins allowed to call the API |
+| `AGENTFORGE_SEARCH_ENGINE` | `auto` | `auto` (Rust if installed), `python` or `rust` |
+
+### Optional: Rust search engine
+
+`search_files` has an optional Rust implementation (`rust/agentforge-core`), 5–6.5× faster on searches that scan most of a repository and safe against regex backtracking. Everything works without it.
+
+```bash
+cd backend
+uv sync --group rust
+```
+
+This needs a Rust toolchain ([rustup](https://rustup.rs)). On Windows also install the Visual Studio Build Tools with "Desktop development with C++". The Python and Rust engines are tested to return identical results. See the [benchmark](docs/benchmarks/workspace-search.md) and [ADR 0007](docs/decisions/0007-rust-workspace-search.md).
 
 Run the checks:
 

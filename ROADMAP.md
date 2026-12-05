@@ -12,12 +12,12 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.1.0 — Foundation
 
-- [ ] Python package skeleton and configuration loading.
-- [ ] FastAPI health endpoint.
-- [ ] Ollama provider adapter.
-- [ ] One basic agent with a typed request/response contract.
+- [x] Python package skeleton and configuration loading.
+- [x] FastAPI health endpoint.
+- [x] Ollama provider adapter.
+- [x] One basic agent with a typed request/response contract.
 - [ ] CLI command to check configuration and provider health.
-- [ ] Unit tests and GitHub Actions CI.
+- [x] Unit tests and GitHub Actions CI.
 - [ ] Windows setup guide.
 
 ## v0.2.0 — Multi-agent workflows
@@ -39,8 +39,8 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.4.0 — Tools, memory, and security
 
-- [ ] Workspace-scoped filesystem tool.
-- [ ] Human approval service.
+- [x] Workspace-scoped filesystem tool.
+- [x] Human approval service.
 - [ ] Audited command execution with explicit policy.
 - [ ] SQLite-backed run metadata and memory.
 - [ ] MCP integration behind explicit permissions.
@@ -48,22 +48,22 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.5.0 — React dashboard
 
-- [ ] React + TypeScript + Vite application.
-- [ ] Typed API client.
-- [ ] Task creation and run status.
+- [x] React + TypeScript + Vite application.
+- [x] Typed API client.
+- [x] Task creation and run status.
 - [ ] Agent and model configuration views.
-- [ ] Workflow event timeline.
+- [x] Workflow event timeline.
 - [ ] Approval inbox.
-- [ ] Accessible responsive layout.
+- [x] Accessible responsive layout.
 
 ## v0.6.0 — Rust performance core
 
-- [ ] Benchmark Python hot paths first.
-- [ ] Identify a bounded CPU-heavy component worth optimizing.
-- [ ] Implement a Rust crate with a small API.
-- [ ] Expose it through PyO3/maturin if in-process integration is appropriate.
-- [ ] Keep a pure-Python fallback.
-- [ ] Publish benchmark methodology and results.
+- [x] Benchmark Python hot paths first.
+- [x] Identify a bounded CPU-heavy component worth optimizing.
+- [x] Implement a Rust crate with a small API.
+- [x] Expose it through PyO3/maturin if in-process integration is appropriate.
+- [x] Keep a pure-Python fallback.
+- [x] Publish benchmark methodology and results ([workspace search](docs/benchmarks/workspace-search.md)).
 
 Rust is not a requirement for using AgentForge. It must not make installation harder for users who do not need the optimized component.
 
