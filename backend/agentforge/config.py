@@ -29,6 +29,7 @@ class Settings:
     in_container: bool = False
     # When non-empty, every workspace must live under one of these folders.
     workspace_roots: tuple[Path, ...] = ()
+    github_api: str = "https://api.github.com"
 
     @property
     def db_path(self) -> Path:
@@ -61,5 +62,6 @@ class Settings:
             ),
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
+            github_api=env.get("AGENTFORGE_GITHUB_API", defaults.github_api),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

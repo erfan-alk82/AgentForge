@@ -1,0 +1,256 @@
+"""GitHub tools for agents. Offered only when GitHub is connected.
+
+Reading is free; anything that changes GitHub or pushes code needs approval.
+The token never reaches the model: API calls add it as a header, git gets it
+through environment-scoped config, and all output is scrubbed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+import subprocess
+from typing import Any
+
+from agentforge.agent.errors import WorkspaceError
+from agentforge.agent.tool_base import Tool, string_arg
+from agentforge.github_service import GitHubClient, GitHubError, check_repo
+
+MAX_BODY_CHARS = 4000
+LIST_LIMIT = 30
+BRANCH_PATTERN = re.compile(r"^(?!-)[A-Za-z0-9._/-]{1,200}$")
+GIT_OUTPUT_CHARS = 8000
+
+
+def _client(ws: Any) -> GitHubClient:
+    client = getattr(ws, "github", None)
+    if client is None:
+        raise WorkspaceError("GitHub is not connected. Ask the user to connect it in Integrations.")
+    return client
+
+
+def _repo(args: dict[str, Any]) -> str:
+    try:
+        return check_repo(string_arg(args, "repo"))
+    except GitHubError as exc:
+        raise WorkspaceError(str(exc)) from exc
+
+
+async def _call(ws: Any, method: str, path: str, **kwargs: Any) -> Any:
+    try:
+        return await _client(ws).request(method, path, **kwargs)
+    except GitHubError as exc:
+        raise WorkspaceError(str(exc)) from exc
+
+
+def _clip(text: str | None) -> str:
+    text = text or ""
+    return text if len(text) <= MAX_BODY_CHARS else text[:MAX_BODY_CHARS] + "…"
+
+
+async def _repo_info(ws: Any, args: dict[str, Any]) -> str:
+    repo = await _call(ws, "GET", f"/repos/{_repo(args)}")
+    return (
+        f"{repo['full_name']} ({'private' if repo['private'] else 'public'})\n"
+        f"Default branch: {repo['default_branch']}\n"
+        f"Description: {repo.get('description') or '-'}\n"
+        f"Open issues: {repo.get('open_issues_count', 0)}\nURL: {repo['html_url']}"
+    )
+
+
+async def _list_issues(ws: Any, args: dict[str, Any]) -> str:
+    state = string_arg(args, "state", default="open")
+    items = await _call(
+        ws, "GET", f"/repos/{_repo(args)}/issues", params={"state": state, "per_page": LIST_LIMIT}
+    )
+    issues = [i for i in items if "pull_request" not in i]
+    lines = [f"#{i['number']} [{i['state']}] {i['title']}" for i in issues]
+    return "\n".join(lines) or f"No {state} issues."
+
+
+async def _get_issue(ws: Any, args: dict[str, Any]) -> str:
+    number = int(args.get("number", 0))
+    issue = await _call(ws, "GET", f"/repos/{_repo(args)}/issues/{number}")
+    return f"#{issue['number']} [{issue['state']}] {issue['title']}\n\n{_clip(issue.get('body'))}"
+
+
+async def _list_pulls(ws: Any, args: dict[str, Any]) -> str:
+    state = string_arg(args, "state", default="open")
+    pulls = await _call(
+        ws, "GET", f"/repos/{_repo(args)}/pulls", params={"state": state, "per_page": LIST_LIMIT}
+    )
+    lines = [
+        f"#{p['number']} [{p['state']}] {p['title']} ({p['head']['ref']} -> {p['base']['ref']})"
+        for p in pulls
+    ]
+    return "\n".join(lines) or f"No {state} pull requests."
+
+
+async def _create_issue(ws: Any, args: dict[str, Any]) -> str:
+    payload = {"title": string_arg(args, "title"), "body": string_arg(args, "body", default="")}
+    issue = await _call(ws, "POST", f"/repos/{_repo(args)}/issues", json=payload)
+    return f"Created issue #{issue['number']}: {issue['html_url']}"
+
+
+async def _comment(ws: Any, args: dict[str, Any]) -> str:
+    number = int(args.get("number", 0))
+    payload = {"body": string_arg(args, "body")}
+    comment = await _call(
+        ws, "POST", f"/repos/{_repo(args)}/issues/{number}/comments", json=payload
+    )
+    return f"Commented: {comment['html_url']}"
+
+
+async def _create_pull_request(ws: Any, args: dict[str, Any]) -> str:
+    payload = {
+        "title": string_arg(args, "title"),
+        "head": string_arg(args, "head"),
+        "base": string_arg(args, "base"),
+        "body": string_arg(args, "body", default=""),
+        "draft": bool(args.get("draft", False)),
+    }
+    pull = await _call(ws, "POST", f"/repos/{_repo(args)}/pulls", json=payload)
+    return f"Opened pull request #{pull['number']}: {pull['html_url']}"
+
+
+def _run_git(ws: Any, argv: list[str], cwd: Any) -> str:
+    client = _client(ws)
+    env = {**os.environ, **client.git_env()}
+    try:
+        done = subprocess.run(
+            ["git", *argv],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            timeout=ws.command_timeout_s,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise WorkspaceError("git timed out.") from exc
+    except OSError as exc:
+        raise WorkspaceError(f"Could not run git: {exc.strerror}") from exc
+    output = (done.stdout + done.stderr).decode("utf-8", errors="replace")
+    output = client.scrub(output)[-GIT_OUTPUT_CHARS:]
+    if done.returncode != 0:
+        raise WorkspaceError(f"git {argv[0]} failed (exit {done.returncode}):\n{output}")
+    return output or f"git {argv[0]} succeeded."
+
+
+async def _git_clone(ws: Any, args: dict[str, Any]) -> str:
+    repo = _repo(args)
+    target = ws.resolve(string_arg(args, "directory", default=repo.split("/")[1]))
+    if target.exists():
+        raise WorkspaceError(f"'{ws.display(target)}' already exists in the workspace.")
+    url = f"https://{_client(ws).web_host}/{repo}.git"
+    output = await asyncio.to_thread(_run_git, ws, ["clone", url, str(target)], ws.root)
+    return f"Cloned {repo} into {ws.display(target)}.\n{output}".strip()
+
+
+async def _git_push(ws: Any, args: dict[str, Any]) -> str:
+    branch = string_arg(args, "branch")
+    if not BRANCH_PATTERN.match(branch):
+        raise WorkspaceError("Invalid branch name.")
+    cwd = ws.resolve(string_arg(args, "path", default="."))
+    return await asyncio.to_thread(_run_git, ws, ["push", "-u", "origin", branch], cwd)
+
+
+def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {"type": "object", "properties": properties, "required": required}
+
+
+REPO = {"repo": {"type": "string", "description": "owner/name, e.g. octocat/hello-world"}}
+STATE = {"state": {"type": "string", "enum": ["open", "closed", "all"]}}
+NUMBER = {"number": {"type": "integer"}}
+TEXT = {"type": "string"}
+
+
+def _tool(
+    name: str, description: str, schema: dict[str, Any], approval: bool, handler: Any
+) -> Tool:
+    return Tool(name, description, schema, approval, handler, integration="github")
+
+
+GITHUB_TOOLS: tuple[Tool, ...] = (
+    _tool(
+        "github_repo_info",
+        "Show a GitHub repository's details.",
+        _schema(REPO, ["repo"]),
+        False,
+        _repo_info,
+    ),
+    _tool(
+        "github_list_issues",
+        "List issues of a repository.",
+        _schema({**REPO, **STATE}, ["repo"]),
+        False,
+        _list_issues,
+    ),
+    _tool(
+        "github_get_issue",
+        "Read one issue.",
+        _schema({**REPO, **NUMBER}, ["repo", "number"]),
+        False,
+        _get_issue,
+    ),
+    _tool(
+        "github_list_pull_requests",
+        "List pull requests.",
+        _schema({**REPO, **STATE}, ["repo"]),
+        False,
+        _list_pulls,
+    ),
+    _tool(
+        "github_create_issue",
+        "Open an issue. The user must approve.",
+        _schema({**REPO, "title": TEXT, "body": TEXT}, ["repo", "title"]),
+        True,
+        _create_issue,
+    ),
+    _tool(
+        "github_comment",
+        "Comment on an issue or pull request. The user must approve.",
+        _schema({**REPO, **NUMBER, "body": TEXT}, ["repo", "number", "body"]),
+        True,
+        _comment,
+    ),
+    _tool(
+        "github_create_pull_request",
+        "Open a pull request from a pushed branch (head) into base. The user must approve.",
+        _schema(
+            {
+                **REPO,
+                "title": TEXT,
+                "head": TEXT,
+                "base": TEXT,
+                "body": TEXT,
+                "draft": {"type": "boolean"},
+            },
+            ["repo", "title", "head", "base"],
+        ),
+        True,
+        _create_pull_request,
+    ),
+    _tool(
+        "git_clone",
+        "Clone a GitHub repository into the workspace (authenticated). The user must approve.",
+        _schema({**REPO, "directory": TEXT}, ["repo"]),
+        True,
+        _git_clone,
+    ),
+    _tool(
+        "git_push",
+        "Push a branch of a cloned repository to origin (authenticated). Commit with run_command "
+        "first. The user must approve.",
+        _schema(
+            {
+                "branch": TEXT,
+                "path": {"type": "string", "description": "Repo folder in the workspace."},
+            },
+            ["branch"],
+        ),
+        True,
+        _git_push,
+    ),
+)

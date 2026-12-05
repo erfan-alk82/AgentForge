@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
-from agentforge.agent.tools import TOOLS, Tool
+from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
@@ -71,7 +71,7 @@ class AgentLoop:
         emit: Emit,
         request_approval: RequestApproval,
         max_steps: int,
-        tools: Sequence[Tool] = TOOLS,
+        tools: Sequence[Tool] = CORE_TOOLS,
         role_prompt: str = "",
         agent: str | None = None,
         meter: UsageMeter | None = None,

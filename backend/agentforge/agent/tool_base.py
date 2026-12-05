@@ -1,0 +1,42 @@
+"""Tool definition shared by the core and integration tool sets."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from agentforge.agent.errors import WorkspaceError
+from agentforge.providers import ToolSpec
+
+if TYPE_CHECKING:
+    from agentforge.agent.workspace import Workspace
+
+Handler = Callable[["Workspace", dict[str, Any]], Awaitable[str]]
+Preview = Callable[["Workspace", dict[str, Any]], Awaitable[str | None]]
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    requires_approval: bool
+    handler: Handler
+    # Shown to the user before approval (e.g. a diff). Must not change anything.
+    preview: Preview | None = None
+    # Integration that must be connected for this tool to be offered (None = always).
+    integration: str | None = None
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(self.name, self.description, self.parameters)
+
+
+def string_arg(args: dict[str, Any], name: str, *, default: str | None = None) -> str:
+    if "_invalid_json" in args:
+        raise WorkspaceError("Tool arguments were not valid JSON.")
+    value = args.get(name, default)
+    if not isinstance(value, str):
+        raise WorkspaceError(f"Argument '{name}' must be a string.")
+    return value

@@ -10,6 +10,7 @@ from fastapi import Request
 from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
 from agentforge.config import Settings
+from agentforge.github_service import GitHubService
 from agentforge.monitoring import MonitoringService
 from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
@@ -26,11 +27,13 @@ class Services:
     workspaces: WorkspaceService
     agents: AgentService
     monitoring: MonitoringService
+    github: GitHubService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
         storage = Storage(settings.db_path)
         http = http or create_http_client()
+        github = GitHubService(storage, http, settings.github_api)
         providers = ProviderService(
             storage, http, settings.provider_timeout_s, in_container=settings.in_container
         )
@@ -39,7 +42,8 @@ class Services:
             storage=storage,
             http=http,
             providers=providers,
-            runs=RunManager(storage, providers, settings),
+            runs=RunManager(storage, providers, settings, github),
+            github=github,
             agents=AgentService(storage, providers),
             monitoring=MonitoringService(
                 storage,

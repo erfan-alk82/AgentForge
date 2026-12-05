@@ -264,3 +264,14 @@ class ToolOut(BaseModel):
     name: str
     description: str
     requires_approval: bool
+    integration: str | None
+
+
+class GitHubConnect(BaseModel):
+    token: str = Field(min_length=10, max_length=400)
+
+
+class GitHubStatus(BaseModel):
+    connected: bool
+    login: str | None
+    token_hint: str | None

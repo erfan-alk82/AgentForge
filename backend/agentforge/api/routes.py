@@ -17,6 +17,8 @@ from agentforge.api.schemas import (
     ConnectionTestOut,
     DirectoryEntryOut,
     DirectoryListingOut,
+    GitHubConnect,
+    GitHubStatus,
     HealthResponse,
     ProviderCreate,
     ProviderOut,
@@ -240,7 +242,12 @@ async def browse_folders(
 @router.get("/api/v1/tools", response_model=list[ToolOut])
 async def list_tools() -> list[ToolOut]:
     return [
-        ToolOut(name=t.name, description=t.description, requires_approval=t.requires_approval)
+        ToolOut(
+            name=t.name,
+            description=t.description,
+            requires_approval=t.requires_approval,
+            integration=t.integration,
+        )
         for t in TOOLS
     ]
 
@@ -288,3 +295,22 @@ async def monitoring_summary(services: ServicesDep) -> dict[str, Any]:
 @router.get("/api/v1/monitoring/resources")
 async def monitoring_resources(services: ServicesDep) -> dict[str, Any]:
     return await services.monitoring.resources(services.runs.active_count)
+
+
+# -- integrations -----------------------------------------------------------------
+
+
+@router.get("/api/v1/integrations/github", response_model=GitHubStatus)
+async def github_status(services: ServicesDep) -> GitHubStatus:
+    return GitHubStatus(**await services.github.status())
+
+
+@router.put("/api/v1/integrations/github", response_model=GitHubStatus)
+async def github_connect(body: GitHubConnect, services: ServicesDep) -> GitHubStatus:
+    return GitHubStatus(**await services.github.connect(body.token.strip()))
+
+
+@router.delete("/api/v1/integrations/github", status_code=204)
+async def github_disconnect(services: ServicesDep) -> Response:
+    await services.github.disconnect()
+    return Response(status_code=204)

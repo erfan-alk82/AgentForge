@@ -13,6 +13,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from agentforge.agent.edits import apply_edit, unified_diff
 from agentforge.agent.errors import WorkspaceError
@@ -59,11 +60,18 @@ class Workspace:
         max_output_chars: int,
         command_timeout_s: float,
         search_engine: SearchEngine | None = None,
+        github: Any = None,
     ) -> None:
         self.root = root.resolve()
         self._max_output_chars = max_output_chars
         self._command_timeout_s = command_timeout_s
         self._search_engine: SearchEngine = search_engine or PythonSearchEngine()
+        # Integration clients used by integration tools (e.g. GitHubClient); None if absent.
+        self.github = github
+
+    @property
+    def command_timeout_s(self) -> float:
+        return self._command_timeout_s
 
     async def search(self, query: SearchQuery) -> SearchResult:
         return await asyncio.to_thread(self._search_engine.search, self.root, query)

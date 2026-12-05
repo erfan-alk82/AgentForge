@@ -15,14 +15,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from agentforge.agent.loop import AgentLoop, Emit, RequestApproval, UsageMeter
-from agentforge.agent.tools import TOOLS, Tool
+from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.agent.workspace import Workspace
 from agentforge.providers import ChatProvider, Usage
 
 MAX_PLAN_STEPS = 8
 MAX_REVISIONS = 1
 MAX_SUMMARY_CHARS = 2000
-READ_ONLY_TOOLS: tuple[Tool, ...] = tuple(t for t in TOOLS if not t.requires_approval)
+# Defaults are core tools; integration tools are added by the run manager when connected.
+READ_ONLY_TOOLS: tuple[Tool, ...] = tuple(t for t in CORE_TOOLS if not t.requires_approval)
 READ_ONLY_ROLES = frozenset({"planner", "reviewer"})
 TEAM_ROLES = ("planner", "executor", "reviewer")
 
@@ -66,7 +67,7 @@ class Member:
 
     provider: ChatProvider
     instructions: str = ""
-    tools: tuple[Tool, ...] = TOOLS
+    tools: tuple[Tool, ...] = CORE_TOOLS
     max_steps: int = 25
     info: dict[str, Any] = field(default_factory=dict)
 
@@ -75,7 +76,7 @@ class Member:
             # Planners and reviewers never change anything, whatever their configuration.
             allowed = tuple(t for t in self.tools if not t.requires_approval)
             return allowed or READ_ONLY_TOOLS
-        return self.tools or TOOLS
+        return self.tools or CORE_TOOLS
 
 
 @dataclass(frozen=True)

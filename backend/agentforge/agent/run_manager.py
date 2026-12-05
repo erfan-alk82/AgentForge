@@ -12,11 +12,12 @@ from typing import Any
 from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
 from agentforge.agent.search import load_engine
 from agentforge.agent.team import Member, TeamWorkflow
-from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
+from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
 from agentforge.agents_service import Assignment
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.github_service import GitHubService
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
@@ -60,7 +61,14 @@ class EventBus:
 
 
 class RunManager:
-    def __init__(self, storage: Storage, providers: ProviderService, settings: Settings) -> None:
+    def __init__(
+        self,
+        storage: Storage,
+        providers: ProviderService,
+        settings: Settings,
+        github: GitHubService | None = None,
+    ) -> None:
+        self._github = github
         self._storage = storage
         self._providers = providers
         self._settings = settings
@@ -84,7 +92,9 @@ class RunManager:
         context_run_ids: list[str] | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
-        members = {a.role: self._member(a) for a in assignments}
+        github = await self._github.client() if self._github else None
+        connected = frozenset({"github"} if github else set())
+        members = {a.role: self._member(a, connected) for a in assignments}
         now = utcnow()
         run = RunRecord(
             id=uuid.uuid4().hex,
@@ -105,6 +115,7 @@ class RunManager:
             max_output_chars=self._settings.max_tool_output_chars,
             command_timeout_s=self._settings.command_timeout_s,
             search_engine=self.search_engine,
+            github=github,
         )
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
@@ -127,13 +138,16 @@ class RunManager:
         self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
         return run
 
-    def _member(self, assignment: Assignment) -> Member:
+    def _member(self, assignment: Assignment, connected: frozenset[str]) -> Member:
         try:
             provider = self._providers.chat_provider(assignment.provider)
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc
         agent = assignment.agent
-        tools = tuple(TOOLS_BY_NAME[n] for n in agent.tools) if agent else TOOLS
+        configured = (
+            tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
+        )
+        tools = available_tools(configured, connected)
         snapshot = assignment.snapshot()
         return Member(
             provider=provider,

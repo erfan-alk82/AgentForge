@@ -2,44 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
+from agentforge.agent.github_tools import GITHUB_TOOLS
 from agentforge.agent.search import SearchQuery
+from agentforge.agent.tool_base import Tool
+from agentforge.agent.tool_base import string_arg as _string_arg
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
-from agentforge.providers import ToolSpec
+
+__all__ = ["CORE_TOOLS", "TOOLS", "TOOLS_BY_NAME", "Tool", "available_tools"]
 
 MAX_COMMAND_CHARS = 4000
 MAX_WRITE_CHARS = 1_000_000
 SEARCH_MAX_MATCHES = 100
-
-Handler = Callable[[Workspace, dict[str, Any]], Awaitable[str]]
-Preview = Callable[[Workspace, dict[str, Any]], Awaitable[str | None]]
-
-
-@dataclass(frozen=True)
-class Tool:
-    name: str
-    description: str
-    parameters: dict[str, Any]
-    requires_approval: bool
-    handler: Handler
-    # Shown to the user before approval (e.g. a diff). Must not change anything.
-    preview: Preview | None = None
-
-    @property
-    def spec(self) -> ToolSpec:
-        return ToolSpec(self.name, self.description, self.parameters)
-
-
-def _string_arg(args: dict[str, Any], name: str, *, default: str | None = None) -> str:
-    if "_invalid_json" in args:
-        raise WorkspaceError("Tool arguments were not valid JSON.")
-    value = args.get(name, default)
-    if not isinstance(value, str):
-        raise WorkspaceError(f"Argument '{name}' must be a string.")
-    return value
 
 
 async def _list_directory(ws: Workspace, args: dict[str, Any]) -> str:
@@ -113,7 +88,7 @@ def _path_schema(description: str) -> dict[str, Any]:
     return {"type": "string", "description": description}
 
 
-TOOLS: tuple[Tool, ...] = (
+CORE_TOOLS: tuple[Tool, ...] = (
     Tool(
         name="list_directory",
         description="List files and folders in a workspace directory.",
@@ -215,4 +190,10 @@ TOOLS: tuple[Tool, ...] = (
     ),
 )
 
+# The full catalogue; integration tools are filtered out when not connected.
+TOOLS: tuple[Tool, ...] = (*CORE_TOOLS, *GITHUB_TOOLS)
 TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
+
+
+def available_tools(tools: tuple[Tool, ...], connected: frozenset[str]) -> tuple[Tool, ...]:
+    return tuple(t for t in tools if t.integration is None or t.integration in connected)
