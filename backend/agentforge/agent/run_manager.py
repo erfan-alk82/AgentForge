@@ -87,6 +87,7 @@ class RunManager:
         root: Path,
         mode: RunMode = RunMode.SINGLE,
         *,
+        provider_id: str | None = None,
         context: str = "",
         parent_run_id: str | None = None,
         context_run_ids: list[str] | None = None,
@@ -99,7 +100,8 @@ class RunManager:
         run = RunRecord(
             id=uuid.uuid4().hex,
             task=task,
-            provider_id=assignments[0].provider.id,
+            # The task's chosen model; individual agents may run on others (see `agents`).
+            provider_id=provider_id or assignments[0].provider.id,
             workspace=str(root),
             mode=mode,
             status=RunStatus.RUNNING,

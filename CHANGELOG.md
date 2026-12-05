@@ -27,7 +27,13 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Docker: Compose stack, hardened images, CI smoke test and image scanning, GHCR release workflow, Docker guide.
 - Run again, run search, container-aware model presets.
 
+- Agent profiles, team composition and per-agent providers; agent cards on each task.
+- Continue a task and attach earlier tasks as context.
+- GitHub integration (repos, issues, pull requests, clone and push with approval).
+- Monitoring page with task statistics and live resource usage.
+
 ### Fixed
+- Tool calls that models write as text (e.g. qwen2.5-coder on Ollama) are executed; previously the step ended without doing anything.
 - Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.
 - Local model servers are reached directly even when HTTP(S) proxies are configured.
 - Written files keep their line endings on Windows.

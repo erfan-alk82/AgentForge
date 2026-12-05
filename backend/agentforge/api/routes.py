@@ -122,6 +122,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         assignments,
         root,
         body.mode,
+        provider_id=body.provider_id,
         context=build_context(context_runs, continues=parent),
         parent_run_id=parent.id if parent else None,
         context_run_ids=[r.id for r in context_runs],

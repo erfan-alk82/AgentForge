@@ -28,6 +28,10 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [ ] Run history and basic checkpoint persistence (history done; resume after restart pending).
 - [x] Workflow trace and error reporting (agent-tagged events, plan and review in the UI).
 - [x] Saved workspaces with allowed roots and a folder browser.
+- [x] Agent profiles, team composition and per-agent model selection.
+- [x] Continue tasks and carry context between tasks.
+- [x] GitHub integration with approval-gated write actions.
+- [x] Monitoring of tasks, tokens and machine resources.
 
 ## v0.3.0 — Model routing
 

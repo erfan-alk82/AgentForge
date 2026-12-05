@@ -140,6 +140,7 @@ def test_team_roles_use_their_own_providers(
     assert not any(c == "default-llm:PLANNER" for c in calls)
     shown = {a["role"]: a["provider_name"] for a in finished["agents"]}
     assert shown == {"planner": "cheap-llm", "executor": "default-llm", "reviewer": "default-llm"}
+    assert finished["provider_id"] == default, "the run keeps the task's chosen model"
     events = api.get(f"/api/v1/runs/{run['id']}/events.json").json()
     started = [e["data"] for e in events if e["type"] == "agent.started"]
     assert started[0]["agent_name"] == "Planner" and started[0]["model"] == "cheap-llm"

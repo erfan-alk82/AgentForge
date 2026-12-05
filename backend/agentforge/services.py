@@ -49,7 +49,12 @@ class Services:
                 storage,
                 {
                     "Data": settings.data_dir.resolve(),
-                    **{f"Workspaces ({root})": root for root in settings.workspace_roots},
+                    **{
+                        "Workspaces"
+                        if len(settings.workspace_roots) == 1
+                        else f"Workspaces {i}": root
+                        for i, root in enumerate(settings.workspace_roots, start=1)
+                    },
                 },
             ),
             workspaces=WorkspaceService(

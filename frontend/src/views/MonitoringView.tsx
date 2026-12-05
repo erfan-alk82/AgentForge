@@ -64,7 +64,7 @@ function SummaryPanel({ data }: { data: MonitoringSummary }) {
         <ActivityChart activity={data.activity} />
         <section className="panel" aria-labelledby="by-model">
           <h2 className="panel__title" id="by-model">
-            Usage by model
+            Usage by task model
           </h2>
           {data.by_provider.length === 0 ? (
             <p className="field__hint">No tasks yet.</p>
