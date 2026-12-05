@@ -1,0 +1,270 @@
+"""SQLite persistence behind a small async interface.
+
+Calls run in a worker thread so the event loop is never blocked. This is the
+only module that knows about SQL; replace it to change the storage backend.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from agentforge.models import (
+    ApprovalRecord,
+    ApprovalStatus,
+    ProviderRecord,
+    RunEvent,
+    RunRecord,
+    RunStatus,
+    utcnow,
+)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS providers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    api_key TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    id TEXT PRIMARY KEY,
+    task TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    workspace TEXT NOT NULL,
+    status TEXT NOT NULL,
+    result TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS events (
+    run_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+"""
+
+RUN_LIST_LIMIT = 100
+ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
+
+
+class Storage:
+    def __init__(self, path: Path | str) -> None:
+        self._path = str(path)
+        if self._path != ":memory:":
+            Path(self._path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(self._path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        with self._lock:
+            self._conn.executescript(SCHEMA)
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    # -- low-level helpers -------------------------------------------------
+
+    def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+            self._conn.commit()
+            return rows
+
+    async def _run(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
+        return await asyncio.to_thread(self._execute, sql, params)
+
+    # -- providers ---------------------------------------------------------
+
+    async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
+        await self._run(
+            "INSERT INTO providers VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                provider.id,
+                provider.name,
+                provider.kind.value,
+                provider.base_url,
+                provider.model,
+                provider.api_key,
+                provider.created_at.isoformat(),
+            ),
+        )
+        return provider
+
+    async def update_provider(self, provider: ProviderRecord) -> ProviderRecord:
+        await self._run(
+            "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=? WHERE id=?",
+            (
+                provider.name,
+                provider.kind.value,
+                provider.base_url,
+                provider.model,
+                provider.api_key,
+                provider.id,
+            ),
+        )
+        return provider
+
+    async def get_provider(self, provider_id: str) -> ProviderRecord | None:
+        rows = await self._run("SELECT * FROM providers WHERE id=?", (provider_id,))
+        return ProviderRecord(**dict(rows[0])) if rows else None
+
+    async def list_providers(self) -> list[ProviderRecord]:
+        rows = await self._run("SELECT * FROM providers ORDER BY created_at")
+        return [ProviderRecord(**dict(row)) for row in rows]
+
+    async def delete_provider(self, provider_id: str) -> None:
+        await self._run("DELETE FROM providers WHERE id=?", (provider_id,))
+
+    # -- runs --------------------------------------------------------------
+
+    async def add_run(self, run: RunRecord) -> RunRecord:
+        await self._run(
+            "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                run.id,
+                run.task,
+                run.provider_id,
+                run.workspace,
+                run.status.value,
+                run.result,
+                run.error,
+                run.created_at.isoformat(),
+                run.updated_at.isoformat(),
+            ),
+        )
+        return run
+
+    async def update_run_status(
+        self,
+        run_id: str,
+        status: RunStatus,
+        *,
+        result: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        await self._run(
+            "UPDATE runs SET status=?, result=COALESCE(?, result), error=COALESCE(?, error),"
+            " updated_at=? WHERE id=?",
+            (status.value, result, error, utcnow().isoformat(), run_id),
+        )
+
+    async def get_run(self, run_id: str) -> RunRecord | None:
+        rows = await self._run("SELECT * FROM runs WHERE id=?", (run_id,))
+        return RunRecord(**dict(rows[0])) if rows else None
+
+    async def list_runs(self, limit: int = RUN_LIST_LIMIT) -> list[RunRecord]:
+        rows = await self._run("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
+        return [RunRecord(**dict(row)) for row in rows]
+
+    async def fail_interrupted_runs(self) -> None:
+        """Mark runs and approvals left active by a previous process as finished."""
+        now = utcnow().isoformat()
+        await self._run(
+            "UPDATE runs SET status=?, error=?, updated_at=? WHERE status IN (?, ?)",
+            (RunStatus.FAILED.value, "Interrupted by server restart.", now, *ACTIVE_STATUSES),
+        )
+        await self._run(
+            "UPDATE approvals SET status=?, decided_at=? WHERE status=?",
+            (ApprovalStatus.EXPIRED.value, now, ApprovalStatus.PENDING.value),
+        )
+
+    # -- events ------------------------------------------------------------
+
+    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent:
+        def insert() -> RunEvent:
+            with self._lock:
+                (seq,) = self._conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id=?", (run_id,)
+                ).fetchone()
+                event = RunEvent(
+                    run_id=run_id, seq=seq, type=event_type, data=data, created_at=utcnow()
+                )
+                self._conn.execute(
+                    "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+                    (run_id, seq, event_type, json.dumps(data), event.created_at.isoformat()),
+                )
+                self._conn.commit()
+                return event
+
+        return await asyncio.to_thread(insert)
+
+    async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]:
+        rows = await self._run(
+            "SELECT * FROM events WHERE run_id=? AND seq>? ORDER BY seq", (run_id, after_seq)
+        )
+        return [
+            RunEvent(
+                run_id=row["run_id"],
+                seq=row["seq"],
+                type=row["type"],
+                data=json.loads(row["data"]),
+                created_at=datetime.fromisoformat(row["created_at"]),
+            )
+            for row in rows
+        ]
+
+    # -- approvals ---------------------------------------------------------
+
+    async def add_approval(self, approval: ApprovalRecord) -> ApprovalRecord:
+        await self._run(
+            "INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                approval.id,
+                approval.run_id,
+                approval.tool,
+                json.dumps(approval.arguments),
+                approval.status.value,
+                approval.created_at.isoformat(),
+                None,
+            ),
+        )
+        return approval
+
+    async def decide_approval(self, approval_id: str, status: ApprovalStatus) -> None:
+        await self._run(
+            "UPDATE approvals SET status=?, decided_at=? WHERE id=?",
+            (status.value, utcnow().isoformat(), approval_id),
+        )
+
+    async def get_approval(self, approval_id: str) -> ApprovalRecord | None:
+        rows = await self._run("SELECT * FROM approvals WHERE id=?", (approval_id,))
+        return _approval(rows[0]) if rows else None
+
+    async def list_approvals(self, status: ApprovalStatus | None = None) -> list[ApprovalRecord]:
+        if status is None:
+            rows = await self._run("SELECT * FROM approvals ORDER BY created_at DESC")
+        else:
+            rows = await self._run(
+                "SELECT * FROM approvals WHERE status=? ORDER BY created_at", (status.value,)
+            )
+        return [_approval(row) for row in rows]
+
+
+def _approval(row: sqlite3.Row) -> ApprovalRecord:
+    data = dict(row)
+    data["arguments"] = json.loads(data["arguments"])
+    return ApprovalRecord(**data)

@@ -1,0 +1,62 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from agentforge import __version__
+from agentforge.api import routes
+from agentforge.config import Settings
+from agentforge.errors import AppError
+from agentforge.services import Services
+
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        services = Services.create(settings)
+        await services.startup()
+        app.state.services = services
+        try:
+            yield
+        finally:
+            await services.shutdown()
+
+    app = FastAPI(title="AgentForge", version=__version__, lifespan=lifespan)
+
+    # Defend the local API against DNS rebinding and cross-site requests from
+    # other pages open in the user's browser: this API can run host commands.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
+
+    @app.middleware("http")
+    async def reject_foreign_origins(request: Request, call_next):  # type: ignore[no-untyped-def]
+        origin = request.headers.get("origin")
+        if (
+            request.method in UNSAFE_METHODS
+            and origin is not None
+            and origin not in settings.allowed_origins
+        ):
+            return _error_response(403, "forbidden_origin", "Request origin is not allowed.")
+        return await call_next(request)
+
+    @app.exception_handler(AppError)
+    async def handle_app_error(_: Request, exc: AppError) -> JSONResponse:
+        return _error_response(exc.status_code, exc.code, exc.message)
+
+    app.include_router(routes.router)
+    return app
+
+
+def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code, content={"error": {"code": code, "message": message}}
+    )

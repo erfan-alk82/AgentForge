@@ -1,0 +1,53 @@
+"""Centralized, environment-driven configuration."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _csv(value: str) -> tuple[str, ...]:
+    return tuple(item.strip() for item in value.split(",") if item.strip())
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str = "127.0.0.1"
+    port: int = 8000
+    data_dir: Path = Path("data")
+    default_workspace: Path = Path("data/workspace")
+    allowed_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
+    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
+    max_agent_steps: int = 25
+    provider_timeout_s: float = 120.0
+    command_timeout_s: float = 120.0
+    max_tool_output_chars: int = 16_000
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "agentforge.db"
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        env = os.environ
+        data_dir = Path(env.get("AGENTFORGE_DATA_DIR", "data"))
+        defaults = cls()
+        return cls(
+            host=env.get("AGENTFORGE_HOST", defaults.host),
+            port=int(env.get("AGENTFORGE_PORT", defaults.port)),
+            data_dir=data_dir,
+            default_workspace=Path(
+                env.get("AGENTFORGE_DEFAULT_WORKSPACE", str(data_dir / "workspace"))
+            ),
+            allowed_origins=_csv(env["AGENTFORGE_ALLOWED_ORIGINS"])
+            if "AGENTFORGE_ALLOWED_ORIGINS" in env
+            else defaults.allowed_origins,
+            max_agent_steps=int(env.get("AGENTFORGE_MAX_AGENT_STEPS", defaults.max_agent_steps)),
+            provider_timeout_s=float(
+                env.get("AGENTFORGE_PROVIDER_TIMEOUT_S", defaults.provider_timeout_s)
+            ),
+            command_timeout_s=float(
+                env.get("AGENTFORGE_COMMAND_TIMEOUT_S", defaults.command_timeout_s)
+            ),
+        )
