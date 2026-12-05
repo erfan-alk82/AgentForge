@@ -1,0 +1,27 @@
+[package]
+name = "agentforge-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Optional native accelerators for AgentForge (workspace search)."
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "agentforge_core"
+# cdylib: the Python extension; rlib: lets `cargo test` exercise the pure-Rust code.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Python bindings. Enabled by maturin (see pyproject.toml); plain `cargo test` needs no Python.
+python = ["dep:pyo3"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["abi3-py311"], optional = true }
+rayon = "1.12"
+regex = "1.13"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

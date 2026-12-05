@@ -27,6 +27,7 @@ from agentforge.agent.search import (  # noqa: E402
     SearchQuery,
     load_engine,
 )
+from agentforge.agent.tools import SEARCH_MAX_MATCHES  # noqa: E402
 
 WORDS = (
     "def class return import self value result config agent provider token "
@@ -35,6 +36,7 @@ WORDS = (
 
 # High enough that no query stops early: every engine scans the whole corpus.
 FULL_SCAN = 10_000_000
+TOOL_CAP = SEARCH_MAX_MATCHES
 
 QUERIES = {
     "literal (rare)": SearchQuery(pattern="needle_marker", max_matches=FULL_SCAN),
@@ -44,6 +46,10 @@ QUERIES = {
     "regex + glob": SearchQuery(
         pattern=r"(agent|provider)\s+\w+", is_regex=True, glob="*.py", max_matches=FULL_SCAN
     ),
+    # What the agent tool actually does: stop at TOOL_CAP matches.
+    "tool: rare": SearchQuery(pattern="needle_marker", max_matches=TOOL_CAP),
+    "tool: common": SearchQuery(pattern="return", max_matches=TOOL_CAP),
+    "tool: regex": SearchQuery(pattern=r"def \w+_\d+\(", is_regex=True, max_matches=TOOL_CAP),
 }
 
 

@@ -33,6 +33,34 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
 
+  rust:
+    name: Rust core (optional extension)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # pyo3's build script needs an interpreter on PATH (clippy with --features python).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Format, lint and unit tests
+        working-directory: rust/agentforge-core
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --features python -- -D warnings
+          cargo test
+      - name: Python/Rust parity tests
+        working-directory: backend
+        run: |
+          uv sync --locked --group rust
+          uv run --group rust pytest -q tests/test_search.py
+          uv run --group rust python -c "from agentforge.agent.search import load_engine; assert load_engine().name == 'rust'"
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

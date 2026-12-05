@@ -17,6 +17,9 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+rust = [
+    { name = "agentforge-core" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -30,6 +33,12 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
 ]
+rust = [{ name = "agentforge-core", directory = "../rust/agentforge-core" }]
+
+[[package]]
+name = "agentforge-core"
+version = "0.1.0"
+source = { directory = "../rust/agentforge-core" }
 
 [[package]]
 name = "annotated-doc"

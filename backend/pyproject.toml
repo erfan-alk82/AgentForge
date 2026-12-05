@@ -18,6 +18,14 @@ dev = [
     "pytest>=8",
     "ruff>=0.6",
 ]
+# Optional native accelerators. Needs a Rust toolchain: `uv sync --group rust`.
+rust = ["agentforge-core"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+agentforge-core = { path = "../rust/agentforge-core" }
 
 [build-system]
 requires = ["hatchling"]
