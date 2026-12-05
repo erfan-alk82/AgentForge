@@ -7,11 +7,15 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
+from agentforge.agents_service import AgentInput
 from agentforge.models import (
+    AgentRecord,
+    AgentRole,
     ApprovalRecord,
     ApprovalStatus,
     ProviderKind,
     ProviderRecord,
+    RunAgent,
     RunMode,
     RunRecord,
     RunStatus,
@@ -109,6 +113,18 @@ class RunCreate(BaseModel):
         default=RunMode.SINGLE, description="single agent, or a planner/executor/reviewer team"
     )
     workspace_id: str | None = Field(default=None, max_length=64)
+    agent_id: str | None = Field(
+        default=None, max_length=64, description="Single mode: agent profile to use."
+    )
+    team: dict[AgentRole, str] | None = Field(
+        default=None, description="Team mode: override which agent fills a role."
+    )
+    parent_run_id: str | None = Field(
+        default=None, max_length=64, description="Continue this finished run."
+    )
+    context_run_ids: list[str] = Field(
+        default_factory=list, max_length=5, description="Earlier runs to use as context."
+    )
     workspace: str | None = Field(
         default=None,
         max_length=1000,
@@ -129,6 +145,9 @@ class RunOut(BaseModel):
     updated_at: datetime
     input_tokens: int = Field(description="Prompt tokens reported by the provider.")
     output_tokens: int = Field(description="Completion tokens reported by the provider.")
+    agents: list[RunAgent]
+    parent_run_id: str | None
+    context_run_ids: list[str]
 
     @classmethod
     def from_record(cls, record: RunRecord) -> RunOut:
@@ -199,3 +218,49 @@ class DirectoryListingOut(BaseModel):
     parent: str | None
     directories: list[DirectoryEntryOut]
     truncated: bool
+
+
+class AgentIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    role: AgentRole
+    provider_id: str | None = Field(default=None, max_length=64)
+    instructions: str = Field(default="", max_length=4000)
+    tools: list[str] = Field(default_factory=list, max_length=20)
+    max_steps: int = Field(default=25, ge=1, le=100)
+
+    def to_input(self) -> AgentInput:
+        return AgentInput(
+            self.name,
+            self.role,
+            self.provider_id or None,
+            self.instructions,
+            self.tools,
+            self.max_steps,
+        )
+
+
+class AgentOut(BaseModel):
+    id: str
+    name: str
+    role: AgentRole
+    provider_id: str | None
+    instructions: str
+    tools: list[str]
+    max_steps: int
+    created_at: datetime
+
+    @classmethod
+    def from_record(cls, record: AgentRecord) -> AgentOut:
+        return cls(**record.model_dump())
+
+
+class TeamOut(BaseModel):
+    planner: str | None = None
+    executor: str | None = None
+    reviewer: str | None = None
+
+
+class ToolOut(BaseModel):
+    name: str
+    description: str
+    requires_approval: bool

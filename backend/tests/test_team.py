@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from agentforge.agent.loop import Decision
-from agentforge.agent.team import MAX_REVISIONS, TeamWorkflow, extract_json, parse_plan
+from agentforge.agent.team import MAX_REVISIONS, Member, TeamWorkflow, extract_json, parse_plan
 from agentforge.agent.workspace import Workspace
 from agentforge.providers import AssistantTurn, Message, ToolCall, ToolSpec
 
@@ -70,9 +70,8 @@ async def _run(tmp_path: Path, model: TeamModel) -> tuple[str, list[tuple[str, d
         return Decision(True)
 
     workspace = Workspace(tmp_path, max_output_chars=5000, command_timeout_s=10)
-    team = TeamWorkflow(
-        model, workspace, emit=emit, request_approval=approve, max_steps_per_agent=5
-    )
+    members = {role: Member(model, max_steps=5) for role in ("planner", "executor", "reviewer")}
+    team = TeamWorkflow(members, workspace, emit=emit, request_approval=approve)
     return await team.run("Create a.txt with hello"), events, approvals
 
 

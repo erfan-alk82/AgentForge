@@ -11,8 +11,10 @@ from typing import Any
 
 from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
 from agentforge.agent.search import load_engine
-from agentforge.agent.team import TeamWorkflow
+from agentforge.agent.team import Member, TeamWorkflow
+from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
 from agentforge.agent.workspace import Workspace
+from agentforge.agents_service import Assignment
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import (
@@ -71,25 +73,31 @@ class RunManager:
     # -- public API -------------------------------------------------------
 
     async def start(
-        self, task: str, provider_id: str, root: Path, mode: RunMode = RunMode.SINGLE
+        self,
+        task: str,
+        assignments: list[Assignment],
+        root: Path,
+        mode: RunMode = RunMode.SINGLE,
+        *,
+        context: str = "",
+        parent_run_id: str | None = None,
+        context_run_ids: list[str] | None = None,
     ) -> RunRecord:
-        """Start a run in `root`, a folder already validated by the workspace service."""
-        record = await self._providers.get(provider_id)
-        try:
-            provider = self._providers.chat_provider(record)
-        except ProviderError as exc:
-            raise AppError(exc.code, exc.message) from exc
-
+        """Start a run in `root` (already validated) with the resolved agents."""
+        members = {a.role: self._member(a) for a in assignments}
         now = utcnow()
         run = RunRecord(
             id=uuid.uuid4().hex,
             task=task,
-            provider_id=provider_id,
+            provider_id=assignments[0].provider.id,
             workspace=str(root),
             mode=mode,
             status=RunStatus.RUNNING,
             created_at=now,
             updated_at=now,
+            agents=[a.snapshot() for a in assignments],
+            parent_run_id=parent_run_id,
+            context_run_ids=context_run_ids or [],
         )
         await self._storage.add_run(run)
         workspace_ = Workspace(
@@ -103,22 +111,44 @@ class RunManager:
         worker: AgentLoop | TeamWorkflow
         if mode is RunMode.TEAM:
             worker = TeamWorkflow(
-                provider,
-                workspace_,
-                emit=emit,
-                request_approval=approve,
-                max_steps_per_agent=self._settings.max_agent_steps,
+                members, workspace_, emit=emit, request_approval=approve, context=context
             )
         else:
+            member = members["agent"]
             worker = AgentLoop(
-                provider,
+                member.provider,
                 workspace_,
                 emit=emit,
                 request_approval=approve,
-                max_steps=self._settings.max_agent_steps,
+                max_steps=member.max_steps,
+                tools=member.tools,
+                role_prompt=_single_prompt(member.instructions, context),
             )
         self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
         return run
+
+    def _member(self, assignment: Assignment) -> Member:
+        try:
+            provider = self._providers.chat_provider(assignment.provider)
+        except ProviderError as exc:
+            raise AppError(exc.code, exc.message) from exc
+        agent = assignment.agent
+        tools = tuple(TOOLS_BY_NAME[n] for n in agent.tools) if agent else TOOLS
+        snapshot = assignment.snapshot()
+        return Member(
+            provider=provider,
+            instructions=agent.instructions if agent else "",
+            tools=tools,
+            max_steps=min(agent.max_steps, self._settings.max_agent_steps)
+            if agent
+            else self._settings.max_agent_steps,
+            info={
+                "agent_id": snapshot.agent_id,
+                "agent_name": snapshot.name,
+                "provider_name": snapshot.provider_name,
+                "model": snapshot.model,
+            },
+        )
 
     async def get(self, run_id: str) -> RunRecord:
         run = await self._storage.get_run(run_id)
@@ -229,3 +259,12 @@ class RunManager:
             {"approval_id": approval.id, "approved": decision.approved, "reason": decision.reason},
         )
         return decision
+
+
+def _single_prompt(instructions: str, context: str) -> str:
+    parts = []
+    if instructions:
+        parts.append(f"Additional instructions:\n{instructions}")
+    if context:
+        parts.append(context)
+    return "\n\n".join(parts)

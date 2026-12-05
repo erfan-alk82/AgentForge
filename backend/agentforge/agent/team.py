@@ -9,7 +9,7 @@ rules are unchanged: the executor's writes and commands still need the user.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -23,6 +23,8 @@ MAX_PLAN_STEPS = 8
 MAX_REVISIONS = 1
 MAX_SUMMARY_CHARS = 2000
 READ_ONLY_TOOLS: tuple[Tool, ...] = tuple(t for t in TOOLS if not t.requires_approval)
+READ_ONLY_ROLES = frozenset({"planner", "reviewer"})
+TEAM_ROLES = ("planner", "executor", "reviewer")
 
 PLANNER_PROMPT = f"""Role: PLANNER. You do not change anything.
 Inspect the workspace with the read-only tools if useful, then break the user's
@@ -56,6 +58,24 @@ class Review(BaseModel):
     verdict: Literal["approve", "revise"]
     summary: str = Field(default="", max_length=4000)
     issues: list[str] = Field(default_factory=list, max_length=20)
+
+
+@dataclass(frozen=True)
+class Member:
+    """One team role: its model, extra instructions, tools and limits."""
+
+    provider: ChatProvider
+    instructions: str = ""
+    tools: tuple[Tool, ...] = TOOLS
+    max_steps: int = 25
+    info: dict[str, Any] = field(default_factory=dict)
+
+    def tools_for(self, role: str) -> tuple[Tool, ...]:
+        if role in READ_ONLY_ROLES:
+            # Planners and reviewers never change anything, whatever their configuration.
+            allowed = tuple(t for t in self.tools if not t.requires_approval)
+            return allowed or READ_ONLY_TOOLS
+        return self.tools or TOOLS
 
 
 @dataclass(frozen=True)
@@ -108,18 +128,21 @@ class TeamWorkflow:
 
     def __init__(
         self,
-        provider: ChatProvider,
+        members: dict[str, Member],
         workspace: Workspace,
         *,
         emit: Emit,
         request_approval: RequestApproval,
-        max_steps_per_agent: int,
+        context: str = "",
     ) -> None:
-        self._provider = provider
+        missing = [role for role in TEAM_ROLES if role not in members]
+        if missing:
+            raise ValueError(f"missing team roles: {missing}")
+        self._members = members
         self._workspace = workspace
         self._emit = emit
         self._request_approval = request_approval
-        self._max_steps = max_steps_per_agent
+        self._context = context
         self._meter = UsageMeter()
 
     @property
@@ -127,6 +150,8 @@ class TeamWorkflow:
         return self._meter.total
 
     async def run(self, task: str) -> str:
+        if self._context:
+            task = f"{self._context}\n\nCurrent task: {task}"
         plan = await self._plan(task)
         results = [await self._execute_step(task, plan, i) for i in range(len(plan.steps))]
         review = await self._review(task, plan, results)
@@ -140,7 +165,7 @@ class TeamWorkflow:
     # -- phases ---------------------------------------------------------------
 
     async def _plan(self, goal: str) -> Plan:
-        text = await self._agent("planner", "Planning", PLANNER_PROMPT, READ_ONLY_TOOLS, goal)
+        text = await self._agent("planner", "Planning", PLANNER_PROMPT, goal)
         plan, is_fallback = parse_plan(text, goal)
         await self._emit(
             "plan.created",
@@ -156,13 +181,13 @@ class TeamWorkflow:
             f"Current step {index + 1}: {step.title}\n{step.detail}"
         )
         title = f"Step {index + 1}: {step.title}"
-        summary = await self._agent("executor", title, EXECUTOR_PROMPT, TOOLS, brief)
+        summary = await self._agent("executor", title, EXECUTOR_PROMPT, brief)
         await self._emit("plan.step_completed", {"index": index, "summary": _clip(summary)})
         return StepResult(step.title, _clip(summary))
 
     async def _review(self, goal: str, plan: Plan, results: list[StepResult]) -> Review:
         brief = f"Goal: {goal}\n\nPlan:\n{_plan_text(plan)}\n\nWork done:\n{_results_text(results)}"
-        text = await self._agent("reviewer", "Review", REVIEWER_PROMPT, READ_ONLY_TOOLS, brief)
+        text = await self._agent("reviewer", "Review", REVIEWER_PROMPT, brief)
         review = parse_review(text)
         await self._emit("review.completed", review.model_dump())
         return review
@@ -176,27 +201,40 @@ class TeamWorkflow:
             f"\n\nThe reviewer found these defects. Fix them, then verify:\n{issues}"
         )
         title = f"Revision {round_}"
-        summary = await self._agent("executor", title, EXECUTOR_PROMPT, TOOLS, brief)
+        summary = await self._agent("executor", title, EXECUTOR_PROMPT, brief)
         return StepResult(title, _clip(summary))
 
-    async def _agent(
-        self, role: str, title: str, prompt: str, tools: tuple[Tool, ...], brief: str
-    ) -> str:
-        await self._emit("agent.started", {"agent": role, "title": title})
+    async def _agent(self, role: str, title: str, prompt: str, brief: str) -> str:
+        member = self._members[role]
+        instructions = (
+            f"\n\nAdditional instructions:\n{member.instructions}" if member.instructions else ""
+        )
+        await self._emit("agent.started", {"agent": role, "title": title, **member.info})
+        before = self._meter.total
         loop = AgentLoop(
-            self._provider,
+            member.provider,
             self._workspace,
             emit=self._emit,
             request_approval=self._request_approval,
-            max_steps=self._max_steps,
-            tools=tools,
-            role_prompt=prompt,
+            max_steps=member.max_steps,
+            tools=member.tools_for(role),
+            role_prompt=prompt + instructions,
             agent=role,
             meter=self._meter,
         )
-        text = await loop.run(brief)
-        await self._emit("agent.finished", {"agent": role, "title": title})
-        return text
+        try:
+            return await loop.run(brief)
+        finally:
+            used = self._meter.total
+            await self._emit(
+                "agent.finished",
+                {
+                    "agent": role,
+                    "title": title,
+                    "input_tokens": used.input_tokens - before.input_tokens,
+                    "output_tokens": used.output_tokens - before.output_tokens,
+                },
+            )
 
 
 def _plan_text(plan: Plan, current: int | None = None) -> str:

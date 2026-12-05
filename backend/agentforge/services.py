@@ -8,6 +8,7 @@ import httpx
 from fastapi import Request
 
 from agentforge.agent.run_manager import RunManager
+from agentforge.agents_service import AgentService
 from agentforge.config import Settings
 from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
@@ -22,6 +23,7 @@ class Services:
     providers: ProviderService
     runs: RunManager
     workspaces: WorkspaceService
+    agents: AgentService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -36,6 +38,7 @@ class Services:
             http=http,
             providers=providers,
             runs=RunManager(storage, providers, settings),
+            agents=AgentService(storage, providers),
             workspaces=WorkspaceService(
                 storage, settings.default_workspace, settings.workspace_roots
             ),
@@ -44,6 +47,7 @@ class Services:
     async def startup(self) -> None:
         await self.storage.fail_interrupted_runs()
         await self.workspaces.ensure_default()
+        await self.agents.ensure_defaults()
 
     async def shutdown(self) -> None:
         await self.runs.shutdown()

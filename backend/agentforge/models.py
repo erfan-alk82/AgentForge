@@ -65,6 +65,9 @@ class RunRecord(BaseModel):
     updated_at: datetime
     input_tokens: int = 0
     output_tokens: int = 0
+    agents: list[RunAgent] = Field(default_factory=list)
+    parent_run_id: str | None = None
+    context_run_ids: list[str] = Field(default_factory=list)
 
 
 class RunEvent(BaseModel):
@@ -73,6 +76,34 @@ class RunEvent(BaseModel):
     type: str
     data: dict[str, Any]
     created_at: datetime
+
+
+class AgentRole(StrEnum):
+    PLANNER = "planner"
+    EXECUTOR = "executor"
+    REVIEWER = "reviewer"
+
+
+class AgentRecord(BaseModel):
+    id: str
+    name: str
+    role: AgentRole
+    provider_id: str | None = None
+    instructions: str = ""
+    tools: list[str] = Field(default_factory=list)
+    max_steps: int = 25
+    created_at: datetime
+
+
+class RunAgent(BaseModel):
+    """Snapshot of who worked on a run, kept with the run for display."""
+
+    role: str
+    agent_id: str | None
+    name: str
+    provider_id: str
+    provider_name: str
+    model: str
 
 
 class WorkspaceRecord(BaseModel):

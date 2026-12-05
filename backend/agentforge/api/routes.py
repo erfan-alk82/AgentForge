@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
 from agentforge import __version__
+from agentforge.agent.tools import TOOLS
 from agentforge.api.schemas import (
+    AgentIn,
+    AgentOut,
     ApprovalDecision,
     ApprovalOut,
     ConnectionTestOut,
@@ -22,11 +25,14 @@ from agentforge.api.schemas import (
     RunEventOut,
     RunOut,
     StatusResponse,
+    TeamOut,
+    ToolOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspaceRename,
 )
 from agentforge.api.sse import stream_run_events
+from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
 from agentforge.models import ApprovalStatus
 from agentforge.services import Services, get_services
@@ -97,10 +103,27 @@ async def list_runs(services: ServicesDep) -> list[RunOut]:
 
 @router.post("/api/v1/runs", response_model=RunOut, status_code=201)
 async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
-    root, workspace = await services.workspaces.resolve_for_run(
-        body.workspace_id, body.workspace or None
+    parent = await services.runs.get(body.parent_run_id) if body.parent_run_id else None
+    if parent is not None and not parent.status.is_terminal:
+        raise ConflictError("parent_active", "Wait for the run to finish before continuing it.")
+    # A continuation works in the same folder unless another one is chosen.
+    raw_path = body.workspace or (parent.workspace if parent and not body.workspace_id else None)
+    root, workspace = await services.workspaces.resolve_for_run(body.workspace_id, raw_path)
+    team = {role.value: agent for role, agent in (body.team or {}).items()}
+    assignments = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+    context_ids = ([parent.id] if parent else []) + [
+        i for i in body.context_run_ids if not parent or i != parent.id
+    ]
+    context_runs = await load_context_runs(services.storage, context_ids)
+    run = await services.runs.start(
+        body.task,
+        assignments,
+        root,
+        body.mode,
+        context=build_context(context_runs, continues=parent),
+        parent_run_id=parent.id if parent else None,
+        context_run_ids=[r.id for r in context_runs],
     )
-    run = await services.runs.start(body.task, body.provider_id, root, body.mode)
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
     return RunOut.from_record(run)
@@ -209,3 +232,46 @@ async def browse_folders(
         directories=[DirectoryEntryOut(name=d.name, path=d.path) for d in listing.directories],
         truncated=listing.truncated,
     )
+
+
+# -- agents and team ------------------------------------------------------------
+
+
+@router.get("/api/v1/tools", response_model=list[ToolOut])
+async def list_tools() -> list[ToolOut]:
+    return [
+        ToolOut(name=t.name, description=t.description, requires_approval=t.requires_approval)
+        for t in TOOLS
+    ]
+
+
+@router.get("/api/v1/agents", response_model=list[AgentOut])
+async def list_agents(services: ServicesDep) -> list[AgentOut]:
+    return [AgentOut.from_record(a) for a in await services.agents.list()]
+
+
+@router.post("/api/v1/agents", response_model=AgentOut, status_code=201)
+async def create_agent(body: AgentIn, services: ServicesDep) -> AgentOut:
+    return AgentOut.from_record(await services.agents.create(body.to_input()))
+
+
+@router.put("/api/v1/agents/{agent_id}", response_model=AgentOut)
+async def update_agent(agent_id: str, body: AgentIn, services: ServicesDep) -> AgentOut:
+    return AgentOut.from_record(await services.agents.update(agent_id, body.to_input()))
+
+
+@router.delete("/api/v1/agents/{agent_id}", status_code=204)
+async def delete_agent(agent_id: str, services: ServicesDep) -> Response:
+    await services.agents.delete(agent_id)
+    return Response(status_code=204)
+
+
+@router.get("/api/v1/team", response_model=TeamOut)
+async def get_team(services: ServicesDep) -> TeamOut:
+    return TeamOut(**await services.agents.get_team())
+
+
+@router.put("/api/v1/team", response_model=TeamOut)
+async def set_team(body: TeamOut, services: ServicesDep) -> TeamOut:
+    mapping = {role: agent for role, agent in body.model_dump().items() if agent}
+    return TeamOut(**await services.agents.set_team(mapping))

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from agentforge.models import (
+    AgentRecord,
     ApprovalRecord,
     ApprovalStatus,
     ProviderRecord,
@@ -47,7 +48,10 @@ CREATE TABLE IF NOT EXISTS runs (
     updated_at TEXT NOT NULL,
     input_tokens INTEGER NOT NULL DEFAULT 0,
     output_tokens INTEGER NOT NULL DEFAULT 0,
-    mode TEXT NOT NULL DEFAULT 'single'
+    mode TEXT NOT NULL DEFAULT 'single',
+    agents TEXT NOT NULL DEFAULT '[]',
+    parent_run_id TEXT,
+    context_run_ids TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS events (
     run_id TEXT NOT NULL,
@@ -68,6 +72,20 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    provider_id TEXT,
+    instructions TEXT NOT NULL DEFAULT '',
+    tools TEXT NOT NULL DEFAULT '[]',
+    max_steps INTEGER NOT NULL DEFAULT 25,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -83,6 +101,9 @@ RUN_COLUMN_MIGRATIONS = (
     ("input_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("output_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("mode", "TEXT NOT NULL DEFAULT 'single'"),
+    ("agents", "TEXT NOT NULL DEFAULT '[]'"),
+    ("parent_run_id", "TEXT"),
+    ("context_run_ids", "TEXT NOT NULL DEFAULT '[]'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -169,7 +190,8 @@ class Storage:
     async def add_run(self, run: RunRecord) -> RunRecord:
         await self._run(
             "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
-            " created_at, updated_at, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, updated_at, mode, agents, parent_run_id, context_run_ids)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -181,6 +203,9 @@ class Storage:
                 run.created_at.isoformat(),
                 run.updated_at.isoformat(),
                 run.mode.value,
+                json.dumps([agent.model_dump() for agent in run.agents]),
+                run.parent_run_id,
+                json.dumps(run.context_run_ids),
             ),
         )
         return run
@@ -207,11 +232,11 @@ class Storage:
 
     async def get_run(self, run_id: str) -> RunRecord | None:
         rows = await self._run("SELECT * FROM runs WHERE id=?", (run_id,))
-        return RunRecord(**dict(rows[0])) if rows else None
+        return _run_record(rows[0]) if rows else None
 
     async def list_runs(self, limit: int = RUN_LIST_LIMIT) -> list[RunRecord]:
         rows = await self._run("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
-        return [RunRecord(**dict(row)) for row in rows]
+        return [_run_record(row) for row in rows]
 
     async def fail_interrupted_runs(self) -> None:
         """Mark runs and approvals left active by a previous process as finished."""
@@ -287,6 +312,44 @@ class Storage:
         rows = await self._run("SELECT * FROM approvals WHERE id=?", (approval_id,))
         return _approval(rows[0]) if rows else None
 
+    # -- agents and settings -----------------------------------------------
+
+    async def save_agent(self, agent: AgentRecord) -> AgentRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO agents VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                agent.id,
+                agent.name,
+                agent.role.value,
+                agent.provider_id,
+                agent.instructions,
+                json.dumps(agent.tools),
+                agent.max_steps,
+                agent.created_at.isoformat(),
+            ),
+        )
+        return agent
+
+    async def list_agents(self) -> list[AgentRecord]:
+        rows = await self._run("SELECT * FROM agents ORDER BY created_at")
+        return [_agent_record(row) for row in rows]
+
+    async def get_agent(self, agent_id: str) -> AgentRecord | None:
+        rows = await self._run("SELECT * FROM agents WHERE id=?", (agent_id,))
+        return _agent_record(rows[0]) if rows else None
+
+    async def delete_agent(self, agent_id: str) -> None:
+        await self._run("DELETE FROM agents WHERE id=?", (agent_id,))
+
+    async def get_setting(self, key: str) -> Any:
+        rows = await self._run("SELECT value FROM app_settings WHERE key=?", (key,))
+        return json.loads(rows[0]["value"]) if rows else None
+
+    async def set_setting(self, key: str, value: Any) -> None:
+        await self._run(
+            "INSERT OR REPLACE INTO app_settings VALUES (?, ?)", (key, json.dumps(value))
+        )
+
     # -- workspaces --------------------------------------------------------
 
     async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
@@ -336,3 +399,16 @@ def _approval(row: sqlite3.Row) -> ApprovalRecord:
     data = dict(row)
     data["arguments"] = json.loads(data["arguments"])
     return ApprovalRecord(**data)
+
+
+def _run_record(row: sqlite3.Row) -> RunRecord:
+    data = dict(row)
+    data["agents"] = json.loads(data.get("agents") or "[]")
+    data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
+    return RunRecord(**data)
+
+
+def _agent_record(row: sqlite3.Row) -> AgentRecord:
+    data = dict(row)
+    data["tools"] = json.loads(data["tools"])
+    return AgentRecord(**data)
