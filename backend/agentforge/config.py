@@ -25,6 +25,8 @@ class Settings:
     max_tool_output_chars: int = 16_000
     # "auto" uses the optional Rust extension when installed, else pure Python.
     search_engine: str = "auto"
+    # Set by the Docker image; changes hints such as how to reach host model servers.
+    in_container: bool = False
 
     @property
     def db_path(self) -> Path:
@@ -45,6 +47,9 @@ class Settings:
             allowed_origins=_csv(env["AGENTFORGE_ALLOWED_ORIGINS"])
             if "AGENTFORGE_ALLOWED_ORIGINS" in env
             else defaults.allowed_origins,
+            allowed_hosts=_csv(env["AGENTFORGE_ALLOWED_HOSTS"])
+            if "AGENTFORGE_ALLOWED_HOSTS" in env
+            else defaults.allowed_hosts,
             max_agent_steps=int(env.get("AGENTFORGE_MAX_AGENT_STEPS", defaults.max_agent_steps)),
             provider_timeout_s=float(
                 env.get("AGENTFORGE_PROVIDER_TIMEOUT_S", defaults.provider_timeout_s)
@@ -53,4 +58,5 @@ class Settings:
                 env.get("AGENTFORGE_COMMAND_TIMEOUT_S", defaults.command_timeout_s)
             ),
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
+            in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
         )

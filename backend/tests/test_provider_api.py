@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterator
 
 import httpx
@@ -79,3 +80,22 @@ def test_delete_then_get_missing_provider_returns_404(api: TestClient) -> None:
     response = api.delete(f"/api/v1/providers/{provider_id}")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "provider_not_found"
+
+
+def _unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("refused", request=request)
+
+
+@pytest.mark.parametrize(("in_container", "hinted"), [(True, True), (False, False)])
+def test_connection_test_explains_localhost_inside_docker(
+    settings: Settings, in_container: bool, hinted: bool
+) -> None:
+    http = httpx.AsyncClient(transport=httpx.MockTransport(_unreachable))
+    docker_settings = dataclasses.replace(settings, in_container=in_container)
+    with TestClient(create_app(docker_settings, http)) as client:
+        provider_id = client.post("/api/v1/providers", json=PAYLOAD).json()["id"]
+
+        result = client.post(f"/api/v1/providers/{provider_id}/test").json()
+
+    assert result["ok"] is False
+    assert ("host.docker.internal" in result["message"]) is hinted

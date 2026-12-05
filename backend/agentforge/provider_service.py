@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -13,6 +14,7 @@ from agentforge.models import ProviderKind, ProviderRecord, utcnow
 from agentforge.providers import ChatProvider, Message, ProviderError, build_provider
 from agentforge.storage import Storage
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 TEST_PROMPT = "Reply with the single word: OK"
 MAX_TEST_REPLY_CHARS = 200
 
@@ -34,10 +36,18 @@ class ConnectionTestResult:
 
 
 class ProviderService:
-    def __init__(self, storage: Storage, client: httpx.AsyncClient, timeout_s: float) -> None:
+    def __init__(
+        self,
+        storage: Storage,
+        client: httpx.AsyncClient,
+        timeout_s: float,
+        *,
+        in_container: bool = False,
+    ) -> None:
         self._storage = storage
         self._client = client
         self._timeout_s = timeout_s
+        self._in_container = in_container
 
     async def list(self) -> list[ProviderRecord]:
         return await self._storage.list_providers()
@@ -91,9 +101,20 @@ class ProviderService:
                 [Message(role="user", content=TEST_PROMPT)], tools=[]
             )
         except ProviderError as exc:
-            return ConnectionTestResult(False, _elapsed_ms(started), exc.message)
+            message = exc.message + self._loopback_hint(record.base_url)
+            return ConnectionTestResult(False, _elapsed_ms(started), message)
         reply = turn.text.strip()[:MAX_TEST_REPLY_CHARS] or "(empty reply)"
         return ConnectionTestResult(True, _elapsed_ms(started), f"Model replied: {reply}")
+
+    def _loopback_hint(self, base_url: str) -> str:
+        host = urlsplit(base_url).hostname or ""
+        if not self._in_container or host not in LOOPBACK_HOSTS:
+            return ""
+        return (
+            " AgentForge is running in Docker, where 'localhost' is the AgentForge container."
+            " For a model server on your computer use host.docker.internal instead, e.g."
+            " http://host.docker.internal:11434/v1 for Ollama."
+        )
 
 
 def _elapsed_ms(started: float) -> int:

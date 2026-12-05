@@ -41,6 +41,7 @@ async def status(services: ServicesDep) -> StatusResponse:
         version=__version__,
         provider_count=len(providers),
         default_workspace=str(services.settings.default_workspace.resolve()),
+        in_container=services.settings.in_container,
     )
 
 

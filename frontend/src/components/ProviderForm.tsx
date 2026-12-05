@@ -16,8 +16,14 @@ export const PRESETS: Record<string, Preset> = {
   custom: { label: "Custom OpenAI-compatible", kind: "openai_compatible", baseUrl: "", model: "", needsKey: false },
 };
 
+/** Inside Docker, "localhost" is the AgentForge container; host servers are host.docker.internal. */
+export function presetBaseUrl(preset: Preset, inContainer: boolean): string {
+  return inContainer ? preset.baseUrl.replace("//localhost:", "//host.docker.internal:") : preset.baseUrl;
+}
+
 type Props = {
   editing: Provider | null;
+  inContainer: boolean;
   onSubmit: (input: ProviderInput) => Promise<void>;
   onCancel?: () => void;
 };
@@ -32,13 +38,13 @@ function validate(name: string, baseUrl: string, model: string): Errors {
   return errors;
 }
 
-export function ProviderForm({ editing, onSubmit, onCancel }: Props) {
+export function ProviderForm({ editing, inContainer, onSubmit, onCancel }: Props) {
   const id = useId();
   const [presetKey, setPresetKey] = useState(editing ? "custom" : "openai");
   const preset = PRESETS[presetKey];
   const [name, setName] = useState(editing?.name ?? preset.label);
   const [kind, setKind] = useState<ProviderKind>(editing?.kind ?? preset.kind);
-  const [baseUrl, setBaseUrl] = useState(editing?.base_url ?? preset.baseUrl);
+  const [baseUrl, setBaseUrl] = useState(editing?.base_url ?? presetBaseUrl(preset, inContainer));
   const [model, setModel] = useState(editing?.model ?? preset.model);
   const [apiKey, setApiKey] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -49,7 +55,7 @@ export function ProviderForm({ editing, onSubmit, onCancel }: Props) {
     setPresetKey(key);
     setName(next.label);
     setKind(next.kind);
-    setBaseUrl(next.baseUrl);
+    setBaseUrl(presetBaseUrl(next, inContainer));
     setModel(next.model);
   };
 

@@ -1,0 +1,22 @@
+# Build context for backend/Dockerfile is the repository root; keep it small
+# and free of local secrets, databases and build output.
+.git
+.github
+.claude
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/node_modules
+**/dist
+**/target
+**/data
+**/*.db
+**/.env
+**/.env.*
+!**/.env.example
+frontend
+docs
+workspace

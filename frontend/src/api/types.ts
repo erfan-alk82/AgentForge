@@ -10,6 +10,7 @@ export interface Status {
   version: string;
   provider_count: number;
   default_workspace: string;
+  in_container: boolean;
 }
 
 export interface Provider {

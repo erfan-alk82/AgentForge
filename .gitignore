@@ -30,3 +30,7 @@ Thumbs.db
 
 # Rust
 target/
+
+# Docker: default host folder mounted as the agent workspace
+/workspace/
+.env

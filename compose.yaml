@@ -1,0 +1,98 @@
+# AgentForge — full stack.
+#
+#   docker compose up -d --build          # UI on http://localhost:8080
+#   docker compose --profile ollama up -d # also run a local Ollama server
+#   docker compose -f compose.yaml -f compose.dev.yaml up --build   # hot reload
+#
+# Settings come from .env (copy .env.example). Never put API keys in this file:
+# keys are entered in the UI and stored in the agentforge-data volume.
+
+name: agentforge
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+      args:
+        RUST_SEARCH: ${AGENTFORGE_RUST_SEARCH:-1}
+        # Linux hosts: match the owner of your workspace folder (id -u / id -g).
+        APP_UID: ${AGENTFORGE_UID:-10001}
+        APP_GID: ${AGENTFORGE_GID:-10001}
+    image: ${AGENTFORGE_IMAGE_PREFIX:-agentforge}/backend:${AGENTFORGE_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      AGENTFORGE_ALLOWED_HOSTS: localhost,127.0.0.1
+      AGENTFORGE_ALLOWED_ORIGINS: http://localhost:${AGENTFORGE_UI_PORT:-8080},http://127.0.0.1:${AGENTFORGE_UI_PORT:-8080}
+      AGENTFORGE_MAX_AGENT_STEPS: ${AGENTFORGE_MAX_AGENT_STEPS:-25}
+      AGENTFORGE_COMMAND_TIMEOUT_S: ${AGENTFORGE_COMMAND_TIMEOUT_S:-120}
+      AGENTFORGE_PROVIDER_TIMEOUT_S: ${AGENTFORGE_PROVIDER_TIMEOUT_S:-120}
+      AGENTFORGE_SEARCH_ENGINE: ${AGENTFORGE_SEARCH_ENGINE:-auto}
+    volumes:
+      - agentforge-data:/data
+      # The only host folder the agent can see. In the UI, use paths under /workspaces.
+      - ${AGENTFORGE_WORKSPACE:-./workspace}:/workspaces
+    # Reach model servers running on the host (Ollama, LM Studio) as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Not published: only the frontend proxy talks to the API.
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+      # Writable home for tools the agent runs (git config, caches); wiped on restart.
+      - /home/agentforge:uid=${AGENTFORGE_UID:-10001},gid=${AGENTFORGE_GID:-10001}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: ${AGENTFORGE_BACKEND_MEMORY:-2g}
+          pids: 512
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: frontend
+      target: runtime
+    image: ${AGENTFORGE_IMAGE_PREFIX:-agentforge}/frontend:${AGENTFORGE_VERSION:-local}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Published on loopback only: the API can run commands, keep it off the LAN.
+    ports:
+      - "127.0.0.1:${AGENTFORGE_UI_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    restart: unless-stopped
+    # In AgentForge use the base URL http://ollama:11434/v1
+    volumes:
+      - ollama-models:/root/.ollama
+    expose:
+      - "11434"
+    logging: *default-logging
+
+volumes:
+  agentforge-data:
+  ollama-models:

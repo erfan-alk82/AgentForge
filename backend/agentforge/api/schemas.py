@@ -44,6 +44,7 @@ class StatusResponse(BaseModel):
     version: str
     provider_count: int
     default_workspace: str
+    in_container: bool = Field(description="True when the API runs inside Docker.")
 
 
 class ProviderCreate(BaseModel):

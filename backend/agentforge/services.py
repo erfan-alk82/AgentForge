@@ -25,7 +25,9 @@ class Services:
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
         storage = Storage(settings.db_path)
         http = http or create_http_client()
-        providers = ProviderService(storage, http, settings.provider_timeout_s)
+        providers = ProviderService(
+            storage, http, settings.provider_timeout_s, in_container=settings.in_container
+        )
         return cls(
             settings=settings,
             storage=storage,

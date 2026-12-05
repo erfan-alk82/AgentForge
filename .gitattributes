@@ -1,0 +1,13 @@
+# Normalize line endings: LF in the repository and in working trees, so shell
+# scripts, Dockerfiles and nginx configs work inside Linux containers even when
+# checked out on Windows.
+* text=auto eol=lf
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

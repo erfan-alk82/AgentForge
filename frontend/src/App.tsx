@@ -58,7 +58,11 @@ export function App() {
       />
       <main id="main" className="main" tabIndex={-1}>
         {route.name === "providers" && (
-          <ProvidersView providers={providers} onChange={() => void status.reload()} />
+          <ProvidersView
+            providers={providers}
+            inContainer={status.data?.in_container ?? false}
+            onChange={() => void status.reload()}
+          />
         )}
         {route.name === "new" && (
           <NewTaskView
