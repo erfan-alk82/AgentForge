@@ -40,9 +40,34 @@ class Message:
 
 
 @dataclass(frozen=True)
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    def __add__(self, other: Usage) -> Usage:
+        return Usage(
+            self.input_tokens + other.input_tokens, self.output_tokens + other.output_tokens
+        )
+
+
+def usage_from(body: dict[str, Any], input_key: str, output_key: str) -> Usage:
+    """Read token counts from a provider response; missing or odd values count as 0."""
+    raw = body.get("usage")
+    if not isinstance(raw, dict):
+        return Usage()
+    return Usage(_token_count(raw, input_key), _token_count(raw, output_key))
+
+
+def _token_count(raw: dict[str, Any], key: str) -> int:
+    value = raw.get(key)
+    return value if isinstance(value, int) and value >= 0 else 0
+
+
+@dataclass(frozen=True)
 class AssistantTurn:
     text: str
     tool_calls: tuple[ToolCall, ...] = ()
+    usage: Usage = Usage()
 
 
 class ProviderError(Exception):

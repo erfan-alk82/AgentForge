@@ -13,6 +13,7 @@ from agentforge.providers.base import (
     ToolCall,
     ToolSpec,
     post_json,
+    usage_from,
 )
 
 ANTHROPIC_VERSION = "2023-06-01"
@@ -105,4 +106,5 @@ def _parse_turn(body: dict[str, Any]) -> AssistantTurn:
         for b in blocks
         if b.get("type") == "tool_use"
     )
-    return AssistantTurn(text=text, tool_calls=calls)
+    usage = usage_from(body, "input_tokens", "output_tokens")
+    return AssistantTurn(text=text, tool_calls=calls, usage=usage)

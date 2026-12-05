@@ -116,6 +116,8 @@ class RunOut(BaseModel):
     error: str | None
     created_at: datetime
     updated_at: datetime
+    input_tokens: int = Field(description="Prompt tokens reported by the provider.")
+    output_tokens: int = Field(description="Completion tokens reported by the provider.")
 
     @classmethod
     def from_record(cls, record: RunRecord) -> RunOut:

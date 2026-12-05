@@ -48,6 +48,8 @@ export interface Run {
   error: string | null;
   created_at: string;
   updated_at: string;
+  input_tokens: number;
+  output_tokens: number;
 }
 
 export interface RunEvent {

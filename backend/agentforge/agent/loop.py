@@ -9,7 +9,7 @@ from typing import Any
 
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
-from agentforge.providers import ChatProvider, Message, ToolCall
+from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 
@@ -63,6 +63,7 @@ class AgentLoop:
         self._emit = emit
         self._request_approval = request_approval
         self._max_steps = max_steps
+        self.usage = Usage()
 
     async def run(self, task: str) -> str:
         messages = [
@@ -73,6 +74,14 @@ class AgentLoop:
         for step in range(1, self._max_steps + 1):
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
+            self.usage = self.usage + turn.usage
+            await self._emit(
+                "usage.updated",
+                {
+                    "input_tokens": self.usage.input_tokens,
+                    "output_tokens": self.usage.output_tokens,
+                },
+            )
             if turn.text:
                 await self._emit("assistant.message", {"text": turn.text})
             messages.append(

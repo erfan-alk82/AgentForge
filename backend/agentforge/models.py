@@ -57,6 +57,8 @@ class RunRecord(BaseModel):
     error: str | None = None
     created_at: datetime
     updated_at: datetime
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class RunEvent(BaseModel):

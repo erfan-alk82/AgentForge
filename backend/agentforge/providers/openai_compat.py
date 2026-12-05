@@ -18,6 +18,7 @@ from agentforge.providers.base import (
     ToolCall,
     ToolSpec,
     post_json,
+    usage_from,
 )
 
 
@@ -93,7 +94,8 @@ def _parse_turn(body: dict[str, Any]) -> AssistantTurn:
         )
         for index, raw in enumerate(message.get("tool_calls") or [])
     )
-    return AssistantTurn(text=message.get("content") or "", tool_calls=calls)
+    usage = usage_from(body, "prompt_tokens", "completion_tokens")
+    return AssistantTurn(text=message.get("content") or "", tool_calls=calls, usage=usage)
 
 
 def _parse_arguments(raw: Any) -> dict[str, Any]:

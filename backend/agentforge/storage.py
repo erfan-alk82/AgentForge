@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS runs (
     result TEXT,
     error TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS events (
     run_id TEXT NOT NULL,
@@ -67,6 +69,11 @@ CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
 """
 
 RUN_LIST_LIMIT = 100
+# (column, definition) pairs added to `runs` after v0.1; applied to older databases.
+RUN_COLUMN_MIGRATIONS = (
+    ("input_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("output_tokens", "INTEGER NOT NULL DEFAULT 0"),
+)
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
 
@@ -80,7 +87,15 @@ class Storage:
         self._lock = threading.Lock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            self._migrate()
             self._conn.commit()
+
+    def _migrate(self) -> None:
+        """Add columns introduced after a database was created (additive only)."""
+        existing = {row["name"] for row in self._conn.execute("PRAGMA table_info(runs)")}
+        for column, ddl in RUN_COLUMN_MIGRATIONS:
+            if column not in existing:
+                self._conn.execute(f"ALTER TABLE runs ADD COLUMN {column} {ddl}")
 
     def close(self) -> None:
         with self._lock:
@@ -143,7 +158,8 @@ class Storage:
 
     async def add_run(self, run: RunRecord) -> RunRecord:
         await self._run(
-            "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -170,6 +186,12 @@ class Storage:
             "UPDATE runs SET status=?, result=COALESCE(?, result), error=COALESCE(?, error),"
             " updated_at=? WHERE id=?",
             (status.value, result, error, utcnow().isoformat(), run_id),
+        )
+
+    async def update_run_usage(self, run_id: str, input_tokens: int, output_tokens: int) -> None:
+        await self._run(
+            "UPDATE runs SET input_tokens=?, output_tokens=? WHERE id=?",
+            (input_tokens, output_tokens, run_id),
         )
 
     async def get_run(self, run_id: str) -> RunRecord | None:

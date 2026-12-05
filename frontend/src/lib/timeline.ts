@@ -97,6 +97,22 @@ function expirePending(entry: TimelineEntry): TimelineEntry {
   return { ...entry, approval: { ...entry.approval, state: "expired" } };
 }
 
+export interface TokenUsage {
+  input: number;
+  output: number;
+}
+
+/** Latest running token totals from the event stream (live while the run is active). */
+export function latestUsage(events: readonly RunEvent[]): TokenUsage | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const { type, data } = events[index];
+    if (type === "usage.updated") {
+      return { input: Number(data.input_tokens) || 0, output: Number(data.output_tokens) || 0 };
+    }
+  }
+  return null;
+}
+
 export function findPendingApproval(entries: readonly TimelineEntry[]): ToolEntry | null {
   for (const entry of entries) {
     if (entry.kind === "tool" && entry.approval?.state === "pending") return entry;

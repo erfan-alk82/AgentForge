@@ -31,7 +31,10 @@ def _tool_call_reply() -> dict[str, Any]:
 
 
 def _final_reply() -> dict[str, Any]:
-    return {"choices": [{"message": {"content": "Created hello.txt."}}]}
+    return {
+        "choices": [{"message": {"content": "Created hello.txt."}}],
+        "usage": {"prompt_tokens": 120, "completion_tokens": 30},
+    }
 
 
 def _scripted_model() -> Callable[[httpx.Request], httpx.Response]:
@@ -88,6 +91,8 @@ def test_run_waits_for_approval_then_completes(api: TestClient, tmp_path: Path) 
 
     assert decided.json()["status"] == "approved"
     assert finished["result"] == "Created hello.txt."
+    # The tool-call reply reports no usage; only the final reply counts.
+    assert (finished["input_tokens"], finished["output_tokens"]) == (120, 30)
     assert (workspace / "hello.txt").read_text() == "hi"
     types = [e["type"] for e in api.get(f"/api/v1/runs/{run['id']}/events.json").json()]
     assert types[0] == "run.started" and types[-1] == "run.completed"

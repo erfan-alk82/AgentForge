@@ -22,7 +22,7 @@ from agentforge.models import (
     utcnow,
 )
 from agentforge.provider_service import ProviderService
-from agentforge.providers import ProviderError, ToolCall
+from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.storage import Storage
 
 logger = logging.getLogger(__name__)
@@ -149,24 +149,31 @@ class RunManager:
     async def _execute(self, run: RunRecord, loop: AgentLoop) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
         try:
-            summary = await loop.run(run.task)
-        except asyncio.CancelledError:
-            await self._finish(run.id, RunStatus.CANCELLED, "run.cancelled", {})
-        except (ProviderError, StepLimitError) as exc:
-            message = exc.message if isinstance(exc, ProviderError) else str(exc)
-            await self._finish(run.id, RunStatus.FAILED, "run.failed", {"error": message})
-        except Exception:
-            logger.exception("Run %s crashed", run.id)
-            error = "Internal error while running the agent. See server logs."
-            await self._finish(run.id, RunStatus.FAILED, "run.failed", {"error": error})
-        else:
-            await self._finish(run.id, RunStatus.COMPLETED, "run.completed", {"result": summary})
+            outcome = await self._outcome(run, loop)
+            await self._finish(run.id, *outcome, usage=loop.usage)
         finally:
             self._tasks.pop(run.id, None)
 
+    async def _outcome(
+        self, run: RunRecord, loop: AgentLoop
+    ) -> tuple[RunStatus, str, dict[str, Any]]:
+        try:
+            summary = await loop.run(run.task)
+        except asyncio.CancelledError:
+            return RunStatus.CANCELLED, "run.cancelled", {}
+        except (ProviderError, StepLimitError) as exc:
+            message = exc.message if isinstance(exc, ProviderError) else str(exc)
+            return RunStatus.FAILED, "run.failed", {"error": message}
+        except Exception:
+            logger.exception("Run %s crashed", run.id)
+            error = "Internal error while running the agent. See server logs."
+            return RunStatus.FAILED, "run.failed", {"error": error}
+        return RunStatus.COMPLETED, "run.completed", {"result": summary}
+
     async def _finish(
-        self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any]
+        self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage
     ) -> None:
+        await self._storage.update_run_usage(run_id, usage.input_tokens, usage.output_tokens)
         await self._storage.update_run_status(
             run_id, status, result=data.get("result"), error=data.get("error")
         )

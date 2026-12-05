@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../api/types";
-import { buildTimeline, findPendingApproval } from "./timeline";
+import { buildTimeline, findPendingApproval, latestUsage } from "./timeline";
 
 let seq = 0;
 const ev = (type: string, data: Record<string, unknown> = {}): RunEvent => ({
@@ -61,5 +61,16 @@ describe("buildTimeline", () => {
     const [entry] = buildTimeline([ev("run.failed", { error: "Authentication failed (401)." })]);
 
     expect(entry).toMatchObject({ kind: "end", status: "failed", text: "Authentication failed (401)." });
+  });
+
+  it("reports the latest running token totals", () => {
+    const events = [
+      ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),
+      ev("tool.call", { call_id: "c9", tool: "read_file", arguments: {} }),
+      ev("usage.updated", { input_tokens: 250, output_tokens: 40 }),
+    ];
+
+    expect(latestUsage(events)).toEqual({ input: 250, output: 40 });
+    expect(latestUsage([])).toBeNull();
   });
 });

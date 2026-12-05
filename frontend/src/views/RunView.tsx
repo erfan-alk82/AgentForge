@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Bot, Folder, Loader2, Square, WifiOff } from "lucide-react";
+import { AlertCircle, Bot, Coins, Folder, Loader2, Square, WifiOff } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
 import { Timeline } from "../components/Timeline";
 import { useRunEvents } from "../hooks/useRunEvents";
-import { STATUS_LABEL } from "../lib/format";
-import { buildTimeline, findPendingApproval } from "../lib/timeline";
+import { formatTokens, STATUS_LABEL } from "../lib/format";
+import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
 
 type Props = {
   runId: string;
@@ -60,6 +60,8 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
   const provider = providers.find((p) => p.id === run.provider_id);
   const isActive = ACTIVE_STATUSES.has(run.status);
   const pending = findPendingApproval(entries);
+  // Live totals while running; the stored totals cover runs loaded after they finished.
+  const usage = latestUsage(events) ?? { input: run.input_tokens, output: run.output_tokens };
 
   const cancel = async () => {
     setCancelling(true);
@@ -92,6 +94,12 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
           {provider && (
             <span>
               <Bot size={14} aria-hidden /> {provider.name} · {provider.model}
+            </span>
+          )}
+          {usage.input + usage.output > 0 && (
+            <span title={`${usage.input} input + ${usage.output} output tokens`}>
+              <Coins size={14} aria-hidden /> {formatTokens(usage.input)} in ·{" "}
+              {formatTokens(usage.output)} out tokens
             </span>
           )}
           {state === "reconnecting" && (

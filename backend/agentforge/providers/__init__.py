@@ -13,6 +13,7 @@ from agentforge.providers.base import (
     ProviderError,
     ToolCall,
     ToolSpec,
+    Usage,
 )
 from agentforge.providers.openai_compat import OpenAICompatibleProvider
 
@@ -23,6 +24,7 @@ __all__ = [
     "ProviderError",
     "ToolCall",
     "ToolSpec",
+    "Usage",
     "build_provider",
 ]
 
