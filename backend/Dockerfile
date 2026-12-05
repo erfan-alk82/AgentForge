@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         --interpreter "$(uv python find 3.12)" \
         --out /wheels
 
-FROM busybox:1.37 AS rust-wheel-0
+FROM busybox:1.38 AS rust-wheel-0
 RUN mkdir /wheels
 
 FROM rust-wheel-${RUST_SEARCH} AS rust-wheel
