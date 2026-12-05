@@ -1,0 +1,426 @@
+/* Styles for workspace, team-mode and dialog components. Tokens come from styles.css. */
+
+/* ---- Composer controls --------------------------------------------- */
+
+.composer__start {
+  align-self: end;
+  justify-self: end;
+}
+
+.picker {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Show the end of long paths: the folder name is the part that identifies it. */
+.picker__path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.segmented {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.segmented legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.segmented__options {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.segmented__option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  /* Concentric radius: outer 8px = inner 5px + 3px padding. */
+  border-radius: 5px;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  color: var(--text-2);
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+.segmented__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented__option[data-checked="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.segmented__option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- Dialog / folder browser ------------------------------------------ */
+
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 64px));
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 12px 32px rgb(0 0 0 / 0.18);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: enter 180ms var(--ease-out);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+.dialog__head,
+.dialog__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.dialog__head {
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog__foot {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+}
+
+.dialog__title {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.dialog .field__error {
+  padding: var(--space-2) var(--space-4) 0;
+}
+
+.browser__path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+
+/* Long paths keep their most specific (rightmost) part visible. */
+.browser__current {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.browser__list {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+.browser__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out);
+}
+
+.browser__item:hover {
+  background: var(--surface-2);
+}
+
+.browser__empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-3);
+}
+
+.browser__new {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Team mode: agents and plan --------------------------------------- */
+
+.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.agent-badge[data-agent="planner"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.agent-badge[data-agent="reviewer"] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.tl-phase {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-4);
+  padding-left: 36px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.tl-phase::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.tl-issues {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.plan {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.plan__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plan__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.plan__progress {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.plan__active {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.plan__steps {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan__step {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.plan__icon {
+  margin-top: 3px;
+  color: var(--text-3);
+}
+
+.plan__step[data-status="active"] .plan__icon {
+  color: var(--accent);
+}
+
+.plan__step[data-status="done"] .plan__icon {
+  color: var(--ok);
+}
+
+.plan__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan__step-title {
+  font-weight: 550;
+}
+
+.plan__step[data-status="done"] .plan__step-title {
+  color: var(--text-2);
+}
+
+.plan__detail {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.plan__review {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.plan__review[data-verdict="revise"] {
+  background: var(--gate-bg);
+  color: var(--gate);
+}
+
+.plan__review svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---- Sidebar search, inline edit, misc -------------------------------- */
+
+.sidebar__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-3);
+}
+
+.sidebar__search:focus-within {
+  border-color: var(--focus);
+}
+
+.sidebar__search-input {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+.sidebar__search-input:focus-visible {
+  outline: none;
+}
+
+.run-link__meta,
+.run-head__meta {
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-edit {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: 0;
+}
+
+.badge--quiet {
+  margin-left: var(--space-2);
+  font-weight: 550;
+}
+
+.provider-row__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+@media (max-width: 860px) {
+  .composer__start {
+    justify-self: stretch;
+  }
+
+  .segmented__options {
+    width: 100%;
+  }
+
+  .segmented__option {
+    flex: 1;
+    justify-content: center;
+  }
+}

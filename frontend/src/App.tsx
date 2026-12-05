@@ -9,6 +9,7 @@ import { useResource } from "./hooks/useResource";
 import { NewTaskView } from "./views/NewTaskView";
 import { ProvidersView } from "./views/ProvidersView";
 import { RunView } from "./views/RunView";
+import { WorkspacesView } from "./views/WorkspacesView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
@@ -18,6 +19,7 @@ export function App() {
   const [isNavOpen, setNavOpen] = useState(false);
   const providers = useResource(api.listProviders);
   const status = useResource(api.status);
+  const workspaces = useResource(api.listWorkspaces);
   const [hasActiveRun, setHasActiveRun] = useState(false);
   const runs = useResource(api.listRuns, hasActiveRun ? RUNS_POLL_ACTIVE_MS : RUNS_POLL_IDLE_MS);
 
@@ -67,9 +69,15 @@ export function App() {
         {route.name === "new" && (
           <NewTaskView
             providers={providers}
-            defaultWorkspace={status.data?.default_workspace}
-            onCreated={() => void runs.reload()}
+            workspaces={workspaces}
+            onCreated={() => {
+              void runs.reload();
+              void workspaces.reload();
+            }}
           />
+        )}
+        {route.name === "workspaces" && (
+          <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
         )}
         {route.name === "run" && (
           <RunView

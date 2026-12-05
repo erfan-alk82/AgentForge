@@ -4,6 +4,7 @@ export type ApprovalState = "pending" | "approved" | "rejected" | "expired";
 
 export interface ToolEntry {
   kind: "tool";
+  agent: string | null;
   key: string;
   callId: string;
   tool: string;
@@ -19,7 +20,9 @@ export type EndStatus = "completed" | "failed" | "cancelled";
 
 export type TimelineEntry =
   | { kind: "start"; key: string; workspace: string }
-  | { kind: "message"; key: string; text: string }
+  | { kind: "message"; key: string; text: string; agent: string | null }
+  | { kind: "phase"; key: string; agent: string; title: string }
+  | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
   | { kind: "end"; key: string; status: EndStatus; text: string };
 
@@ -30,6 +33,13 @@ const END_EVENTS: Record<string, EndStatus> = {
   "run.failed": "failed",
   "run.cancelled": "cancelled",
 };
+
+const STRUCTURED_KEYS: Record<string, string> = { planner: '"steps"', reviewer: '"verdict"' };
+
+function isStructuredReply(agent: string | null, text: string): boolean {
+  const key = agent ? STRUCTURED_KEYS[agent] : undefined;
+  return key !== undefined && text.includes("{") && text.includes(key);
+}
 
 /** Fold the raw event log into display entries; tool calls absorb their approval and result. */
 export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
@@ -48,7 +58,21 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
     if (type === "run.started") {
       entries.push({ kind: "start", key, workspace: str(data.workspace) });
     } else if (type === "assistant.message") {
-      entries.push({ kind: "message", key, text: str(data.text) });
+      const agent = str(data.agent) || null;
+      // The plan panel and review entries already present structured replies.
+      if (!isStructuredReply(agent, str(data.text))) {
+        entries.push({ kind: "message", key, text: str(data.text), agent });
+      }
+    } else if (type === "agent.started") {
+      entries.push({ kind: "phase", key, agent: str(data.agent), title: str(data.title) });
+    } else if (type === "review.completed") {
+      entries.push({
+        kind: "review",
+        key,
+        verdict: data.verdict === "revise" ? "revise" : "approve",
+        summary: str(data.summary),
+        issues: Array.isArray(data.issues) ? data.issues.map(str).filter(Boolean) : [],
+      });
     } else if (type === "tool.call") {
       const callId = str(data.call_id);
       toolIndex.set(callId, entries.length);
@@ -57,6 +81,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         key,
         callId,
         tool: str(data.tool),
+        agent: str(data.agent) || null,
         args: (data.arguments as Record<string, unknown> | undefined) ?? {},
         requiresApproval: Boolean(data.requires_approval),
         preview: str(data.preview) || null,

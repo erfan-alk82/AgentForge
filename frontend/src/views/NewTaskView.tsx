@@ -1,9 +1,12 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AlertCircle, Cable, Play, ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Provider, Run } from "../api/types";
+import type { Provider, Run, RunMode, Workspace } from "../api/types";
+import { ModeToggle } from "../components/ModeToggle";
+import { WorkspacePicker } from "../components/WorkspacePicker";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import type { Resource } from "../hooks/useResource";
+import { takeDraft, type Draft } from "../lib/draft";
 
 const EXAMPLES = [
   "List the files in this folder and summarize what the project is.",
@@ -13,20 +16,34 @@ const EXAMPLES = [
 
 type Props = {
   providers: Resource<Provider[]>;
-  defaultWorkspace: string | undefined;
+  workspaces: Resource<Workspace[]>;
   onCreated: (run: Run) => void;
 };
 
-export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
+function initialWorkspace(workspaces: readonly Workspace[], draft: Draft | null): string {
+  const fromDraft = workspaces.find((w) => w.path === draft?.workspacePath);
+  // The list is ordered by most recently used, so the first entry is the natural default.
+  return (fromDraft ?? workspaces[0])?.id ?? "";
+}
+
+export function NewTaskView({ providers, workspaces, onCreated }: Props) {
   const id = useId();
-  const [task, setTask] = useState("");
-  const [providerId, setProviderId] = useState("");
-  const [workspace, setWorkspace] = useState("");
+  const [draft] = useState(takeDraft);
+  const [task, setTask] = useState(draft?.task ?? "");
+  const [mode, setMode] = useState<RunMode>(draft?.mode ?? "single");
+  const [providerId, setProviderId] = useState(draft?.providerId ?? "");
+  const [workspaceId, setWorkspaceId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isTaskInvalid, setTaskInvalid] = useState(false);
   const [isStarting, setStarting] = useState(false);
-  const list = providers.data ?? [];
-  const selectedProvider = providerId || list[0]?.id || "";
+  const providerList = providers.data ?? [];
+  const workspaceList = workspaces.data ?? [];
+  const selectedProvider = providerList.some((p) => p.id === providerId)
+    ? providerId
+    : (providerList[0]?.id ?? "");
+  const selectedWorkspace = workspaceList.some((w) => w.id === workspaceId)
+    ? workspaceId
+    : initialWorkspace(workspaceList, draft);
 
   const start = async () => {
     if (!task.trim()) {
@@ -39,7 +56,8 @@ export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
       const run = await api.createRun({
         task,
         provider_id: selectedProvider,
-        workspace: workspace.trim() || null,
+        mode,
+        workspace_id: selectedWorkspace || null,
       });
       onCreated(run);
       navigate(routeHref.run(run.id));
@@ -76,8 +94,7 @@ export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
         <div>
           <h1 className="page__title">What should the agent do?</h1>
           <p className="page__lede">
-            It works inside one folder on your computer and asks before it writes a file or runs a
-            command.
+            It works inside one folder and asks before it changes a file or runs a command.
           </p>
         </div>
       </header>
@@ -86,12 +103,12 @@ export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
         <div className="notice notice--error" role="alert">
           <AlertCircle size={16} aria-hidden /> {providers.error}
         </div>
-      ) : list.length === 0 ? (
+      ) : providerList.length === 0 ? (
         <div className="empty">
           <h2 className="empty__title">Connect a model first</h2>
           <p>
-            Add an API key for OpenAI, Anthropic, OpenRouter or Groq — or point AgentForge at a local
-            Ollama or LM Studio server.
+            Add an API key for OpenAI, Anthropic, DeepSeek, OpenRouter or Groq — or point AgentForge
+            at a local Ollama or LM Studio server.
           </p>
           <a className="btn btn--primary" href={routeHref.providers}>
             <Cable size={16} aria-hidden /> Connect a provider
@@ -133,28 +150,21 @@ export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
                   value={selectedProvider}
                   onChange={(e) => setProviderId(e.target.value)}
                 >
-                  {list.map((p) => (
+                  {providerList.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} · {p.model}
                     </option>
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label className="field__label" htmlFor={`${id}-workspace`}>
-                  Workspace folder
-                </label>
-                <input
-                  id={`${id}-workspace`}
-                  className="input mono"
-                  value={workspace}
-                  onChange={(e) => setWorkspace(e.target.value)}
-                  placeholder={defaultWorkspace ?? "Absolute path, e.g. D:\\projects\\demo"}
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-              </div>
-              <button type="submit" className="btn btn--primary" disabled={isStarting}>
+              <WorkspacePicker
+                workspaces={workspaceList}
+                value={selectedWorkspace}
+                onChange={setWorkspaceId}
+                onCreated={() => void workspaces.reload()}
+              />
+              <ModeToggle value={mode} onChange={setMode} />
+              <button type="submit" className="btn btn--primary composer__start" disabled={isStarting}>
                 <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start"}
                 <kbd aria-hidden>Ctrl ↵</kbd>
               </button>
@@ -168,8 +178,8 @@ export function NewTaskView({ providers, defaultWorkspace, onCreated }: Props) {
           <div className="notice">
             <ShieldCheck size={16} aria-hidden />
             <span>
-              Reading files is automatic. Every file write and shell command waits for your approval.
-              Leave the folder empty to use the default workspace.
+              Reading and searching files is automatic. Every file change and shell command waits for
+              your approval, in both modes.
             </span>
           </div>
           <div>

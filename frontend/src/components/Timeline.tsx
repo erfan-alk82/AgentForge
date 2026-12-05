@@ -8,6 +8,8 @@ import {
   PenLine,
   Play,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   SquareTerminal,
   Wrench,
   XCircle,
@@ -16,6 +18,16 @@ import {
 import type { TimelineEntry, ToolEntry } from "../lib/timeline";
 import { ApprovalGate } from "./ApprovalGate";
 import { DiffView } from "./DiffView";
+import { ROLE_LABEL, type AgentRole } from "../lib/plan";
+
+function AgentBadge({ agent }: { agent: string }) {
+  const label = ROLE_LABEL[agent as AgentRole] ?? agent;
+  return (
+    <span className="agent-badge" data-agent={agent}>
+      {label}
+    </span>
+  );
+}
 
 const TOOL_META: Record<string, { icon: LucideIcon; verb: string }> = {
   list_directory: { icon: FolderOpen, verb: "Listed" },
@@ -52,8 +64,36 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
       );
     case "message":
       return (
-        <Row icon={MessageSquare} label={<strong>Agent</strong>}>
+        <Row
+          icon={MessageSquare}
+          label={entry.agent ? <AgentBadge agent={entry.agent} /> : <strong>Agent</strong>}
+        >
           <p className="tl-message">{entry.text}</p>
+        </Row>
+      );
+    case "phase":
+      return (
+        <li className="tl-phase">
+          <AgentBadge agent={entry.agent} /> <span>{entry.title}</span>
+        </li>
+      );
+    case "review":
+      return (
+        <Row
+          icon={entry.verdict === "approve" ? ShieldCheck : ShieldAlert}
+          tone={entry.verdict === "approve" ? "ok" : "gate"}
+          label={
+            <strong>{entry.verdict === "approve" ? "Review: approved" : "Review: changes requested"}</strong>
+          }
+        >
+          {entry.summary && <p className="tl-message">{entry.summary}</p>}
+          {entry.issues.length > 0 && (
+            <ul className="tl-issues">
+              {entry.issues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          )}
         </Row>
       );
     case "tool":
@@ -77,6 +117,7 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
       tone={tone}
       label={
         <>
+          {entry.agent && <AgentBadge agent={entry.agent} />}
           <strong>{meta.verb}</strong>
           {target && <span className="mono">{target}</span>}
           {entry.approval && entry.approval.state !== "pending" && (

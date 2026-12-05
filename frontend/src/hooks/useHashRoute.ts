@@ -1,18 +1,24 @@
 import { useEffect, useState } from "react";
 
-export type Route = { name: "new" } | { name: "providers" } | { name: "run"; runId: string };
+export type Route =
+  | { name: "new" }
+  | { name: "providers" }
+  | { name: "workspaces" }
+  | { name: "run"; runId: string };
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, "");
   const runMatch = /^\/runs\/([\w-]+)$/.exec(path);
   if (runMatch) return { name: "run", runId: runMatch[1] };
   if (path === "/providers") return { name: "providers" };
+  if (path === "/workspaces") return { name: "workspaces" };
   return { name: "new" };
 }
 
 export const routeHref = {
   newTask: "#/",
   providers: "#/providers",
+  workspaces: "#/workspaces",
   run: (id: string) => `#/runs/${id}`,
 };
 

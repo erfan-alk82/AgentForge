@@ -3,8 +3,11 @@ import type {
   ConnectionTest,
   Provider,
   ProviderInput,
+  DirectoryListing,
   Run,
+  RunInput,
   Status,
+  Workspace,
 } from "./types";
 
 export class ApiError extends Error {
@@ -60,10 +63,20 @@ export const api = {
 
   listRuns: () => request<Run[]>("/api/v1/runs"),
   getRun: (id: string) => request<Run>(`/api/v1/runs/${id}`),
-  createRun: (input: { task: string; provider_id: string; workspace: string | null }) =>
-    request<Run>("/api/v1/runs", json("POST", input)),
+  createRun: (input: RunInput) => request<Run>("/api/v1/runs", json("POST", input)),
   cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
   runEventsUrl: (id: string) => `/api/v1/runs/${id}/events`,
+
+  listWorkspaces: () => request<Workspace[]>("/api/v1/workspaces"),
+  createWorkspace: (input: { name: string; path: string; create_folder?: boolean }) =>
+    request<Workspace>("/api/v1/workspaces", json("POST", input)),
+  renameWorkspace: (id: string, name: string) =>
+    request<Workspace>(`/api/v1/workspaces/${id}`, json("PATCH", { name })),
+  deleteWorkspace: (id: string) => request<void>(`/api/v1/workspaces/${id}`, json("DELETE")),
+  browseFolders: (path?: string) =>
+    request<DirectoryListing>(
+      `/api/v1/workspaces/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+    ),
 
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),

@@ -1,8 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, Bot, Coins, Folder, Loader2, Square, WifiOff } from "lucide-react";
+import {
+  AlertCircle,
+  Bot,
+  Coins,
+  Folder,
+  Loader2,
+  RotateCcw,
+  Square,
+  Users,
+  WifiOff,
+} from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
+import { PlanPanel } from "../components/PlanPanel";
 import { Timeline } from "../components/Timeline";
+import { navigate, routeHref } from "../hooks/useHashRoute";
+import { saveDraft } from "../lib/draft";
+import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { formatTokens, STATUS_LABEL } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
@@ -20,6 +34,7 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
   const [isCancelling, setCancelling] = useState(false);
   const { events, state } = useRunEvents(runId);
   const entries = useMemo(() => buildTimeline(events), [events]);
+  const plan = useMemo(() => buildPlan(events), [events]);
   const lastEvent = events.at(-1);
 
   // Refresh the run record whenever a new event arrives; events carry status changes.
@@ -63,6 +78,16 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
   // Live totals while running; the stored totals cover runs loaded after they finished.
   const usage = latestUsage(events) ?? { input: run.input_tokens, output: run.output_tokens };
 
+  const runAgain = () => {
+    saveDraft({
+      task: run.task,
+      mode: run.mode,
+      providerId: run.provider_id,
+      workspacePath: run.workspace,
+    });
+    navigate(routeHref.newTask);
+  };
+
   const cancel = async () => {
     setCancelling(true);
     setActionError(null);
@@ -80,14 +105,23 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
       <header className="run-head">
         <div className="run-head__top">
           <h1 className="run-head__task">{run.task}</h1>
-          {isActive && (
+          {isActive ? (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
               <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
+            </button>
+          ) : (
+            <button type="button" className="btn" onClick={runAgain}>
+              <RotateCcw size={14} aria-hidden /> Run again
             </button>
           )}
         </div>
         <div className="run-head__meta">
           <StatusBadge status={run.status} />
+          {run.mode === "team" && (
+            <span>
+              <Users size={14} aria-hidden /> Team
+            </span>
+          )}
           <span>
             <Folder size={14} aria-hidden /> <span className="mono">{run.workspace}</span>
           </span>
@@ -114,6 +148,8 @@ export function RunView({ runId, providers, onStatusChange }: Props) {
           </div>
         )}
       </header>
+
+      {plan && <PlanPanel plan={plan} />}
 
       <Timeline entries={entries} />
 

@@ -2,6 +2,8 @@
 
 export type ProviderKind = "openai_compatible" | "anthropic";
 
+export type RunMode = "single" | "team";
+
 export type RunStatus = "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired";
@@ -11,6 +13,7 @@ export interface Status {
   provider_count: number;
   default_workspace: string;
   in_container: boolean;
+  workspace_roots: string[];
 }
 
 export interface Provider {
@@ -44,6 +47,7 @@ export interface Run {
   task: string;
   provider_id: string;
   workspace: string;
+  mode: RunMode;
   status: RunStatus;
   result: string | null;
   error: string | null;
@@ -71,3 +75,26 @@ export interface Approval {
 }
 
 export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set(["running", "awaiting_approval"]);
+
+export interface Workspace {
+  id: string;
+  name: string;
+  path: string;
+  is_default: boolean;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface DirectoryListing {
+  path: string;
+  parent: string | null;
+  directories: { name: string; path: string }[];
+  truncated: boolean;
+}
+
+export interface RunInput {
+  task: string;
+  provider_id: string;
+  mode: RunMode;
+  workspace_id: string | null;
+}
