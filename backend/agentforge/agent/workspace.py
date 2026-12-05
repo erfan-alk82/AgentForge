@@ -14,13 +14,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from agentforge.agent.edits import apply_edit, unified_diff
+from agentforge.agent.errors import WorkspaceError
+
+__all__ = ["CommandResult", "Workspace", "WorkspaceError", "validate_workspace_root"]
+
 MAX_LIST_ENTRIES = 200
 MAX_READ_BYTES = 512_000
 BINARY_SNIFF_BYTES = 8192
-
-
-class WorkspaceError(Exception):
-    """A tool-level failure reported back to the model, not a server error."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,15 @@ class Workspace:
     async def write_file(self, relative: str, content: str) -> str:
         return await asyncio.to_thread(self._write_file, relative, content)
 
+    async def edit_file(self, relative: str, old: str, new: str) -> str:
+        return await asyncio.to_thread(self._edit_file, relative, old, new)
+
+    async def preview_write(self, relative: str, content: str) -> str | None:
+        return await asyncio.to_thread(self._preview_write, relative, content)
+
+    async def preview_edit(self, relative: str, old: str, new: str) -> str:
+        return await asyncio.to_thread(self._preview_edit, relative, old, new)
+
     async def run_command(self, command: str) -> CommandResult:
         return await asyncio.to_thread(self._run_command, command)
 
@@ -92,7 +102,8 @@ class Workspace:
             lines.append(f"… {len(entries) - MAX_LIST_ENTRIES} more entries")
         return "\n".join(lines) or "(empty directory)"
 
-    def _read_file(self, relative: str) -> str:
+    def _load_text(self, relative: str) -> tuple[Path, str]:
+        """Read a text file exactly as stored (line endings preserved)."""
         path = self.resolve(relative)
         if not path.is_file():
             raise WorkspaceError(f"File '{relative}' does not exist.")
@@ -101,7 +112,27 @@ class Workspace:
         data = path.read_bytes()
         if b"\x00" in data[:BINARY_SNIFF_BYTES]:
             raise WorkspaceError(f"File '{relative}' looks binary and cannot be read as text.")
-        return self.truncate(data.decode("utf-8", errors="replace"))
+        return path, data.decode("utf-8", errors="replace")
+
+    def _read_file(self, relative: str) -> str:
+        return self.truncate(self._load_text(relative)[1])
+
+    def _edit_file(self, relative: str, old: str, new: str) -> str:
+        path, before = self._load_text(relative)
+        path.write_text(apply_edit(before, old, new), encoding="utf-8", newline="")
+        return f"Edited {self.display(path)}."
+
+    def _preview_edit(self, relative: str, old: str, new: str) -> str:
+        path, before = self._load_text(relative)
+        return unified_diff(self.display(path), before, apply_edit(before, old, new))
+
+    def _preview_write(self, relative: str, content: str) -> str | None:
+        """Diff against the existing file, or None when the file is new."""
+        path = self.resolve(relative)
+        if not path.is_file():
+            return None
+        _, before = self._load_text(relative)
+        return unified_diff(self.display(path), before, content)
 
     def _write_file(self, relative: str, content: str) -> str:
         path = self.resolve(relative)

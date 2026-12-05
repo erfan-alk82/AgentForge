@@ -13,6 +13,7 @@ MAX_COMMAND_CHARS = 4000
 MAX_WRITE_CHARS = 1_000_000
 
 Handler = Callable[[Workspace, dict[str, Any]], Awaitable[str]]
+Preview = Callable[[Workspace, dict[str, Any]], Awaitable[str | None]]
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,8 @@ class Tool:
     parameters: dict[str, Any]
     requires_approval: bool
     handler: Handler
+    # Shown to the user before approval (e.g. a diff). Must not change anything.
+    preview: Preview | None = None
 
     @property
     def spec(self) -> ToolSpec:
@@ -50,6 +53,26 @@ async def _write_file(ws: Workspace, args: dict[str, Any]) -> str:
     if len(content) > MAX_WRITE_CHARS:
         raise WorkspaceError(f"Content exceeds {MAX_WRITE_CHARS} characters.")
     return await ws.write_file(_string_arg(args, "path"), content)
+
+
+async def _preview_write(ws: Workspace, args: dict[str, Any]) -> str | None:
+    return await ws.preview_write(_string_arg(args, "path"), _string_arg(args, "content"))
+
+
+def _edit_args(args: dict[str, Any]) -> tuple[str, str, str]:
+    return (
+        _string_arg(args, "path"),
+        _string_arg(args, "old_text"),
+        _string_arg(args, "new_text"),
+    )
+
+
+async def _edit_file(ws: Workspace, args: dict[str, Any]) -> str:
+    return await ws.edit_file(*_edit_args(args))
+
+
+async def _preview_edit(ws: Workspace, args: dict[str, Any]) -> str | None:
+    return await ws.preview_edit(*_edit_args(args))
 
 
 async def _run_command(ws: Workspace, args: dict[str, Any]) -> str:
@@ -108,6 +131,28 @@ TOOLS: tuple[Tool, ...] = (
         },
         requires_approval=True,
         handler=_write_file,
+        preview=_preview_write,
+    ),
+    Tool(
+        name="edit_file",
+        description=(
+            "Change part of an existing text file by replacing old_text with new_text. "
+            "old_text must match the file exactly once, including whitespace; include a few "
+            "surrounding lines to make it unique. Prefer this over write_file for changes to "
+            "existing files. The user must approve each edit."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": _path_schema("File path relative to the workspace."),
+                "old_text": {"type": "string", "description": "Exact text to replace."},
+                "new_text": {"type": "string", "description": "Replacement text."},
+            },
+            "required": ["path", "old_text", "new_text"],
+        },
+        requires_approval=True,
+        handler=_edit_file,
+        preview=_preview_edit,
     ),
     Tool(
         name="run_command",

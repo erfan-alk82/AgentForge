@@ -1,11 +1,13 @@
 import {
   Ban,
   CheckCircle2,
+  FilePen,
   FileText,
   FolderOpen,
   MessageSquare,
   PenLine,
   Play,
+  Search,
   SquareTerminal,
   Wrench,
   XCircle,
@@ -13,11 +15,14 @@ import {
 } from "lucide-react";
 import type { TimelineEntry, ToolEntry } from "../lib/timeline";
 import { ApprovalGate } from "./ApprovalGate";
+import { DiffView } from "./DiffView";
 
 const TOOL_META: Record<string, { icon: LucideIcon; verb: string }> = {
   list_directory: { icon: FolderOpen, verb: "Listed" },
   read_file: { icon: FileText, verb: "Read" },
   write_file: { icon: PenLine, verb: "Write" },
+  edit_file: { icon: FilePen, verb: "Edit" },
+  search_files: { icon: Search, verb: "Searched" },
   run_command: { icon: SquareTerminal, verb: "Run command" },
 };
 
@@ -95,6 +100,15 @@ function ToolDetail({ entry }: { entry: ToolEntry }) {
   if (entry.tool === "run_command") {
     return <pre className="code-block">{`$ ${String(entry.args.command ?? "")}`}</pre>;
   }
+  if (entry.preview) {
+    const isPending = entry.approval?.state === "pending";
+    return (
+      <details className="output" open={isPending}>
+        <summary>Changes</summary>
+        <DiffView diff={entry.preview} />
+      </details>
+    );
+  }
   if (entry.tool === "write_file" && entry.approval) {
     const content = String(entry.args.content ?? "");
     return (
@@ -158,6 +172,7 @@ function Row({ icon: Icon, label, tone, children }: RowProps) {
 
 function describeTarget(entry: ToolEntry): string {
   if (entry.tool === "run_command") return "";
+  if (entry.tool === "search_files") return `“${String(entry.args.pattern ?? "")}”`;
   const path = entry.args.path;
   return typeof path === "string" && path ? path : entry.tool === "list_directory" ? "." : entry.tool;
 }

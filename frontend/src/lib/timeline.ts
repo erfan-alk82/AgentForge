@@ -9,6 +9,8 @@ export interface ToolEntry {
   tool: string;
   args: Record<string, unknown>;
   requiresApproval: boolean;
+  /** Unified diff the server computed before asking for approval, if any. */
+  preview: string | null;
   approval: { id: string; state: ApprovalState; reason: string | null } | null;
   result: { ok: boolean; rejected: boolean; output: string } | null;
 }
@@ -57,6 +59,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         tool: str(data.tool),
         args: (data.arguments as Record<string, unknown> | undefined) ?? {},
         requiresApproval: Boolean(data.requires_approval),
+        preview: str(data.preview) || null,
         approval: null,
         result: null,
       });
