@@ -7,11 +7,14 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tools import TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
+# Corrections sent when a reply looks like a tool call but cannot be executed.
+MAX_TOOL_NUDGES = 2
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,7 @@ class AgentLoop:
             Message(role="user", content=task),
         ]
         specs = [tool.spec for tool in self._tools.values()]
+        nudges = 0
         for step in range(1, self._max_steps + 1):
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
@@ -105,17 +109,29 @@ class AgentLoop:
                 "usage.updated",
                 {"input_tokens": total.input_tokens, "output_tokens": total.output_tokens},
             )
-            if turn.text:
+            calls = turn.tool_calls or parse_text_tool_calls(turn.text, self._tools, step)
+            from_text = bool(calls) and not turn.tool_calls
+            if turn.text and not from_text:
                 await self._emit("assistant.message", {"text": turn.text})
-            messages.append(
-                Message(role="assistant", content=turn.text, tool_calls=turn.tool_calls)
-            )
-            if not turn.tool_calls:
+            messages.append(Message(role="assistant", content=turn.text, tool_calls=calls))
+            if not calls:
+                if looks_like_tool_call(turn.text) and nudges < MAX_TOOL_NUDGES:
+                    nudges += 1
+                    messages.append(Message(role="user", content=self._nudge()))
+                    continue
                 return turn.text or "(The agent finished without a summary.)"
-            for call in turn.tool_calls:
+            for call in calls:
                 output = await self._handle_call(call)
                 messages.append(Message(role="tool", content=output, tool_call_id=call.id))
         raise StepLimitError(f"Stopped after reaching the limit of {self._max_steps} steps.")
+
+    def _nudge(self) -> str:
+        names = ", ".join(self._tools)
+        return (
+            "Your last reply looked like a tool call, but it could not be executed (unknown tool "
+            f"or invalid JSON). Available tools: {names}. Call a tool with valid arguments, or, "
+            "if the work is complete, reply with a plain-text summary and no JSON."
+        )
 
     def _system_prompt(self) -> str:
         base = SYSTEM_PROMPT.format(
