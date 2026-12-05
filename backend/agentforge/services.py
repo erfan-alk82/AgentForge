@@ -11,6 +11,7 @@ from agentforge.agent.run_manager import RunManager
 from agentforge.config import Settings
 from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
+from agentforge.workspace_service import WorkspaceService
 
 
 @dataclass
@@ -20,6 +21,7 @@ class Services:
     http: httpx.AsyncClient
     providers: ProviderService
     runs: RunManager
+    workspaces: WorkspaceService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -34,10 +36,14 @@ class Services:
             http=http,
             providers=providers,
             runs=RunManager(storage, providers, settings),
+            workspaces=WorkspaceService(
+                storage, settings.default_workspace, settings.workspace_roots
+            ),
         )
 
     async def startup(self) -> None:
         await self.storage.fail_interrupted_runs()
+        await self.workspaces.ensure_default()
 
     async def shutdown(self) -> None:
         await self.runs.shutdown()

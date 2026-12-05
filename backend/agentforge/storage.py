@@ -21,6 +21,7 @@ from agentforge.models import (
     RunEvent,
     RunRecord,
     RunStatus,
+    WorkspaceRecord,
     utcnow,
 )
 
@@ -66,6 +67,13 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+);
 """
 
 RUN_LIST_LIMIT = 100
@@ -275,6 +283,41 @@ class Storage:
     async def get_approval(self, approval_id: str) -> ApprovalRecord | None:
         rows = await self._run("SELECT * FROM approvals WHERE id=?", (approval_id,))
         return _approval(rows[0]) if rows else None
+
+    # -- workspaces --------------------------------------------------------
+
+    async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
+        await self._run(
+            "INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)",
+            (workspace.id, workspace.name, workspace.path, workspace.created_at.isoformat()),
+        )
+        return workspace
+
+    async def list_workspaces(self) -> list[WorkspaceRecord]:
+        rows = await self._run(
+            "SELECT * FROM workspaces ORDER BY last_used_at IS NULL, last_used_at DESC, name"
+        )
+        return [WorkspaceRecord(**dict(row)) for row in rows]
+
+    async def get_workspace(self, workspace_id: str) -> WorkspaceRecord | None:
+        rows = await self._run("SELECT * FROM workspaces WHERE id=?", (workspace_id,))
+        return WorkspaceRecord(**dict(rows[0])) if rows else None
+
+    async def find_workspace_by_path(self, path: str) -> WorkspaceRecord | None:
+        rows = await self._run("SELECT * FROM workspaces WHERE path=?", (path,))
+        return WorkspaceRecord(**dict(rows[0])) if rows else None
+
+    async def rename_workspace(self, workspace_id: str, name: str) -> None:
+        await self._run("UPDATE workspaces SET name=? WHERE id=?", (name, workspace_id))
+
+    async def touch_workspace(self, workspace_id: str) -> None:
+        await self._run(
+            "UPDATE workspaces SET last_used_at=? WHERE id=?",
+            (utcnow().isoformat(), workspace_id),
+        )
+
+    async def delete_workspace(self, workspace_id: str) -> None:
+        await self._run("DELETE FROM workspaces WHERE id=?", (workspace_id,))
 
     async def list_approvals(self, status: ApprovalStatus | None = None) -> list[ApprovalRecord]:
         if status is None:

@@ -6,11 +6,12 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
 
 from agentforge.agent.loop import AgentLoop, Decision, StepLimitError
 from agentforge.agent.search import load_engine
-from agentforge.agent.workspace import Workspace, WorkspaceError, validate_workspace_root
+from agentforge.agent.workspace import Workspace
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import (
@@ -67,15 +68,9 @@ class RunManager:
 
     # -- public API -------------------------------------------------------
 
-    async def start(self, task: str, provider_id: str, workspace: str | None) -> RunRecord:
+    async def start(self, task: str, provider_id: str, root: Path) -> RunRecord:
+        """Start a run in `root`, a folder already validated by the workspace service."""
         record = await self._providers.get(provider_id)
-        try:
-            root = validate_workspace_root(
-                workspace or str(self._settings.default_workspace.resolve()),
-                create=workspace is None,
-            )
-        except WorkspaceError as exc:
-            raise AppError("invalid_workspace", str(exc)) from exc
         try:
             provider = self._providers.chat_provider(record)
         except ProviderError as exc:

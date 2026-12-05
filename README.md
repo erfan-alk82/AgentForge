@@ -52,6 +52,16 @@ Limits to know: commands run as your user account inside the workspace folder (P
 
 ## Quick start
 
+### With Docker (recommended)
+
+```bash
+docker compose up -d --build
+```
+
+Open http://localhost:8080. The agent can only see the `./workspace` folder (mounted at `/workspaces`), and its commands run in a Linux container. See the [Docker guide](docs/guides/docker.md) for models on your computer (Ollama, LM Studio), hot reload and hardening details.
+
+### Without Docker
+
 Prerequisites: Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 20+ and npm.
 
 Start the API (listens on `127.0.0.1:8000`):

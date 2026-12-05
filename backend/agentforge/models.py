@@ -69,6 +69,14 @@ class RunEvent(BaseModel):
     created_at: datetime
 
 
+class WorkspaceRecord(BaseModel):
+    id: str
+    name: str
+    path: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+
+
 class ApprovalRecord(BaseModel):
     id: str
     run_id: str

@@ -27,6 +27,8 @@ class Settings:
     search_engine: str = "auto"
     # Set by the Docker image; changes hints such as how to reach host model servers.
     in_container: bool = False
+    # When non-empty, every workspace must live under one of these folders.
+    workspace_roots: tuple[Path, ...] = ()
 
     @property
     def db_path(self) -> Path:
@@ -59,4 +61,5 @@ class Settings:
             ),
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
+            workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

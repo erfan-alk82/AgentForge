@@ -14,6 +14,7 @@ from agentforge.models import (
     ProviderRecord,
     RunRecord,
     RunStatus,
+    WorkspaceRecord,
 )
 from agentforge.provider_service import ProviderInput
 
@@ -45,6 +46,7 @@ class StatusResponse(BaseModel):
     provider_count: int
     default_workspace: str
     in_container: bool = Field(description="True when the API runs inside Docker.")
+    workspace_roots: list[str] = Field(description="Folders workspaces must live in, if any.")
 
 
 class ProviderCreate(BaseModel):
@@ -102,8 +104,11 @@ Task = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 class RunCreate(BaseModel):
     task: Task
     provider_id: str = Field(min_length=1, max_length=64)
+    workspace_id: str | None = Field(default=None, max_length=64)
     workspace: str | None = Field(
-        default=None, max_length=1000, description="Absolute folder; default workspace if omitted."
+        default=None,
+        max_length=1000,
+        description="Absolute folder, used when workspace_id is omitted; default if both are.",
     )
 
 
@@ -149,3 +154,43 @@ class ApprovalOut(BaseModel):
 class ApprovalDecision(BaseModel):
     decision: Literal["approve", "reject"]
     reason: str | None = Field(default=None, max_length=2000)
+
+
+WorkspaceName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+]
+
+
+class WorkspaceCreate(BaseModel):
+    name: WorkspaceName
+    path: str = Field(min_length=1, max_length=1000)
+    create_folder: bool = Field(default=False, description="Create the folder if missing.")
+
+
+class WorkspaceRename(BaseModel):
+    name: WorkspaceName
+
+
+class WorkspaceOut(BaseModel):
+    id: str
+    name: str
+    path: str
+    is_default: bool
+    created_at: datetime
+    last_used_at: datetime | None
+
+    @classmethod
+    def from_record(cls, record: WorkspaceRecord, default_path: str) -> WorkspaceOut:
+        return cls(**record.model_dump(), is_default=record.path == default_path)
+
+
+class DirectoryEntryOut(BaseModel):
+    name: str
+    path: str
+
+
+class DirectoryListingOut(BaseModel):
+    path: str
+    parent: str | None
+    directories: list[DirectoryEntryOut]
+    truncated: bool

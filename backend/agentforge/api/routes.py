@@ -12,6 +12,8 @@ from agentforge.api.schemas import (
     ApprovalDecision,
     ApprovalOut,
     ConnectionTestOut,
+    DirectoryEntryOut,
+    DirectoryListingOut,
     HealthResponse,
     ProviderCreate,
     ProviderOut,
@@ -20,8 +22,12 @@ from agentforge.api.schemas import (
     RunEventOut,
     RunOut,
     StatusResponse,
+    WorkspaceCreate,
+    WorkspaceOut,
+    WorkspaceRename,
 )
 from agentforge.api.sse import stream_run_events
+from agentforge.errors import ConflictError
 from agentforge.models import ApprovalStatus
 from agentforge.services import Services, get_services
 
@@ -42,6 +48,7 @@ async def status(services: ServicesDep) -> StatusResponse:
         provider_count=len(providers),
         default_workspace=str(services.settings.default_workspace.resolve()),
         in_container=services.settings.in_container,
+        workspace_roots=[str(root) for root in services.workspaces.roots],
     )
 
 
@@ -90,7 +97,12 @@ async def list_runs(services: ServicesDep) -> list[RunOut]:
 
 @router.post("/api/v1/runs", response_model=RunOut, status_code=201)
 async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
-    run = await services.runs.start(body.task, body.provider_id, body.workspace or None)
+    root, workspace = await services.workspaces.resolve_for_run(
+        body.workspace_id, body.workspace or None
+    )
+    run = await services.runs.start(body.task, body.provider_id, root)
+    if workspace is not None:
+        await services.workspaces.mark_used(workspace.id)
     return RunOut.from_record(run)
 
 
@@ -146,3 +158,54 @@ async def decide_approval(
         approval_id, approve=body.decision == "approve", reason=body.reason
     )
     return ApprovalOut.from_record(approval)
+
+
+# -- workspaces --------------------------------------------------------------
+
+
+def _default_path(services: Services) -> str:
+    return str(services.settings.default_workspace.resolve())
+
+
+@router.get("/api/v1/workspaces", response_model=list[WorkspaceOut])
+async def list_workspaces(services: ServicesDep) -> list[WorkspaceOut]:
+    default = _default_path(services)
+    return [WorkspaceOut.from_record(w, default) for w in await services.workspaces.list()]
+
+
+@router.post("/api/v1/workspaces", response_model=WorkspaceOut, status_code=201)
+async def create_workspace(body: WorkspaceCreate, services: ServicesDep) -> WorkspaceOut:
+    record = await services.workspaces.create(
+        body.name, body.path, create_folder=body.create_folder
+    )
+    return WorkspaceOut.from_record(record, _default_path(services))
+
+
+@router.patch("/api/v1/workspaces/{workspace_id}", response_model=WorkspaceOut)
+async def rename_workspace(
+    workspace_id: str, body: WorkspaceRename, services: ServicesDep
+) -> WorkspaceOut:
+    record = await services.workspaces.rename(workspace_id, body.name)
+    return WorkspaceOut.from_record(record, _default_path(services))
+
+
+@router.delete("/api/v1/workspaces/{workspace_id}", status_code=204)
+async def delete_workspace(workspace_id: str, services: ServicesDep) -> Response:
+    record = await services.workspaces.get(workspace_id)
+    if record.path == _default_path(services):
+        raise ConflictError("workspace_default", "The default workspace cannot be removed.")
+    await services.workspaces.delete(workspace_id)
+    return Response(status_code=204)
+
+
+@router.get("/api/v1/workspaces/browse", response_model=DirectoryListingOut)
+async def browse_folders(
+    services: ServicesDep, path: Annotated[str | None, Query(max_length=1000)] = None
+) -> DirectoryListingOut:
+    listing = await services.workspaces.browse(path)
+    return DirectoryListingOut(
+        path=listing.path,
+        parent=listing.parent,
+        directories=[DirectoryEntryOut(name=d.name, path=d.path) for d in listing.directories],
+        truncated=listing.truncated,
+    )
