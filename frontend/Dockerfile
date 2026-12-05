@@ -5,7 +5,7 @@
 # Targets: `runtime` (default) and `dev` (Vite dev server with hot reload).
 
 ARG NODE_IMAGE=node:22-bookworm-slim
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.28-alpine
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29-alpine
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
