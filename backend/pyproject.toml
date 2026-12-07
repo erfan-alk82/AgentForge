@@ -21,6 +21,9 @@ dev = [
 ]
 # Optional native accelerators. Needs a Rust toolchain: `uv sync --group rust`.
 rust = ["agentforge-core"]
+# Optional: many more model providers through LiteLLM. `uv sync --group litellm`.
+# Pinned exactly: a large dependency that changes often; review before upgrading.
+litellm = ["litellm==1.110.2"]
 
 [tool.uv]
 default-groups = ["dev"]
