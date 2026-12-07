@@ -106,6 +106,12 @@ class ConnectionTestOut(BaseModel):
 Task = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)]
 
 
+class UploadIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    # Base64; 10 MB of data is about 13.4 MB encoded.
+    content_base64: str = Field(max_length=14_000_000)
+
+
 class RunCreate(BaseModel):
     task: Task
     provider_id: str = Field(min_length=1, max_length=64)
@@ -130,6 +136,12 @@ class RunCreate(BaseModel):
     )
     skills: list[str] = Field(
         default_factory=list, max_length=8, description="Installed skills to apply to this task."
+    )
+    files: list[Annotated[str, StringConstraints(min_length=1, max_length=1000)]] = Field(
+        default_factory=list, max_length=20, description="Workspace files to give the agents."
+    )
+    uploads: list[UploadIn] = Field(
+        default_factory=list, max_length=10, description="Files from the user's computer."
     )
     workspace: str | None = Field(
         default=None,
@@ -157,6 +169,7 @@ class RunOut(BaseModel):
     workflow_id: str | None
     workflow_name: str | None
     skills: list[str]
+    files: list[str]
 
     @classmethod
     def from_record(cls, record: RunRecord) -> RunOut:

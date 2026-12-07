@@ -13,6 +13,7 @@ import { AgentsView } from "./views/AgentsView";
 import { IntegrationsView } from "./views/IntegrationsView";
 import { MonitoringView } from "./views/MonitoringView";
 import { SkillsView } from "./views/SkillsView";
+import { ChatView } from "./views/ChatView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
@@ -78,6 +79,7 @@ export function App() {
         {route.name === "monitoring" && <MonitoringView />}
         {route.name === "integrations" && <IntegrationsView />}
         {route.name === "skills" && <SkillsView />}
+        {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
         {route.name === "workspaces" && (
           <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
         )}

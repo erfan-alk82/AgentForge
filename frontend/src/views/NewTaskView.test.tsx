@@ -98,6 +98,8 @@ describe("NewTaskView", () => {
       workflow_id: null,
       skills: [],
       context_run_ids: [],
+      files: [],
+      uploads: [],
     });
     expect(onCreated).toHaveBeenCalledWith(run);
     expect(window.location.hash).toBe("#/runs/r1");

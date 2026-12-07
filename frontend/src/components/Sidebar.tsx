@@ -4,6 +4,7 @@ import {
   Bot,
   Cable,
   FolderTree,
+  MessageSquare,
   Plug,
   Plus,
   Search,
@@ -24,6 +25,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Work",
     items: [
+      { route: "chat", href: routeHref.chat(), label: "Chat", Icon: MessageSquare },
       { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
     ],
   },

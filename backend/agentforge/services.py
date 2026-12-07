@@ -10,6 +10,7 @@ from fastapi import Request
 from agentforge.agent.run_manager import RunManager
 from agentforge.agent.scan import load_scanner
 from agentforge.agents_service import AgentService
+from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.github_service import GitHubService
 from agentforge.monitoring import MonitoringService
@@ -35,6 +36,7 @@ class Services:
     workflows: WorkflowService
     skills: SkillService
     insights: WorkspaceInsights
+    chats: ChatService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -64,6 +66,7 @@ class Services:
                 raw_base=settings.skills_raw_base,
             ),
             insights=WorkspaceInsights(load_scanner(settings.search_engine)),
+            chats=ChatService(storage, providers),
             monitoring=MonitoringService(
                 storage,
                 {

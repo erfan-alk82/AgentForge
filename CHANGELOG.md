@@ -38,6 +38,11 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Rust: parallel `workspace_stats` and `find_files`, parity-tested; new `find_files` agent tool.
 - UI: light, dark and system themes; app header with status; side-panel editors; styled select, checkbox and switch controls; grouped navigation; redesigned New task page that remembers your last choices.
 
+- Workflow studio on React Flow (`@xyflow/react` 12.12.1, MIT): palette drag and drop, drag-to-connect, undo/redo, duplicate, arrange, mini-map, snap, full screen; live workflow graph on team tasks.
+- Task files: uploads (up to 10 files, 25 MB) saved into the workspace and picked workspace files; text is inlined into the brief, bounded.
+- Earlier-task context moved to a searchable panel with chips under the task box.
+- Chat: conversations with any provider, bounded history, retry on errors, "Make it a task".
+
 ### Fixed
 - Tool calls that models write as text (e.g. qwen2.5-coder on Ollama) are executed; previously the step ended without doing anything.
 - Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.

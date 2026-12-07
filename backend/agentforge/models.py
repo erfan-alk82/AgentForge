@@ -72,6 +72,8 @@ class RunRecord(BaseModel):
     workflow_name: str | None = None
     # Skills the user attached to this task (ids); agents' own skills are in `agents`.
     skills: list[str] = Field(default_factory=list)
+    # Workspace-relative files given with the task (picked or uploaded).
+    files: list[str] = Field(default_factory=list)
 
 
 class RunEvent(BaseModel):
@@ -154,6 +156,26 @@ class SkillRecord(BaseModel):
     source: str
     source_url: str | None = None
     installed_at: datetime
+
+
+class ChatRecord(BaseModel):
+    """A plain conversation with a model: no tools, nothing changes on disk."""
+
+    id: str
+    title: str
+    provider_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ChatMessageRecord(BaseModel):
+    id: str
+    chat_id: str
+    role: str
+    content: str
+    created_at: datetime
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class WorkspaceRecord(BaseModel):

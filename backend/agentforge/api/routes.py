@@ -38,6 +38,7 @@ from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
 from agentforge.models import ApprovalStatus, RunMode
 from agentforge.services import Services, get_services
+from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
 
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
@@ -118,20 +119,30 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
     skills = await services.skills.get_many(list(dict.fromkeys(body.skills)))
+    # Validate everything before writing uploads into the workspace.
+    picked = check_files(root, body.files)
+    uploads = decode_uploads([(u.name, u.content_base64) for u in body.uploads])
+    files = picked + [p for p in await save_uploads(root, uploads) if p not in picked]
     context_ids = ([parent.id] if parent else []) + [
         i for i in body.context_run_ids if not parent or i != parent.id
     ]
     context_runs = await load_context_runs(services.storage, context_ids)
+    context = "\n\n".join(
+        part
+        for part in (build_context(context_runs, continues=parent), await files_brief(root, files))
+        if part
+    )
     run = await services.runs.start(
         body.task,
         lineup,
         root,
         body.mode,
         provider_id=body.provider_id,
-        context=build_context(context_runs, continues=parent),
+        context=context,
         parent_run_id=parent.id if parent else None,
         context_run_ids=[r.id for r in context_runs],
         skills=skills,
+        files=files,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)

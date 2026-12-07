@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Bot, GitFork, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
-import { WorkflowEditor } from "../components/WorkflowEditor";
 import { useResource, type Resource } from "../hooks/useResource";
 import { ROLE_LABEL } from "../lib/plan";
 
@@ -25,6 +24,11 @@ const BLANK: AgentInput = {
   description: "",
   skills: [],
 };
+
+// The graph editor (React Flow) loads only when this page opens.
+const WorkflowEditor = lazy(() =>
+  import("../components/WorkflowEditor").then((m) => ({ default: m.WorkflowEditor })),
+);
 
 type Tab = "workflows" | "agents";
 type Props = { providers: Resource<Provider[]> };
@@ -175,6 +179,7 @@ export function AgentsView({ providers }: Props) {
             )}
           </nav>
           {agents.data && (isCreating || current) ? (
+            <Suspense fallback={<p className="working">Loading the workflow studio…</p>}>
             <WorkflowEditor
               key={isCreating ? "new" : current?.id}
               workflow={current}
@@ -190,6 +195,7 @@ export function AgentsView({ providers }: Props) {
                 void workflows.reload();
               }}
             />
+            </Suspense>
           ) : (
             !workflows.loading && (
               <div className="empty">

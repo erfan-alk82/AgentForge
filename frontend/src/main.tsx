@@ -6,6 +6,8 @@ import "./components.css";
 import "./features.css";
 import "./ui.css";
 import "./pages.css";
+import "./studio.css";
+import "./chat.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

@@ -18,6 +18,8 @@ from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
     ApprovalStatus,
+    ChatMessageRecord,
+    ChatRecord,
     ProviderRecord,
     RunEvent,
     RunRecord,
@@ -107,6 +109,23 @@ CREATE TABLE IF NOT EXISTS skills (
     source_url TEXT,
     installed_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chats (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, created_at);
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -128,6 +147,7 @@ COLUMN_MIGRATIONS = (
     ("runs", "workflow_id", "TEXT"),
     ("runs", "workflow_name", "TEXT"),
     ("runs", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "files", "TEXT NOT NULL DEFAULT '[]'"),
     ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
     ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
 )
@@ -217,8 +237,8 @@ class Storage:
         await self._run(
             "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
             " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
-            " workflow_id, workflow_name, skills)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " workflow_id, workflow_name, skills, files)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -236,6 +256,7 @@ class Storage:
                 run.workflow_id,
                 run.workflow_name,
                 json.dumps(run.skills),
+                json.dumps(run.files),
             ),
         )
         return run
@@ -520,6 +541,54 @@ class Storage:
         )
         return [_run_record(row) for row in rows]
 
+    # -- chats ---------------------------------------------------------------
+
+    async def save_chat(self, chat: ChatRecord) -> ChatRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO chats VALUES (?, ?, ?, ?, ?)",
+            (
+                chat.id,
+                chat.title,
+                chat.provider_id,
+                chat.created_at.isoformat(),
+                chat.updated_at.isoformat(),
+            ),
+        )
+        return chat
+
+    async def list_chats(self, limit: int = RUN_LIST_LIMIT) -> list[ChatRecord]:
+        rows = await self._run("SELECT * FROM chats ORDER BY updated_at DESC LIMIT ?", (limit,))
+        return [ChatRecord(**dict(row)) for row in rows]
+
+    async def get_chat(self, chat_id: str) -> ChatRecord | None:
+        rows = await self._run("SELECT * FROM chats WHERE id=?", (chat_id,))
+        return ChatRecord(**dict(rows[0])) if rows else None
+
+    async def delete_chat(self, chat_id: str) -> None:
+        await self._run("DELETE FROM chat_messages WHERE chat_id=?", (chat_id,))
+        await self._run("DELETE FROM chats WHERE id=?", (chat_id,))
+
+    async def add_chat_message(self, message: ChatMessageRecord) -> ChatMessageRecord:
+        await self._run(
+            "INSERT INTO chat_messages VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                message.id,
+                message.chat_id,
+                message.role,
+                message.content,
+                message.created_at.isoformat(),
+                message.input_tokens,
+                message.output_tokens,
+            ),
+        )
+        return message
+
+    async def list_chat_messages(self, chat_id: str) -> list[ChatMessageRecord]:
+        rows = await self._run(
+            "SELECT * FROM chat_messages WHERE chat_id=? ORDER BY created_at, rowid", (chat_id,)
+        )
+        return [ChatMessageRecord(**dict(row)) for row in rows]
+
     # -- workspaces --------------------------------------------------------
 
     async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
@@ -576,6 +645,7 @@ def _run_record(row: sqlite3.Row) -> RunRecord:
     data["agents"] = json.loads(data.get("agents") or "[]")
     data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
     data["skills"] = json.loads(data.get("skills") or "[]")
+    data["files"] = json.loads(data.get("files") or "[]")
     return RunRecord(**data)
 
 

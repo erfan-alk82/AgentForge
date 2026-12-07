@@ -11,6 +11,7 @@ const SECTION: Record<Route["name"], string> = {
   workspaces: "Workspaces",
   agents: "Agents & workflows",
   skills: "Skills",
+  chat: "Chat",
   providers: "AI providers",
   integrations: "Integrations",
   monitoring: "Monitoring",

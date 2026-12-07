@@ -97,6 +97,7 @@ class RunManager:
         parent_run_id: str | None = None,
         context_run_ids: list[str] | None = None,
         skills: list[SkillRecord] | None = None,
+        files: list[str] | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
@@ -121,6 +122,7 @@ class RunManager:
             workflow_id=lineup.workflow_id,
             workflow_name=lineup.workflow_name,
             skills=[skill.id for skill in skills or []],
+            files=files or [],
         )
         await self._storage.add_run(run)
         workspace_ = Workspace(

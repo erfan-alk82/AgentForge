@@ -1,9 +1,9 @@
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { AlertCircle, ArrowRight, Cable, Play, ShieldCheck, Sparkles } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Provider, Run, RunMode, Skill, Workflow, Workspace } from "../api/types";
-import { ContextPicker } from "../components/ContextPicker";
 import { ModeToggle } from "../components/ModeToggle";
+import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
@@ -78,6 +78,9 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const [workflowId, setWorkflowId] = useState(prefs.workflowId ?? "");
   const [skillIds, setSkillIds] = useState<string[]>([]);
   const [contextIds, setContextIds] = useState<string[]>([]);
+  const [files, setFiles] = useState<string[]>([]);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [isDragging, setDragging] = useState(false);
   const agents = useResource(api.listAgents);
   const workflows = useResource(api.listWorkflows);
   const skills = useResource(api.listSkills);
@@ -125,6 +128,8 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         workflow_id: mode === "team" && selectedFlow ? selectedFlow : null,
         skills: skillIds,
         context_run_ids: contextIds,
+        files,
+        uploads: uploads.map(({ name, content_base64 }) => ({ name, content_base64 })),
       });
       onCreated(run);
       navigate(routeHref.run(run.id));
@@ -137,6 +142,15 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     void start();
+  };
+
+  const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragging(false);
+    if (!event.dataTransfer.files.length) return;
+    const result = await addUploads(uploads, Array.from(event.dataTransfer.files));
+    setUploads(result.uploads);
+    if (result.error) setError(result.error);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -189,7 +203,19 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 <AlertCircle size={16} aria-hidden /> {error}
               </div>
             )}
-            <div className="composer">
+            <div
+              className="composer"
+              data-dragging={isDragging}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes("Files")) return;
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+              }}
+              onDrop={(e) => void handleDrop(e)}
+            >
               <label className="visually-hidden" htmlFor={`${id}-task`}>
                 Task
               </label>
@@ -211,6 +237,16 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 <ShieldCheck size={14} aria-hidden /> Reading files is automatic; every change and
                 command waits for your approval.
               </p>
+              <TaskAttachments
+                workspace={workspaceList.find((w) => w.id === selectedWorkspace)}
+                runs={runs}
+                files={files}
+                onFilesChange={setFiles}
+                uploads={uploads}
+                onUploadsChange={setUploads}
+                contextIds={contextIds}
+                onContextChange={setContextIds}
+              />
             </div>
             {isTaskInvalid && (
               <p className="field__error" id={`${id}-task-error`} role="alert">
@@ -245,7 +281,11 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
               <WorkspacePicker
                 workspaces={workspaceList}
                 value={selectedWorkspace}
-                onChange={setWorkspaceId}
+                onChange={(id) => {
+                  setWorkspaceId(id);
+                  // Picked files belong to the previous folder.
+                  setFiles([]);
+                }}
                 onCreated={() => void workspaces.reload()}
               />
             </section>
@@ -330,10 +370,9 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 <span className="setup-step__n" aria-hidden>
                   3
                 </span>
-                Extras <span className="field__hint">· optional</span>
+                Skills <span className="field__hint">· optional</span>
               </h2>
               <SkillPicker skills={skills.data ?? []} value={skillIds} onChange={setSkillIds} />
-              <ContextPicker runs={runs} value={contextIds} onChange={setContextIds} />
             </section>
 
             <button type="submit" className="btn btn--primary new-task__start" disabled={isStarting}>

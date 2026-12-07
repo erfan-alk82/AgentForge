@@ -61,6 +61,7 @@ export interface Run {
   workflow_id: string | null;
   workflow_name: string | null;
   skills: string[];
+  files: string[];
 }
 
 export interface RunAgent {
@@ -119,6 +120,31 @@ export interface RunInput {
   context_run_ids?: string[];
   workflow_id?: string | null;
   skills?: string[];
+  /** Workspace-relative files to give the agents. */
+  files?: string[];
+  /** Files from the user's computer, saved into the workspace. */
+  uploads?: { name: string; content_base64: string }[];
+}
+
+export interface Chat {
+  id: string;
+  title: string;
+  provider_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  created_at: string;
+  input_tokens: number;
+  output_tokens: number;
+}
+
+export interface ChatDetail extends Chat {
+  messages: ChatMessage[];
 }
 
 export type AgentRole = "planner" | "executor" | "reviewer";

@@ -1,5 +1,8 @@
 import type {
   Agent,
+  Chat,
+  ChatDetail,
+  ChatMessage,
   AgentInput,
   Approval,
   ConnectionTest,
@@ -141,6 +144,19 @@ export const api = {
 
   monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
   resources: () => request<Resources>("/api/v1/monitoring/resources"),
+
+  listChats: () => request<Chat[]>("/api/v1/chats"),
+  createChat: (providerId: string) =>
+    request<Chat>("/api/v1/chats", json("POST", { provider_id: providerId })),
+  getChat: (id: string) => request<ChatDetail>(`/api/v1/chats/${id}`),
+  updateChat: (id: string, patch: { title?: string; provider_id?: string }) =>
+    request<Chat>(`/api/v1/chats/${id}`, json("PATCH", patch)),
+  deleteChat: (id: string) => request<void>(`/api/v1/chats/${id}`, json("DELETE")),
+  sendChatMessage: (id: string, content: string) =>
+    request<{ user: ChatMessage; reply: ChatMessage }>(
+      `/api/v1/chats/${id}/messages`,
+      json("POST", { content }),
+    ),
 
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
