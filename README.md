@@ -46,15 +46,16 @@ Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 - Edits and overwrites show a diff in the approval prompt, so you approve the exact change.
 - Watch the run live (Server-Sent Events), approve or reject actions with an optional note, stop a run at any time, and see the tokens each run used.
 
-Agent tools: `list_directory`, `read_file`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval).
+Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval). Team agents also get `delegate_task`, and agents with skills get `read_skill` (both read-only).
 
 - **Two modes per task:** *Single agent* (fast) or *Team*: a planner breaks the task into steps, an executor does each step, and a reviewer checks the result with read-only tools and can send it back for one round of fixes. You see the plan as a live checklist. Approval rules are the same in both modes ([ADR 0008](docs/decisions/0008-team-workflow-without-langgraph.md)).
-- **Agents:** add, edit and remove agents (role, model, instructions, tools, limits) and choose which agent fills each team role. Each agent can use a different provider; every task shows its agents, their models, status and token use.
+- **Agents and workflows:** add, edit and remove agents (role, model, instructions, tools, default skills). Build several **workflows** on a visual canvas: which agents work, each one's job, and who hands off to whom. Every agent sees its teammates and can delegate a subtask to an agent later in the flow ([ADR 0009](docs/decisions/0009-workflow-graphs-and-delegation.md)). Every task shows its agents, their models, status and token use.
+- **Skills:** browse and install skills from the [ECC](https://ecc.tools) catalogue or write your own. Attach skills to a task, or give them to an agent by default and it loads them when they fit ([ADR 0010](docs/decisions/0010-skills-from-ecc.md)).
 - **Continue and context:** continue a finished task in the same folder, or attach up to 5 earlier tasks as context for a new one.
 - **GitHub:** connect a personal access token (Integrations). Agents can read repos, issues and PRs, clone and push branches, and open issues and pull requests; every change on GitHub needs your approval. The token is never shown to models.
 - **Monitoring:** task and token statistics, recent failures, and live CPU, memory and disk usage.
 - **Small local models:** tool calls written as JSON text (common with small Ollama models) are executed instead of being mistaken for a final answer.
-- **Workspaces:** save folders by name, pick them from a list, or browse to (and create) a folder. With `AGENTFORGE_WORKSPACE_ROOTS` set (always `/workspaces` in Docker), the agent can never be pointed outside those folders.
+- **Workspaces:** save folders by name, browse to (and create) a folder, or clone a GitHub repository. Each workspace shows its size and file types, git branch and changes, files with a preview, and its tasks; choose which one is the default. With `AGENTFORGE_WORKSPACE_ROOTS` set (always `/workspaces` in Docker), the agent can never be pointed outside those folders.
 
 Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; shell commands can, which is why they always require approval.
 
@@ -102,11 +103,12 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_MAX_AGENT_STEPS` | `25` | Model turns per run |
 | `AGENTFORGE_COMMAND_TIMEOUT_S` | `120` | Shell command timeout |
 | `AGENTFORGE_ALLOWED_ORIGINS` | Vite dev origins | Browser origins allowed to call the API |
-| `AGENTFORGE_SEARCH_ENGINE` | `auto` | `auto` (Rust if installed), `python` or `rust` |
+| `AGENTFORGE_SEARCH_ENGINE` | `auto` | `auto` (Rust if installed), `python` or `rust`; also used for scanning |
+| `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub |
 
 ### Optional: Rust search engine
 
-`search_files` has an optional Rust implementation (`rust/agentforge-core`), 5–6.5× faster on searches that scan most of a repository and safe against regex backtracking. Everything works without it.
+`search_files`, `find_files` and the workspace overview have an optional Rust implementation (`rust/agentforge-core`): parallel and parity-tested against the Python engine ([search](docs/benchmarks/workspace-search.md) and [scan](docs/benchmarks/workspace-scan.md) benchmarks). Everything works without it.
 
 ```bash
 cd backend

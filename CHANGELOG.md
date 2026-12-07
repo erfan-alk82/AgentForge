@@ -32,6 +32,12 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - GitHub integration (repos, issues, pull requests, clone and push with approval).
 - Monitoring page with task statistics and live resource usage.
 
+- Workflows: several agent graphs with a job per step, a visual editor, hand-offs and bounded delegation between agents (ADR 0009).
+- Skills: ECC catalogue browser, install, custom skills; task skills and agent default skills (ADR 0010).
+- Workspaces: overview (size, file types, git), file browser with preview, find files, tasks per workspace, clone from GitHub, choose the default.
+- Rust: parallel `workspace_stats` and `find_files`, parity-tested; new `find_files` agent tool.
+- UI: light, dark and system themes; app header with status; side-panel editors; styled select, checkbox and switch controls; grouped navigation; redesigned New task page that remembers your last choices.
+
 ### Fixed
 - Tool calls that models write as text (e.g. qwen2.5-coder on Ollama) are executed; previously the step ended without doing anything.
 - Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.

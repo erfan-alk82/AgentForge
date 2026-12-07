@@ -32,6 +32,10 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Continue tasks and carry context between tasks.
 - [x] GitHub integration with approval-gated write actions.
 - [x] Monitoring of tasks, tokens and machine resources.
+- [x] Workflow graphs with jobs, hand-offs and bounded delegation (ADR 0009).
+- [x] Skills from the ECC catalogue and custom skills (ADR 0010).
+- [x] Workspace overview, file browser, clone from GitHub.
+- [ ] Parallel branches and resumable team runs.
 
 ## v0.3.0 — Model routing
 
