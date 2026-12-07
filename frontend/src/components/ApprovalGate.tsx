@@ -27,7 +27,11 @@ export function ApprovalGate({ approvalId, tool }: Props) {
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const prompt = PROMPTS[tool] ?? "The agent wants to perform this action.";
+  const prompt =
+    PROMPTS[tool] ??
+    (tool.startsWith("mcp_")
+      ? "The agent wants to use a tool from an MCP server. Check the arguments."
+      : "The agent wants to perform this action.");
 
   useEffect(() => {
     gateRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });

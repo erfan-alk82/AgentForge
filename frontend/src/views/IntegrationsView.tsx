@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { CheckCircle2, GitPullRequest, Lock, Unplug, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { McpServers } from "../components/McpServers";
 import { useResource } from "../hooks/useResource";
 
 const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
@@ -140,6 +141,8 @@ export function IntegrationsView() {
           </div>
         )}
       </section>
+
+      <McpServers />
     </div>
   );
 }

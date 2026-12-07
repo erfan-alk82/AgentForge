@@ -15,12 +15,14 @@ from agentforge.agent.permissions import allowed
 from agentforge.agent.roles import Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
+from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
 from agentforge.agents_service import Assignment, Lineup
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
+from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
@@ -39,6 +41,7 @@ from agentforge.storage import Storage
 
 logger = logging.getLogger(__name__)
 
+MCP_ROLES = frozenset({"executor", "agent"})
 TERMINAL_EVENTS = frozenset({"run.completed", "run.failed", "run.cancelled"})
 
 
@@ -73,8 +76,12 @@ class RunManager:
         providers: ProviderService,
         settings: Settings,
         github: GitHubService | None = None,
+        mcp: McpService | None = None,
     ) -> None:
         self._github = github
+        self._mcp = mcp
+        # MCP server processes started by each active run; stopped when it ends.
+        self._toolkits: dict[str, McpToolkit] = {}
         self._storage = storage
         self._providers = providers
         self._settings = settings
@@ -107,7 +114,9 @@ class RunManager:
         github = await self._github.client() if self._github else None
         connected = frozenset({"github"} if github else set())
         permissions = permissions or Permissions()
-        members = {a.key: await self._member(a, connected, permissions) for a in assignments}
+        toolkit = await self._mcp.toolkit() if self._mcp else None
+        extra = toolkit.tools if toolkit else ()
+        members = {a.key: await self._member(a, connected, permissions, extra) for a in assignments}
         context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
         now = utcnow()
         run = RunRecord(
@@ -133,6 +142,8 @@ class RunManager:
             else [],
         )
         await self._storage.add_run(run)
+        if toolkit is not None:
+            self._toolkits[run.id] = toolkit
         workspace_ = Workspace(
             root,
             max_output_chars=self._settings.max_tool_output_chars,
@@ -170,7 +181,11 @@ class RunManager:
         return run
 
     async def _member(
-        self, assignment: Assignment, connected: frozenset[str], permissions: Permissions
+        self,
+        assignment: Assignment,
+        connected: frozenset[str],
+        permissions: Permissions,
+        mcp_tools: tuple[Tool, ...] = (),
     ) -> Member:
         try:
             provider = self._providers.chat_provider(assignment.provider)
@@ -181,6 +196,10 @@ class RunManager:
             tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
         )
         tools = allowed(available_tools(configured, connected), permissions)
+        acting_role = agent.role.value if agent else assignment.role
+        if acting_role in MCP_ROLES:
+            # Only agents that act get MCP tools; planners and reviewers stay read-only.
+            tools = (*tools, *mcp_tools)
         skills = await self._storage.get_skills(agent.skills) if agent else []
         if skills:
             tools = (*tools, read_skill_tool(skills))
@@ -256,6 +275,9 @@ class RunManager:
             await self._finish(run.id, *outcome, usage=loop.usage)
         finally:
             self._tasks.pop(run.id, None)
+            toolkit = self._toolkits.pop(run.id, None)
+            if toolkit is not None:
+                await toolkit.close()
 
     async def _outcome(
         self, run: RunRecord, loop: AgentLoop | GraphWorkflow

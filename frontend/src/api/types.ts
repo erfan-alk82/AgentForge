@@ -292,6 +292,38 @@ export interface ToolInfo {
   integration: string | null;
 }
 
+export type McpToolMode = PermissionMode;
+
+export interface McpTool {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  mode: McpToolMode;
+}
+
+export interface McpServer {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  /** Names only: values are write-only. */
+  env_names: string[];
+  enabled: boolean;
+  tools: McpTool[];
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface McpServerInput {
+  name: string;
+  command: string;
+  args: string[];
+  /** Name -> value; null keeps the stored value; a missing name is removed. */
+  env: Record<string, string | null>;
+  enabled: boolean;
+}
+
 export interface GitHubStatus {
   connected: boolean;
   login: string | null;

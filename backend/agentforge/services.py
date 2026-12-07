@@ -13,6 +13,7 @@ from agentforge.agents_service import AgentService
 from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.github_service import GitHubService
+from agentforge.mcp_service import McpService
 from agentforge.monitoring import MonitoringService
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
@@ -37,6 +38,7 @@ class Services:
     skills: SkillService
     insights: WorkspaceInsights
     chats: ChatService
+    mcp: McpService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -47,12 +49,14 @@ class Services:
             storage, http, settings.provider_timeout_s, in_container=settings.in_container
         )
         agents = AgentService(storage, providers)
+        mcp = McpService(storage)
         return cls(
             settings=settings,
             storage=storage,
             http=http,
             providers=providers,
-            runs=RunManager(storage, providers, settings, github),
+            runs=RunManager(storage, providers, settings, github, mcp),
+            mcp=mcp,
             github=github,
             agents=agents,
             workflows=WorkflowService(storage, agents),

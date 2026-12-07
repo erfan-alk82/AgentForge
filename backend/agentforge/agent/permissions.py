@@ -39,6 +39,8 @@ def category(tool: Tool) -> str | None:
     """'files', 'commands' or 'github' for tools that change something; None for reads."""
     if not tool.requires_approval:
         return None
+    if tool.integration == "mcp":
+        return "mcp"  # per-tool modes set on the MCP server (see mcp_service.py)
     if tool.integration == "github":
         return "github"
     if tool.name == "run_command":
@@ -48,7 +50,9 @@ def category(tool: Tool) -> str | None:
 
 def allowed(tools: Iterable[Tool], permissions: Permissions) -> tuple[Tool, ...]:
     """Drop the tools whose kind of action is switched off."""
-    return tuple(t for t in tools if (c := category(t)) is None or getattr(permissions, c) != "off")
+    return tuple(
+        t for t in tools if (c := category(t)) in (None, "mcp") or getattr(permissions, c) != "off"
+    )
 
 
 def is_risky(arguments: dict[str, Any]) -> bool:
@@ -60,6 +64,8 @@ def needs_approval(tool: Tool, arguments: dict[str, Any], permissions: Permissio
     kind = category(tool)
     if kind is None:
         return False
+    if kind == "mcp":
+        return not tool.auto_approve
     if permissions is None or getattr(permissions, kind) != "auto":
         return True
     return kind == "commands" and is_risky(arguments)

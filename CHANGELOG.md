@@ -48,6 +48,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Task pages lay out agents like their workflow (stages, parallel branches); runs store their hand-offs.
 - Unfinished New task forms, chat messages, unsaved workflow edits and page tabs survive navigation; lists are cached and refresh in the background.
 
+- MCP servers (stdio): configure, discover tools, and set each tool to off / ask / auto; tools start off, only executors get them, and environment values are write-only and scrubbed from errors (#18).
 - Optional LiteLLM adapter for providers without a native adapter (`uv sync --group litellm`).
 
 ### Fixed
