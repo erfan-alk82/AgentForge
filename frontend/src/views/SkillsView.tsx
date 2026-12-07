@@ -1,36 +1,67 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useState } from "react";
 import {
-  Check,
-  Download,
-  ExternalLink,
+  ArrowUpCircle,
   Library,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Skill, SkillInput, SkillPreview } from "../api/types";
+import type { Skill, SkillInput, SkillPreview, SkillUpdate } from "../api/types";
 import { Drawer } from "../components/Drawer";
+import { MarketplacePanel, PreviewDrawer, shortRef } from "../components/SkillMarketplace";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 
 type Tab = "installed" | "catalog";
 type Editing = { id: string | null; input: SkillInput };
 const BLANK: SkillInput = { name: "", description: "", body: "" };
-const CATALOG_PAGE = 60;
 
 export function SkillsView() {
   const installed = useResource(api.listSkills);
   const agents = useResource(api.listAgents);
+  const sources = useResource(api.listSkillSources);
   const [tab, setTab] = useKeptState<Tab>("skills.tab", "installed");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<SkillPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updates, setUpdates] = useState<SkillUpdate[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const list = installed.data ?? [];
+  const sourceNames: Record<string, string> = {
+    custom: "Custom",
+    ...Object.fromEntries((sources.data ?? []).map((s) => [s.id, s.name])),
+  };
+  const sourceName = (id: string) => sourceNames[id] ?? id;
+
+  const checkUpdates = async () => {
+    setBusy("check");
+    setError(null);
+    try {
+      setUpdates(await api.skillUpdates());
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const applyUpdate = async (skill: Skill) => {
+    setBusy(skill.id);
+    setError(null);
+    try {
+      await api.updateSkillFromSource(skill.id);
+      setUpdates((current) => current?.filter((u) => u.skill_id !== skill.id) ?? null);
+      await installed.reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const usedBy = (skill: Skill) =>
     (agents.data ?? []).filter((a) => a.skills.includes(skill.id)).map((a) => a.name);
@@ -52,11 +83,12 @@ export function SkillsView() {
         <div>
           <h1 className="page__title">Skills</h1>
           <p className="page__lede">
-            Reusable know-how for agents. Add skills from{" "}
+            Reusable know-how for agents. Install skills from{" "}
             <a href="https://ecc.tools" target="_blank" rel="noopener noreferrer">
               ECC
-            </a>{" "}
-            or write your own, then attach them to a task or give them to an agent by default.
+            </a>
+            , GitHub repositories, folders or registries, or write your own. Attach them to a task
+            or give them to an agent by default.
           </p>
         </div>
         <button
@@ -89,7 +121,7 @@ export function SkillsView() {
           className="tabs__tab"
           onClick={() => setTab("catalog")}
         >
-          <Library size={15} aria-hidden /> ECC catalogue
+          <Library size={15} aria-hidden /> Marketplace
         </button>
       </div>
 
@@ -110,28 +142,53 @@ export function SkillsView() {
           {installed.data && list.length === 0 && (
             <div className="empty">
               <h2 className="empty__title">No skills yet</h2>
-              <p>Browse the ECC catalogue for ready-made skills such as TDD or code review.</p>
+              <p>Browse the marketplace for ready-made skills such as TDD or code review.</p>
               <button type="button" className="btn btn--primary" onClick={() => setTab("catalog")}>
-                <Library size={16} aria-hidden /> Browse ECC skills
+                <Library size={16} aria-hidden /> Browse skills
               </button>
+            </div>
+          )}
+          {list.some((s) => s.source !== "custom") && (
+            <div className="skill-updates">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => void checkUpdates()}
+                disabled={busy !== null}
+              >
+                <RefreshCw size={15} aria-hidden className={busy === "check" ? "spin" : undefined} />
+                Check for updates
+              </button>
+              {updates && (
+                <span className="field__hint" role="status">
+                  {updates.length === 0
+                    ? "Everything is up to date."
+                    : `Updates available: ${updates.length}.`}
+                </span>
+              )}
             </div>
           )}
           <ul className="skill-list">
             {list.map((skill) => {
               const users = usedBy(skill);
+              const update = updates?.find((u) => u.skill_id === skill.id);
+              const version = shortRef(skill.source_ref);
               return (
                 <li key={skill.id} className="skill-row">
                   <div className="skill-row__main">
                     <div className="skill-row__name">
                       <Sparkles size={14} aria-hidden /> {skill.name}
-                      <span className={skill.source === "ecc" ? "tag tag--accent" : "tag"}>
-                        {skill.source === "ecc" ? "ECC" : "Custom"}
+                      <span className={skill.source === "custom" ? "tag" : "tag tag--accent"}>
+                        {sourceName(skill.source)}
                       </span>
+                      {update && <span className="tag tag--update">Update available</span>}
                     </div>
                     <p className="skill-row__desc">{skill.description}</p>
                     <p className="field__hint">
                       {users.length ? `Default for ${users.join(", ")}` : "Not on any agent"}
-                      {skill.source_url && (
+                      {skill.license && ` · ${skill.license}`}
+                      {version && ` · ${version}`}
+                      {skill.source_url?.startsWith("http") && (
                         <>
                           {" · "}
                           <a href={skill.source_url} target="_blank" rel="noopener noreferrer">
@@ -142,6 +199,17 @@ export function SkillsView() {
                     </p>
                   </div>
                   <div className="provider-row__actions">
+                    {update && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy !== null}
+                        onClick={() => void applyUpdate(skill)}
+                      >
+                        <ArrowUpCircle size={15} aria-hidden />
+                        {busy === skill.id ? "Updating…" : "Update"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-btn"
@@ -176,11 +244,11 @@ export function SkillsView() {
       )}
 
       {tab === "catalog" && (
-        <CatalogPanel
-          onPreview={async (name) => {
+        <MarketplacePanel
+          onPreview={async (skill) => {
             setError(null);
             try {
-              setPreview(await api.previewSkill(name));
+              setPreview(await api.previewSkill(skill.name, skill.source));
             } catch (err) {
               setError(errorMessage(err));
             }
@@ -190,6 +258,7 @@ export function SkillsView() {
 
       <PreviewDrawer
         preview={preview}
+        sourceName={preview ? sourceName(preview.source) : ""}
         onClose={() => setPreview(null)}
         onInstalled={async () => {
           await installed.reload();
@@ -205,188 +274,6 @@ export function SkillsView() {
         }}
       />
     </div>
-  );
-}
-
-function CatalogPanel({ onPreview }: { onPreview: (name: string) => Promise<void> }) {
-  const force = useRef(false);
-  const catalog = useResource(() => api.skillCatalog(force.current));
-  const [isRefreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useKeptState("skills.query", "");
-  const [limit, setLimit] = useState(CATALOG_PAGE);
-  const [opening, setOpening] = useState<string | null>(null);
-  const needle = query.trim().toLowerCase();
-  const matches = useMemo(
-    () => (catalog.data?.skills ?? []).filter((s) => s.name.includes(needle)),
-    [catalog.data, needle],
-  );
-
-  const refresh = async () => {
-    force.current = true;
-    setRefreshing(true);
-    await catalog.reload();
-    force.current = false;
-    setRefreshing(false);
-  };
-
-  return (
-    <div role="tabpanel" id="panel-catalog" aria-labelledby="tab-catalog" className="stack">
-      <div className="catalog-bar">
-        <div className="search-field">
-          <Search size={15} aria-hidden />
-          <label className="visually-hidden" htmlFor="catalog-search">
-            Search skills
-          </label>
-          <input
-            id="catalog-search"
-            type="search"
-            className="input"
-            placeholder="Search, e.g. tdd, review, python…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setLimit(CATALOG_PAGE);
-            }}
-          />
-        </div>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          onClick={() => void refresh()}
-          disabled={isRefreshing}
-        >
-          <RefreshCw size={15} aria-hidden className={isRefreshing ? "spin" : undefined} /> Refresh
-        </button>
-      </div>
-      {catalog.loading && !catalog.data && <p className="working">Loading the ECC catalogue…</p>}
-      {catalog.error && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {catalog.error}
-        </div>
-      )}
-      {catalog.data && (
-        <>
-          <p className="field__hint" role="status">
-            {matches.length} of {catalog.data.skills.length} skills from{" "}
-            <a href={catalog.data.url} target="_blank" rel="noopener noreferrer">
-              {catalog.data.repo}
-            </a>{" "}
-            (MIT licence). Open one to read it before installing.
-          </p>
-          {matches.length === 0 ? (
-            <p className="sidebar__empty">No skills match “{query}”.</p>
-          ) : (
-            <ul className="catalog-grid">
-              {matches.slice(0, limit).map((skill) => (
-                <li key={skill.name}>
-                  <button
-                    type="button"
-                    className="catalog-item"
-                    disabled={opening !== null}
-                    onClick={async () => {
-                      setOpening(skill.name);
-                      await onPreview(skill.name);
-                      setOpening(null);
-                    }}
-                  >
-                    <span className="catalog-item__name">{skill.name}</span>
-                    {skill.installed ? (
-                      <span className="tag tag--accent">
-                        <Check size={11} aria-hidden /> Installed
-                      </span>
-                    ) : opening === skill.name ? (
-                      <span className="field__hint">Opening…</span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {matches.length > limit && (
-            <button type="button" className="btn" onClick={() => setLimit((n) => n + CATALOG_PAGE)}>
-              Show more ({matches.length - limit} left)
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function PreviewDrawer({
-  preview,
-  onClose,
-  onInstalled,
-}: {
-  preview: SkillPreview | null;
-  onClose: () => void;
-  onInstalled: () => Promise<void>;
-}) {
-  const [isInstalling, setInstalling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const install = async () => {
-    if (!preview) return;
-    setInstalling(true);
-    setError(null);
-    try {
-      await api.installSkill(preview.name);
-      await onInstalled();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setInstalling(false);
-    }
-  };
-
-  return (
-    <Drawer
-      isOpen={preview !== null}
-      title={preview?.name ?? "Skill"}
-      description={preview?.description}
-      onClose={onClose}
-      size="lg"
-      footer={
-        preview && (
-          <>
-            <a
-              className="btn btn--ghost drawer__foot-start"
-              href={preview.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <ExternalLink size={15} aria-hidden /> View on GitHub
-            </a>
-            <button type="button" className="btn btn--ghost" onClick={onClose}>
-              Close
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => void install()}
-              disabled={preview.installed || isInstalling}
-            >
-              {preview.installed ? (
-                <>
-                  <Check size={15} aria-hidden /> Installed
-                </>
-              ) : (
-                <>
-                  <Download size={15} aria-hidden /> {isInstalling ? "Installing…" : "Install"}
-                </>
-              )}
-            </button>
-          </>
-        )
-      }
-    >
-      {error && (
-        <p className="notice notice--error" role="alert">
-          {error}
-        </p>
-      )}
-      {preview && <pre className="skill-body">{preview.body}</pre>}
-    </Drawer>
   );
 }
 
@@ -456,7 +343,9 @@ function SkillEditor({
         </p>
       )}
       {editing?.id && (
-        <p className="field__hint">Saving a catalogue skill makes it your own custom copy.</p>
+        <p className="field__hint">
+          Saving an installed skill makes it your own copy; it stops getting updates.
+        </p>
       )}
       <div className="field">
         <label className="field__label" htmlFor={`${id}-name`}>

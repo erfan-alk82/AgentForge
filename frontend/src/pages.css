@@ -389,8 +389,9 @@
   gap: var(--space-2);
 }
 
+/* The search box keeps a usable width and takes its own row on phones. */
 .catalog-bar .search-field {
-  flex: 1;
+  flex: 1 1 240px;
 }
 
 .catalog-grid {

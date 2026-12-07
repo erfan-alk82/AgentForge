@@ -209,9 +209,56 @@ export interface Skill {
   name: string;
   description: string;
   body: string;
-  source: "ecc" | "custom" | string;
+  /** "ecc", "custom" or the id of a skill source. */
+  source: string;
   source_url: string | null;
+  /** Commit (GitHub) or version (registry) it was installed from. */
+  source_ref: string | null;
+  author: string | null;
+  license: string | null;
   installed_at: string;
+}
+
+export type SkillSourceKind = "github" | "folder" | "registry";
+
+export interface SkillSource {
+  id: string;
+  name: string;
+  kind: SkillSourceKind;
+  location: string;
+  ref: string;
+  path: string;
+  builtin: boolean;
+  url: string;
+  /** Catalogue responses only: skills listed, or why the source failed. */
+  count: number | null;
+  error: string | null;
+}
+
+export interface SkillSourceInput {
+  name: string;
+  kind: SkillSourceKind;
+  location: string;
+  ref?: string;
+  path?: string;
+}
+
+export interface CatalogSkill {
+  source: string;
+  name: string;
+  url: string;
+  description: string;
+  author: string | null;
+  license: string | null;
+  tags: string[];
+  installed: boolean;
+}
+
+export interface SkillUpdate {
+  skill_id: string;
+  source: string;
+  current_ref: string | null;
+  latest_ref: string | null;
 }
 
 export type SkillInput = Pick<Skill, "name" | "description" | "body">;
@@ -220,14 +267,22 @@ export interface SkillCatalog {
   repo: string;
   ref: string;
   url: string;
-  skills: { name: string; url: string; installed: boolean }[];
+  sources: SkillSource[];
+  skills: CatalogSkill[];
 }
 
 export interface SkillPreview {
+  source: string;
   name: string;
   description: string;
   body: string;
   url: string;
+  ref: string | null;
+  author: string | null;
+  license: string | null;
+  tags: string[];
+  /** What the skill asks agents to do that deserves a look (it is never executed). */
+  warnings: string[];
   installed: boolean;
 }
 

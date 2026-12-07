@@ -25,6 +25,7 @@ from agentforge.models import (
     RunRecord,
     RunStatus,
     SkillRecord,
+    SkillSourceRecord,
     WorkflowRecord,
     WorkspaceRecord,
     utcnow,
@@ -109,6 +110,15 @@ CREATE TABLE IF NOT EXISTS skills (
     source_url TEXT,
     installed_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS skill_sources (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    location TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    path TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -152,6 +162,9 @@ COLUMN_MIGRATIONS = (
     ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
     ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
     ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("skills", "source_ref", "TEXT"),
+    ("skills", "author", "TEXT"),
+    ("skills", "license", "TEXT"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -503,7 +516,8 @@ class Storage:
 
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
         await self._run(
-            "INSERT OR REPLACE INTO skills VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO skills (id, name, description, body, source, source_url,"
+            " installed_at, source_ref, author, license) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 skill.id,
                 skill.name,
@@ -512,9 +526,35 @@ class Storage:
                 skill.source,
                 skill.source_url,
                 skill.installed_at.isoformat(),
+                skill.source_ref,
+                skill.author,
+                skill.license,
             ),
         )
         return skill
+
+    async def save_skill_source(self, source: SkillSourceRecord) -> SkillSourceRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO skill_sources (id, name, kind, location, ref, path,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                source.id,
+                source.name,
+                source.kind,
+                source.location,
+                source.ref,
+                source.path,
+                source.created_at.isoformat(),
+            ),
+        )
+        return source
+
+    async def list_skill_sources(self) -> list[SkillSourceRecord]:
+        rows = await self._run("SELECT * FROM skill_sources ORDER BY created_at")
+        return [SkillSourceRecord(**dict(row)) for row in rows]
+
+    async def delete_skill_source(self, source_id: str) -> None:
+        await self._run("DELETE FROM skill_sources WHERE id=?", (source_id,))
 
     async def list_skills(self) -> list[SkillRecord]:
         rows = await self._run("SELECT * FROM skills ORDER BY name")

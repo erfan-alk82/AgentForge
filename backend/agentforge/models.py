@@ -167,9 +167,32 @@ class SkillRecord(BaseModel):
     name: str
     description: str
     body: str = Field(repr=False)
+    # A skill source id ("ecc", a user-added source) or "custom".
     source: str
     source_url: str | None = None
     installed_at: datetime
+    # The commit (GitHub sources) the skill was installed from, for update checks.
+    source_ref: str | None = None
+    author: str | None = None
+    license: str | None = None
+
+
+SkillSourceKind = Literal["github", "folder", "registry"]
+
+
+class SkillSourceRecord(BaseModel):
+    """Where skills can be installed from: a GitHub repo, a local folder or a JSON index."""
+
+    id: str
+    name: str
+    kind: SkillSourceKind
+    # owner/repo, a folder path, or an index URL.
+    location: str
+    # GitHub only: branch, tag or commit; and the folder holding <name>/SKILL.md.
+    ref: str = "main"
+    path: str = "skills"
+    builtin: bool = False
+    created_at: datetime
 
 
 class ChatRecord(BaseModel):

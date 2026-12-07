@@ -48,6 +48,8 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Task pages lay out agents like their workflow (stages, parallel branches); runs store their hand-offs.
 - Unfinished New task forms, chat messages, unsaved workflow edits and page tabs survive navigation; lists are cached and refresh in the background.
 
+- Skill marketplace: GitHub, local folder and JSON registry sources next to ECC; search across sources; author, licence and trust warnings in the preview; installs pinned to a commit or version, with update checks (part of #30).
+
 ### Fixed
 - The page no longer scrolls twice (gap under the sidebar).
 - Workflow studio controls, mini-map and arrows follow the dark theme.
