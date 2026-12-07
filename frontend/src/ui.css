@@ -12,6 +12,12 @@
 
 .shell__content > .main {
   flex: 1;
+  /* Without this the page grows past the window and the document scrolls too. */
+  min-height: 0;
+}
+
+.shell {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .topbar {

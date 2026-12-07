@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   Bot,
   Coins,
   Folder,
-  GitFork,
   Link2,
   Loader2,
   Paperclip,
+  ShieldCheck,
   RotateCcw,
   Sparkles,
   Square,
@@ -22,9 +22,8 @@ import { ContinueBox } from "../components/ContinueBox";
 import { Timeline } from "../components/Timeline";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { saveDraft } from "../lib/draft";
-import { agentKey, agentStates, type AgentState } from "../lib/agents";
-import type { NodeActivity } from "../components/flow/FlowParts";
-import { useResource } from "../hooks/useResource";
+import { agentStates } from "../lib/agents";
+import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { firstLine, formatTokens, STATUS_LABEL } from "../lib/format";
@@ -195,11 +194,14 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
         </p>
       )}
 
-      <AgentCards agents={agents} workflowName={run.workflow_name} />
-
-      {run.mode === "team" && run.workflow_id && (
-        <RunWorkflow workflowId={run.workflow_id} providers={providers} agents={agents} />
+      {isCustomized(run.permissions) && (
+        <p className="context-chips">
+          <ShieldCheck size={14} aria-hidden /> Approvals
+          <span className="tag">{permissionSummary(run.permissions)}</span>
+        </p>
       )}
+
+      <AgentCards agents={agents} workflowName={run.workflow_name} edges={run.edges} />
 
       {plan && <PlanPanel plan={plan} />}
 
@@ -224,40 +226,6 @@ function StatusBadge({ status }: { status: RunStatus }) {
   );
 }
 
-const WorkflowGraph = lazy(() =>
-  import("../components/flow/WorkflowGraph").then((m) => ({ default: m.WorkflowGraph })),
-);
-
-/** The run's workflow as a live graph: which step is waiting, working or done. */
-function RunWorkflow({
-  workflowId,
-  providers,
-  agents,
-}: {
-  workflowId: string;
-  providers: readonly Provider[];
-  agents: readonly AgentState[];
-}) {
-  const workflows = useResource(api.listWorkflows);
-  const agentList = useResource(api.listAgents);
-  const workflow = workflows.data?.find((w) => w.id === workflowId);
-  if (!workflow || !agentList.data) return null;
-  const activity: Record<string, NodeActivity> = Object.fromEntries(
-    agents.map((a) => [agentKey(a), a.activity]),
-  );
-  return (
-    <details className="run-flow" open>
-      <summary className="run-flow__summary">
-        <GitFork size={14} aria-hidden /> How this workflow runs
-      </summary>
-      <Suspense fallback={<p className="working">Loading graph…</p>}>
-        <WorkflowGraph
-          workflow={workflow}
-          agents={agentList.data}
-          providers={providers}
-          activity={activity}
-        />
-      </Suspense>
-    </details>
-  );
+function isCustomized(permissions: Run["permissions"] | undefined): boolean {
+  return Boolean(permissions && Object.values(permissions).some((mode) => mode !== "ask"));
 }

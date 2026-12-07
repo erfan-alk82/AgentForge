@@ -13,6 +13,7 @@ from agentforge.models import (
     AgentRole,
     ApprovalRecord,
     ApprovalStatus,
+    Permissions,
     ProviderKind,
     ProviderRecord,
     RunAgent,
@@ -143,6 +144,9 @@ class RunCreate(BaseModel):
     uploads: list[UploadIn] = Field(
         default_factory=list, max_length=10, description="Files from the user's computer."
     )
+    permissions: Permissions | None = Field(
+        default=None, description="What agents may do without asking; the defaults if omitted."
+    )
     workspace: str | None = Field(
         default=None,
         max_length=1000,
@@ -170,6 +174,8 @@ class RunOut(BaseModel):
     workflow_name: str | None
     skills: list[str]
     files: list[str]
+    permissions: Permissions
+    edges: list[list[str]]
 
     @classmethod
     def from_record(cls, record: RunRecord) -> RunOut:

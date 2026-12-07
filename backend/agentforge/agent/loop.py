@@ -7,9 +7,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from agentforge.agent.permissions import needs_approval
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
+from agentforge.models import Permissions
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -76,6 +78,7 @@ class AgentLoop:
         agent: str | None = None,
         node: str | None = None,
         meter: UsageMeter | None = None,
+        permissions: Permissions | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -87,6 +90,7 @@ class AgentLoop:
         self._agent = agent
         self._tag = {"agent": agent, **({"node": node} if node else {})} if agent else {}
         self._meter = meter or UsageMeter()
+        self._permissions = permissions
 
     @property
     def usage(self) -> Usage:
@@ -146,13 +150,16 @@ class AgentLoop:
     async def _handle_call(self, call: ToolCall) -> str:
         tool = self._tools.get(call.name)
         preview, preview_error = await self._preview(tool, call)
+        must_ask = bool(tool and needs_approval(tool, call.arguments, self._permissions))
         await self._emit(
             "tool.call",
             {
                 "call_id": call.id,
                 "tool": call.name,
                 "arguments": call.arguments,
-                "requires_approval": bool(tool and tool.requires_approval),
+                "requires_approval": must_ask,
+                # Allowed by the task's permissions without asking.
+                "auto_approved": bool(tool and tool.requires_approval and not must_ask),
                 "preview": preview,
             },
         )
@@ -164,7 +171,7 @@ class AgentLoop:
         if preview_error is not None:
             # The action cannot succeed, so don't ask the user to approve it.
             return await self._result(call, False, f"Error: {preview_error}")
-        if tool.requires_approval:
+        if must_ask:
             decision = await self._request_approval(call)
             if not decision.approved:
                 reason = f" Reason: {decision.reason}" if decision.reason else ""

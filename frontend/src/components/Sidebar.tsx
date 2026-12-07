@@ -8,6 +8,7 @@ import {
   Plug,
   Plus,
   Search,
+  Settings,
   Sparkles,
   Users,
   X,
@@ -36,6 +37,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { route: "skills", href: routeHref.skills, label: "Skills", Icon: Sparkles },
       { route: "providers", href: routeHref.providers, label: "AI providers", Icon: Cable },
       { route: "integrations", href: routeHref.integrations, label: "Integrations", Icon: Plug },
+      { route: "settings", href: routeHref.settings, label: "Settings", Icon: Settings },
     ],
   },
   {

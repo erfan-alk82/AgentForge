@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowNode } from "../api/types";
-import { autoLayout, edgeProblem, nextNodeId, removeNode, runOrder } from "./workflow";
+import { autoLayout, edgeProblem, layers, nextNodeId, removeNode, runOrder } from "./workflow";
 
 const node = (id: string): WorkflowNode => ({ id, agent_id: "a", job: "", x: 0, y: 0 });
 const nodes = ["plan", "api", "docs", "review"].map(node);
@@ -31,6 +31,17 @@ describe("workflow graph helpers", () => {
     expect(placed.api.x).toBe(placed.docs.x);
     expect(placed.api.y).not.toBe(placed.docs.y);
     expect(placed.review.x).toBeGreaterThan(placed.api.x);
+  });
+
+  it("groups parallel branches into the same column", () => {
+    const pairs = edges.map((e) => [e.source, e.target] as const);
+
+    expect(layers(["plan", "api", "docs", "review"], pairs)).toEqual([
+      ["plan"],
+      ["api", "docs"],
+      ["review"],
+    ]);
+    expect(layers(["a", "b"], [])).toEqual([["a", "b"]]);
   });
 
   it("removes a step with its connections and picks fresh ids", () => {

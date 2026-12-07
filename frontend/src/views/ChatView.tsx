@@ -10,14 +10,16 @@ import {
   Plus,
   RotateCcw,
   Send,
+  Square,
   Trash2,
 } from "lucide-react";
-import { api, errorMessage } from "../api/client";
+import { api, errorMessage, streamChatMessage } from "../api/client";
 import type { ChatDetail, ChatMessage, Provider } from "../api/types";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
 import { splitMessage } from "../lib/chat";
 import { saveDraft } from "../lib/draft";
+import { useKeptState } from "../lib/persist";
 import { formatTokens, relativeTime } from "../lib/format";
 
 const SUGGESTIONS = [
@@ -26,8 +28,9 @@ const SUGGESTIONS = [
   "Help me plan the steps to add login to a FastAPI app.",
 ];
 const COPIED_MS = 1500;
-// A chat created by its first message, handed to the view that opens at its address.
-const justCreated = new Map<string, ChatDetail>();
+// Conversations seen this session: reopening one shows it at once while the
+// server copy loads (also hands a just-created chat to its own address).
+const chatCache = new Map<string, ChatDetail>();
 
 type Props = { chatId: string | null; providers: Resource<Provider[]> };
 
@@ -95,17 +98,26 @@ function Conversation({
   onChanged: () => void;
 }) {
   const id = useId();
+  // Cached conversations open at once; the server copy refreshes them.
   const [chat, setChat] = useState<ChatDetail | null>(() =>
-    chatId ? (justCreated.get(chatId) ?? null) : null,
+    chatId ? (chatCache.get(chatId) ?? null) : null,
   );
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  // An unsent message stays when you leave and come back.
+  const [draft, setDraft] = useKeptState(`chat.draft.${chatId ?? "new"}`, "");
   const [pending, setPending] = useState<Pending | null>(null);
+  const [streamed, setStreamed] = useState("");
   const [newProviderId, setNewProviderId] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const isSending = pending !== null && pending.error === null;
   const providerId = chat?.provider_id ?? (newProviderId || providers[0]?.id || "");
+
+  const remember = (detail: ChatDetail) => {
+    chatCache.set(detail.id, detail);
+    setChat(detail);
+  };
 
   useEffect(() => {
     if (!chatId) return;
@@ -113,7 +125,7 @@ function Conversation({
     api
       .getChat(chatId)
       .then((detail) => {
-        justCreated.delete(chatId);
+        chatCache.set(detail.id, detail);
         if (isCurrent) setChat(detail);
       })
       .catch((err: unknown) => isCurrent && setLoadError(errorMessage(err)));
@@ -122,30 +134,40 @@ function Conversation({
     };
   }, [chatId]);
 
+  // Leaving the page stops a reply that is still being written (nothing is saved).
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [chat?.messages.length, pending]);
+  }, [chat?.messages.length, pending, streamed]);
 
   const send = async (content: string) => {
     const text = content.trim();
     if (!text || isSending) return;
     setPending({ content: text, error: null });
+    setStreamed("");
     setDraft("");
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       // The first message creates the conversation.
       const target = chat ?? { ...(await api.createChat(providerId)), messages: [] };
       if (!chat) setChat(target);
-      const { user, reply } = await api.sendChatMessage(target.id, text);
-      const next = { ...target, messages: [...target.messages, user, reply] };
-      setChat(next);
+      const { user, reply } = await streamChatMessage(target.id, text, {
+        onDelta: (piece) => setStreamed((current) => current + piece),
+        signal: controller.signal,
+      });
+      remember({ ...target, messages: [...target.messages, user, reply] });
       setPending(null);
+      setStreamed("");
       onChanged();
-      if (!chat) {
-        justCreated.set(target.id, next);
-        navigate(routeHref.chat(target.id));
-      }
+      if (!chat) navigate(routeHref.chat(target.id));
     } catch (err) {
-      setPending({ content: text, error: errorMessage(err) });
+      const stopped = controller.signal.aborted;
+      setPending({ content: text, error: stopped ? "Stopped. Nothing was saved." : errorMessage(err) });
+      setStreamed("");
+    } finally {
+      abortRef.current = null;
     }
     inputRef.current?.focus();
   };
@@ -272,6 +294,10 @@ function Conversation({
                         <RotateCcw size={14} aria-hidden /> Retry
                       </button>
                     </div>
+                  ) : streamed ? (
+                    <div className="msg__bubble msg__bubble--streaming" aria-busy="true">
+                      <MessageBody text={streamed} />
+                    </div>
                   ) : (
                     <p className="working" role="status">
                       <Loader2 size={15} className="spin" aria-hidden /> Thinking…
@@ -300,14 +326,26 @@ function Conversation({
           onKeyDown={onKeyDown}
           autoFocus
         />
-        <button
-          type="submit"
-          className="btn btn--primary chat__send"
-          disabled={!draft.trim() || isSending || !providerId}
-          aria-label="Send message"
-        >
-          <Send size={16} aria-hidden />
-        </button>
+        {isSending ? (
+          <button
+            type="button"
+            className="btn chat__send"
+            onClick={() => abortRef.current?.abort()}
+            aria-label="Stop the reply"
+            title="Stop"
+          >
+            <Square size={14} aria-hidden />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="btn btn--primary chat__send"
+            disabled={!draft.trim() || !providerId}
+            aria-label="Send message"
+          >
+            <Send size={16} aria-hidden />
+          </button>
+        )}
       </form>
     </section>
   );

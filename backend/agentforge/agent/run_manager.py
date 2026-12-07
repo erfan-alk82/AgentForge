@@ -11,6 +11,7 @@ from typing import Any
 
 from agentforge.agent.graph import GraphWorkflow, Stage
 from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
+from agentforge.agent.permissions import allowed
 from agentforge.agent.roles import Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
@@ -23,6 +24,7 @@ from agentforge.github_service import GitHubService
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
+    Permissions,
     RunEvent,
     RunMode,
     RunRecord,
@@ -98,12 +100,14 @@ class RunManager:
         context_run_ids: list[str] | None = None,
         skills: list[SkillRecord] | None = None,
         files: list[str] | None = None,
+        permissions: Permissions | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
         github = await self._github.client() if self._github else None
         connected = frozenset({"github"} if github else set())
-        members = {a.key: await self._member(a, connected) for a in assignments}
+        permissions = permissions or Permissions()
+        members = {a.key: await self._member(a, connected, permissions) for a in assignments}
         context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
         now = utcnow()
         run = RunRecord(
@@ -123,6 +127,10 @@ class RunManager:
             workflow_name=lineup.workflow_name,
             skills=[skill.id for skill in skills or []],
             files=files or [],
+            permissions=permissions,
+            edges=[[source, target] for source, target in lineup.edges]
+            if mode is RunMode.TEAM
+            else [],
         )
         await self._storage.add_run(run)
         workspace_ = Workspace(
@@ -156,11 +164,14 @@ class RunManager:
                 max_steps=member.max_steps,
                 tools=member.tools,
                 role_prompt=_single_prompt(member.instructions, context),
+                permissions=member.permissions,
             )
         self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
         return run
 
-    async def _member(self, assignment: Assignment, connected: frozenset[str]) -> Member:
+    async def _member(
+        self, assignment: Assignment, connected: frozenset[str], permissions: Permissions
+    ) -> Member:
         try:
             provider = self._providers.chat_provider(assignment.provider)
         except ProviderError as exc:
@@ -169,7 +180,7 @@ class RunManager:
         configured = (
             tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
         )
-        tools = available_tools(configured, connected)
+        tools = allowed(available_tools(configured, connected), permissions)
         skills = await self._storage.get_skills(agent.skills) if agent else []
         if skills:
             tools = (*tools, read_skill_tool(skills))
@@ -183,6 +194,7 @@ class RunManager:
             provider=provider,
             instructions=instructions,
             tools=tools,
+            permissions=permissions,
             max_steps=min(agent.max_steps, self._settings.max_agent_steps)
             if agent
             else self._settings.max_agent_steps,

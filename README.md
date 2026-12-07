@@ -2,6 +2,20 @@
 
 **An open-source, local-first platform for building and orchestrating AI agent teams.**
 
+<p align="center">
+  Built with Rust, Python, and React.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-Core-orange?logo=rust" alt="Rust Core">
+  <img src="https://img.shields.io/badge/Python-AI%20Service-blue?logo=python" alt="Python AI Service">
+  <img src="https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black" alt="React">
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
+  <img src="https://img.shields.io/badge/Status-Under%20Development-yellow" alt="Under Development">
+</p>
+
+---
+
 AgentForge is designed to coordinate multiple AI agents, model providers, tools, and workflows through one extensible system. It prioritizes local execution while allowing optional cloud providers.
 
 > **Project status:** Early design / documentation baseline. Features described in the roadmap are planned unless explicitly marked implemented. Do not treat this repository as production-ready yet.
@@ -17,16 +31,16 @@ AgentForge is designed to coordinate multiple AI agents, model providers, tools,
 
 ## Proposed technology stack
 
-| Layer | Technology | Responsibility |
-|---|---|---|
-| Web UI | React + TypeScript + Vite | Dashboard, task view, agent activity |
-| HTTP API | Python + FastAPI | Public API, configuration, integration endpoints |
-| Orchestration | Python + LangGraph | Planning, workflow state, agent coordination |
-| Model gateway | Python provider adapters; optional LiteLLM integration | Unified model calls, retries, provider routing |
-| Performance core | Rust library, exposed to Python with PyO3/maturin | Only measured CPU-bound components |
-| Persistence | SQLite initially | Local configuration, runs, checkpoints, audit metadata |
-| Local inference | Ollama initially | Running local language models |
-| Packaging | Docker Compose optional | Reproducible service deployment |
+| Layer            | Technology                                             | Responsibility                                         |
+| ---------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| Web UI           | React + TypeScript + Vite                              | Dashboard, task view, agent activity                   |
+| HTTP API         | Python + FastAPI                                       | Public API, configuration, integration endpoints       |
+| Orchestration    | Python + LangGraph                                     | Planning, workflow state, agent coordination           |
+| Model gateway    | Python provider adapters; optional LiteLLM integration | Unified model calls, retries, provider routing         |
+| Performance core | Rust library, exposed to Python with PyO3/maturin      | Only measured CPU-bound components                     |
+| Persistence      | SQLite initially                                       | Local configuration, runs, checkpoints, audit metadata |
+| Local inference  | Ollama initially                                       | Running local language models                          |
+| Packaging        | Docker Compose optional                                | Reproducible service deployment                        |
 
 The Rust component is deliberately a **library first**, not a separate network service. This keeps the initial deployment simple. Rust should only be introduced where benchmarks demonstrate a meaningful benefit or where strong process isolation is needed. Python remains the orchestration and integration layer.
 
@@ -48,11 +62,12 @@ Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 
 Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval). Team agents also get `delegate_task`, and agents with skills get `read_skill` (both read-only).
 
-- **Two modes per task:** *Single agent* (fast) or *Team*: a planner breaks the task into steps, an executor does each step, and a reviewer checks the result with read-only tools and can send it back for one round of fixes. You see the plan as a live checklist. Approval rules are the same in both modes ([ADR 0008](docs/decisions/0008-team-workflow-without-langgraph.md)).
+- **Two modes per task:** _Single agent_ (fast) or _Team_: a planner breaks the task into steps, an executor does each step, and a reviewer checks the result with read-only tools and can send it back for one round of fixes. You see the plan as a live checklist. Approval rules are the same in both modes ([ADR 0008](docs/decisions/0008-team-workflow-without-langgraph.md)).
 - **Agents and workflows:** add, edit and remove agents (role, model, instructions, tools, default skills). Build several **workflows** on a visual canvas: which agents work, each one's job, and who hands off to whom. Every agent sees its teammates and can delegate a subtask to an agent later in the flow ([ADR 0009](docs/decisions/0009-workflow-graphs-and-delegation.md)). Every task shows its agents, their models, status and token use.
 - **Workflow studio:** a full-screen graph editor (React Flow): drag agents from a palette onto the canvas, connect steps by dragging between handles (loops are refused), box-select, delete, duplicate, undo/redo, auto-arrange, zoom, mini-map and snap to grid. Team tasks show their workflow as a live graph.
 - **Files with a task:** attach files from your computer (or drop them on the task box) and pick files from the workspace. Uploads are saved under `.agentforge/uploads/` in the workspace; text content is given to the agents up front.
-- **Chat:** plain conversations with any connected model (no tools, nothing on disk changes). Turn any message into a task in one click.
+- **Chat:** plain conversations with any connected model, streamed as the model writes (stop any time; nothing is saved from a stopped or failed reply). No tools, nothing on disk changes. Turn any message into a task in one click.
+- **Approvals and access:** in Settings, choose for file changes, shell commands and GitHub actions whether agents must ask (default), may act without asking, or may not do it at all. Any task can override the defaults. Destructive commands (`rm -rf`, `git push --force`, `sudo`, piping downloads into a shell, …) always ask.
 - **Skills:** browse and install skills from the [ECC](https://ecc.tools) catalogue or write your own. Attach skills to a task, or give them to an agent by default and it loads them when they fit ([ADR 0010](docs/decisions/0010-skills-from-ecc.md)).
 - **Continue and context:** continue a finished task in the same folder, or attach up to 5 earlier tasks as context for a new one.
 - **GitHub:** connect a personal access token (Integrations). Agents can read repos, issues and PRs, clone and push branches, and open issues and pull requests; every change on GitHub needs your approval. The token is never shown to models.
@@ -98,16 +113,16 @@ Tool calling is required, so pick a model that supports function calling.
 
 Configuration (environment variables, all optional):
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `AGENTFORGE_HOST` / `AGENTFORGE_PORT` | `127.0.0.1` / `8000` | API bind address |
-| `AGENTFORGE_DATA_DIR` | `data` | SQLite database location |
-| `AGENTFORGE_DEFAULT_WORKSPACE` | `<data>/workspace` | Folder used when a task names none |
-| `AGENTFORGE_MAX_AGENT_STEPS` | `25` | Model turns per run |
-| `AGENTFORGE_COMMAND_TIMEOUT_S` | `120` | Shell command timeout |
-| `AGENTFORGE_ALLOWED_ORIGINS` | Vite dev origins | Browser origins allowed to call the API |
-| `AGENTFORGE_SEARCH_ENGINE` | `auto` | `auto` (Rust if installed), `python` or `rust`; also used for scanning |
-| `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub |
+| Variable                                           | Default                 | Purpose                                                                |
+| -------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `AGENTFORGE_HOST` / `AGENTFORGE_PORT`              | `127.0.0.1` / `8000`    | API bind address                                                       |
+| `AGENTFORGE_DATA_DIR`                              | `data`                  | SQLite database location                                               |
+| `AGENTFORGE_DEFAULT_WORKSPACE`                     | `<data>/workspace`      | Folder used when a task names none                                     |
+| `AGENTFORGE_MAX_AGENT_STEPS`                       | `25`                    | Model turns per run                                                    |
+| `AGENTFORGE_COMMAND_TIMEOUT_S`                     | `120`                   | Shell command timeout                                                  |
+| `AGENTFORGE_ALLOWED_ORIGINS`                       | Vite dev origins        | Browser origins allowed to call the API                                |
+| `AGENTFORGE_SEARCH_ENGINE`                         | `auto`                  | `auto` (Rust if installed), `python` or `rust`; also used for scanning |
+| `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub                                              |
 
 ### Optional: Rust search engine
 
@@ -128,6 +143,7 @@ cd frontend && npm test && npm run build
 ```
 
 See:
+
 - [Architecture overview](docs/architecture/overview.md)
 - [Security model](docs/architecture/security-model.md)
 - [Roadmap](ROADMAP.md)

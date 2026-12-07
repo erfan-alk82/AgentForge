@@ -3,6 +3,7 @@ import type {
   Chat,
   ChatDetail,
   ChatMessage,
+  Permissions,
   AgentInput,
   Approval,
   ConnectionTest,
@@ -158,6 +159,10 @@ export const api = {
       json("POST", { content }),
     ),
 
+  getPermissions: () => request<Permissions>("/api/v1/settings/permissions"),
+  setPermissions: (value: Permissions) =>
+    request<Permissions>("/api/v1/settings/permissions", json("PUT", value)),
+
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
 };
@@ -167,3 +172,53 @@ export function errorMessage(error: unknown): string {
   return "Something went wrong.";
 }
 
+
+export type StreamHandlers = {
+  onDelta: (text: string) => void;
+  signal?: AbortSignal;
+};
+
+/**
+ * Send a chat message and read the reply as it is written (Server-Sent Events).
+ * Resolves with the saved messages; rejects with ApiError on failure.
+ */
+export async function streamChatMessage(
+  chatId: string,
+  content: string,
+  { onDelta, signal }: StreamHandlers,
+): Promise<{ user: ChatMessage; reply: ChatMessage }> {
+  const response = await fetch(`/api/v1/chats/${chatId}/messages/stream`, {
+    ...json("POST", { content }),
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    const body = await response.json().catch(() => null);
+    const error = body?.error ?? {};
+    throw new ApiError(
+      response.status,
+      error.code ?? "http_error",
+      error.message ?? "Request failed.",
+    );
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const kind = /^event: (.+)$/m.exec(block)?.[1];
+      const data = /^data: (.+)$/m.exec(block)?.[1];
+      if (!kind || !data) continue;
+      const payload = JSON.parse(data);
+      if (kind === "delta") onDelta(String(payload.text ?? ""));
+      else if (kind === "error") {
+        throw new ApiError(502, payload.code ?? "provider_error", payload.message);
+      } else if (kind === "done") return payload as { user: ChatMessage; reply: ChatMessage };
+    }
+  }
+  throw new ApiError(502, "stream_ended", "The reply stopped before it finished. Try again.");
+}

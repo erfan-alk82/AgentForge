@@ -148,6 +148,8 @@ COLUMN_MIGRATIONS = (
     ("runs", "workflow_name", "TEXT"),
     ("runs", "skills", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "files", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "permissions", "TEXT NOT NULL DEFAULT '{}'"),
+    ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
     ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
     ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
 )
@@ -237,8 +239,8 @@ class Storage:
         await self._run(
             "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
             " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
-            " workflow_id, workflow_name, skills, files)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " workflow_id, workflow_name, skills, files, permissions, edges)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -257,6 +259,8 @@ class Storage:
                 run.workflow_name,
                 json.dumps(run.skills),
                 json.dumps(run.files),
+                run.permissions.model_dump_json(),
+                json.dumps(run.edges),
             ),
         )
         return run
@@ -646,6 +650,8 @@ def _run_record(row: sqlite3.Row) -> RunRecord:
     data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
     data["skills"] = json.loads(data.get("skills") or "[]")
     data["files"] = json.loads(data.get("files") or "[]")
+    data["permissions"] = json.loads(data.get("permissions") or "{}")
+    data["edges"] = json.loads(data.get("edges") or "[]")
     return RunRecord(**data)
 
 

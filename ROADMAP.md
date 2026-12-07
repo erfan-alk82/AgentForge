@@ -38,7 +38,8 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Workflow studio with drag and drop, undo/redo and a live run graph.
 - [x] Files with tasks (uploads and workspace files).
 - [x] Built-in chat with any provider.
-- [ ] Streaming replies in chat.
+- [x] Streaming replies in chat.
+- [x] Approval and access settings, globally and per task.
 - [ ] Parallel branches and resumable team runs.
 
 ## v0.3.0 — Model routing

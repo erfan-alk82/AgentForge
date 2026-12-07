@@ -44,6 +44,7 @@ import {
 import { api, errorMessage } from "../api/client";
 import type { Agent, Provider, Workflow, WorkflowInput, WorkflowNode } from "../api/types";
 import { initHistory, record, redo, undo, type History } from "../lib/history";
+import { forget, readKept, writeKept } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
 import { MAX_NODES, autoLayout, edgeProblem, nextNodeId, removeNode, runOrder } from "../lib/workflow";
 import { Drawer } from "./Drawer";
@@ -67,6 +68,12 @@ type Props = {
 };
 
 const AGENT_MIME = "application/x-agentforge-agent";
+// Theme tokens, so the mini-map follows light and dark mode.
+const MINIMAP_COLOR: Record<string, string> = {
+  planner: "var(--accent)",
+  executor: "var(--text-3)",
+  reviewer: "var(--ok)",
+};
 const GRID = 20;
 const STEP_GAP = 280;
 
@@ -94,9 +101,13 @@ export function WorkflowEditor(props: Props) {
 function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
   const id = useId();
   const flow = useReactFlow<AgentFlowNode, HandoffFlowEdge>();
+  // Unsaved edits (with their undo history) survive visiting other pages; they are
+  // tied to the saved version they started from, so a newer save discards them.
+  const keepKey = `workflow.draft.${workflow?.id ?? "new"}.${workflow?.updated_at ?? ""}`;
   const [history, setHistory] = useState<History<WorkflowInput>>(() =>
-    initHistory(toInput(workflow, agents)),
+    readKept(keepKey, initHistory(toInput(workflow, agents))),
   );
+  useEffect(() => writeKept(keepKey, history, { memoryOnly: true }), [keepKey, history]);
   const draft = history.present;
   const [rfNodes, setRfNodes] = useState<AgentFlowNode[]>([]);
   const [rfEdges, setRfEdges] = useState<HandoffFlowEdge[]>([]);
@@ -298,6 +309,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
         ? await api.updateWorkflow(workflow.id, draft)
         : await api.createWorkflow(draft);
       setNotice("Workflow saved.");
+      forget(keepKey);
       onSaved(result);
     } catch (err) {
       setError(errorMessage(err));
@@ -544,7 +556,9 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
                   position="bottom-right"
                   pannable
                   zoomable
-                  nodeClassName={(node) => `minimap-node minimap-node--${(node as AgentFlowNode).data.role ?? "executor"}`}
+                  nodeColor={(node) => MINIMAP_COLOR[(node as AgentFlowNode).data.role ?? "executor"]}
+                  nodeStrokeWidth={0}
+                  nodeBorderRadius={4}
                   ariaLabel="Mini-map"
                 />
               )}

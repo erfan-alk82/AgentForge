@@ -1,13 +1,24 @@
 import { useId, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { AlertCircle, ArrowRight, Cable, Play, ShieldCheck, Sparkles } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Provider, Run, RunMode, Skill, Workflow, Workspace } from "../api/types";
+import type {
+  Permissions,
+  Provider,
+  Run,
+  RunMode,
+  Skill,
+  Workflow,
+  Workspace,
+} from "../api/types";
 import { ModeToggle } from "../components/ModeToggle";
+import { PermissionsPicker, permissionSummary } from "../components/PermissionsPicker";
+import { Switch } from "../components/Switch";
 import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
 import { takeDraft, type Draft } from "../lib/draft";
+import { forget, useKeptState, writeKept } from "../lib/persist";
 import { runOrder } from "../lib/workflow";
 
 const EXAMPLES = [
@@ -17,6 +28,22 @@ const EXAMPLES = [
 ];
 const PREFS_KEY = "agentforge.newTask";
 const MAX_TASK_SKILLS = 8;
+// Unfinished-form fields kept while you visit other pages (see lib/persist).
+const KEPT_FIELDS = [
+  "task",
+  "mode",
+  "providerId",
+  "workspaceId",
+  "agentId",
+  "workflowId",
+  "skills",
+  "context",
+  "files",
+  "uploads",
+  "permissions",
+] as const;
+const kept = (field: (typeof KEPT_FIELDS)[number]) => `newTask.${field}`;
+const DEFAULT_PERMISSIONS: Permissions = { files: "ask", commands: "ask", github: "ask" };
 
 type Props = {
   providers: Resource<Provider[]>;
@@ -67,19 +94,35 @@ function pick(items: readonly { id: string }[], ...wanted: (string | undefined)[
 
 export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const id = useId();
-  const [draft] = useState<Draft | null>(takeDraft);
+  // A one-shot draft ("Run again", "Make it a task") or a "New task here" link
+  // replaces whatever was kept from an unfinished form.
+  const [draft] = useState<Draft | null>(() => {
+    const incoming = takeDraft();
+    if (incoming) {
+      writeKept(kept("task"), incoming.task);
+      writeKept(kept("mode"), incoming.mode);
+      if (incoming.providerId) writeKept(kept("providerId"), incoming.providerId);
+      // Let the draft's folder (matched by path below) win over a kept choice.
+      if (incoming.workspacePath) writeKept(kept("workspaceId"), "");
+    }
+    const linked = workspaceFromHash();
+    if (linked) writeKept(kept("workspaceId"), linked);
+    return incoming;
+  });
   const [prefs] = useState(readPrefs);
-  const [linkedWorkspace] = useState(workspaceFromHash);
-  const [task, setTask] = useState(draft?.task ?? "");
-  const [mode, setMode] = useState<RunMode>(draft?.mode ?? prefs.mode ?? "single");
-  const [providerId, setProviderId] = useState(draft?.providerId ?? prefs.providerId ?? "");
-  const [workspaceId, setWorkspaceId] = useState(linkedWorkspace ?? prefs.workspaceId ?? "");
-  const [agentId, setAgentId] = useState(prefs.agentId ?? "");
-  const [workflowId, setWorkflowId] = useState(prefs.workflowId ?? "");
-  const [skillIds, setSkillIds] = useState<string[]>([]);
-  const [contextIds, setContextIds] = useState<string[]>([]);
-  const [files, setFiles] = useState<string[]>([]);
-  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [task, setTask] = useKeptState(kept("task"), "");
+  const [mode, setMode] = useKeptState<RunMode>(kept("mode"), prefs.mode ?? "single");
+  const [providerId, setProviderId] = useKeptState(kept("providerId"), prefs.providerId ?? "");
+  const [workspaceId, setWorkspaceId] = useKeptState(kept("workspaceId"), prefs.workspaceId ?? "");
+  const [agentId, setAgentId] = useKeptState(kept("agentId"), prefs.agentId ?? "");
+  const [workflowId, setWorkflowId] = useKeptState(kept("workflowId"), prefs.workflowId ?? "");
+  const [skillIds, setSkillIds] = useKeptState<string[]>(kept("skills"), []);
+  const [contextIds, setContextIds] = useKeptState<string[]>(kept("context"), []);
+  const [files, setFiles] = useKeptState<string[]>(kept("files"), []);
+  // Uploads can be large: kept in memory only, never in sessionStorage.
+  const [uploads, setUploads] = useKeptState<Upload[]>(kept("uploads"), [], { memoryOnly: true });
+  const [permissions, setPermissions] = useKeptState<Permissions | null>(kept("permissions"), null);
+  const defaults = useResource(api.getPermissions);
   const [isDragging, setDragging] = useState(false);
   const agents = useResource(api.listAgents);
   const workflows = useResource(api.listWorkflows);
@@ -130,7 +173,10 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         context_run_ids: contextIds,
         files,
         uploads: uploads.map(({ name, content_base64 }) => ({ name, content_base64 })),
+        permissions,
       });
+      // The form is done: start the next task from a clean slate.
+      for (const field of KEPT_FIELDS) forget(kept(field));
       onCreated(run);
       navigate(routeHref.run(run.id));
     } catch (err) {
@@ -373,6 +419,32 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 Skills <span className="field__hint">· optional</span>
               </h2>
               <SkillPicker skills={skills.data ?? []} value={skillIds} onChange={setSkillIds} />
+            </section>
+
+            <section className="setup-step" aria-labelledby={`${id}-approvals`}>
+              <h2 className="setup-step__title" id={`${id}-approvals`}>
+                <span className="setup-step__n" aria-hidden>
+                  4
+                </span>
+                Approvals
+              </h2>
+              <Switch
+                isChecked={permissions !== null}
+                onChange={(on) => setPermissions(on ? (defaults.data ?? DEFAULT_PERMISSIONS) : null)}
+                label="Customize for this task"
+                description={
+                  permissions
+                    ? "Only this task; your defaults stay as they are."
+                    : `Defaults: ${permissionSummary(defaults.data ?? DEFAULT_PERMISSIONS)}.`
+                }
+              />
+              {permissions ? (
+                <PermissionsPicker value={permissions} onChange={setPermissions} isCompact />
+              ) : (
+                <a className="field__hint" href={routeHref.settings}>
+                  Change the defaults in Settings
+                </a>
+              )}
             </section>
 
             <button type="submit" className="btn btn--primary new-task__start" disabled={isStarting}>

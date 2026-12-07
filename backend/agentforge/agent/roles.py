@@ -14,6 +14,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from agentforge.agent.tools import CORE_TOOLS, Tool
+from agentforge.models import Permissions
 from agentforge.providers import ChatProvider
 
 MAX_PLAN_STEPS = 8
@@ -67,6 +68,8 @@ class Member:
     tools: tuple[Tool, ...] = CORE_TOOLS
     max_steps: int = 25
     info: dict[str, Any] = field(default_factory=dict)
+    # None means every change asks (the safe default).
+    permissions: Permissions | None = None
 
     def tools_for(self, role: str) -> tuple[Tool, ...]:
         if role in READ_ONLY_ROLES:

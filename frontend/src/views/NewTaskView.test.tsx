@@ -46,7 +46,12 @@ const LISTS = ["/api/v1/agents", "/api/v1/workflows", "/api/v1/skills"];
 /** Agent, workflow and skill lists are empty; POST /api/v1/runs returns `run`. */
 function mockApi(run: unknown): FetchMock {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const body = LISTS.some((path) => String(input).endsWith(path)) ? [] : run;
+    const url = String(input);
+    const body = LISTS.some((path) => url.endsWith(path))
+      ? []
+      : url.endsWith("/api/v1/settings/permissions")
+        ? { files: "ask", commands: "ask", github: "ask" }
+        : run;
     return new Response(JSON.stringify(body), {
       status: 201,
       headers: { "Content-Type": "application/json" },
@@ -100,6 +105,7 @@ describe("NewTaskView", () => {
       context_run_ids: [],
       files: [],
       uploads: [],
+      permissions: null,
     });
     expect(onCreated).toHaveBeenCalledWith(run);
     expect(window.location.hash).toBe("#/runs/r1");

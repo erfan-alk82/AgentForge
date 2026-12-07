@@ -7,6 +7,7 @@ any other server that implements `POST {base_url}/chat/completions`.
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -20,6 +21,7 @@ from agentforge.providers.base import (
     post_json,
     usage_from,
 )
+from agentforge.providers.streaming import StreamChunk, stream_events
 
 
 class OpenAICompatibleProvider:
@@ -51,6 +53,44 @@ class OpenAICompatibleProvider:
             self._client, self._url, headers=headers, payload=payload, timeout_s=self._timeout_s
         )
         return _parse_turn(body)
+
+    async def stream(self, messages: list[Message]) -> AsyncIterator[StreamChunk]:
+        """Text-only streaming reply; usage arrives in the last chunk when supported."""
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "messages": [_to_wire(message) for message in messages],
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        started = False
+        try:
+            async for chunk in self._stream(payload, headers):
+                started = True
+                yield chunk
+        except ProviderError as exc:
+            # Some servers reject stream_options; retry once without it.
+            if started or "HTTP 400" not in exc.message:
+                raise
+            payload.pop("stream_options")
+            async for chunk in self._stream(payload, headers):
+                yield chunk
+
+    async def _stream(
+        self, payload: dict[str, Any], headers: dict[str, str]
+    ) -> AsyncIterator[StreamChunk]:
+        events = stream_events(
+            self._client, self._url, headers=headers, payload=payload, timeout_s=self._timeout_s
+        )
+        async for event in events:
+            choices = event.get("choices") or []
+            first = choices[0] if choices and isinstance(choices[0], dict) else {}
+            delta = first.get("delta")
+            text = delta.get("content") if isinstance(delta, dict) else None
+            if isinstance(text, str) and text:
+                yield StreamChunk(text=text)
+            if isinstance(event.get("usage"), dict):
+                yield StreamChunk(usage=usage_from(event, "prompt_tokens", "completion_tokens"))
 
 
 def _tool_to_wire(tool: ToolSpec) -> dict[str, Any]:

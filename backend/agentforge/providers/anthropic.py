@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -12,9 +13,11 @@ from agentforge.providers.base import (
     ProviderError,
     ToolCall,
     ToolSpec,
+    Usage,
     post_json,
     usage_from,
 )
+from agentforge.providers.streaming import StreamChunk, stream_events
 
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_OUTPUT_TOKENS = 4096
@@ -57,6 +60,38 @@ class AnthropicProvider:
             self._client, self._url, headers=headers, payload=payload, timeout_s=self._timeout_s
         )
         return _parse_turn(body)
+
+    async def stream(self, messages: list[Message]) -> AsyncIterator[StreamChunk]:
+        """Text-only streaming reply (Messages API events)."""
+        system = "\n\n".join(m.content for m in messages if m.role == "system")
+        payload: dict[str, Any] = {
+            "model": self._model,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "messages": _to_wire(messages),
+            "stream": True,
+        }
+        if system:
+            payload["system"] = system
+        headers = {"x-api-key": self._api_key, "anthropic-version": ANTHROPIC_VERSION}
+        input_tokens = 0
+        events = stream_events(
+            self._client, self._url, headers=headers, payload=payload, timeout_s=self._timeout_s
+        )
+        async for event in events:
+            kind = event.get("type")
+            if kind == "message_start":
+                usage = (event.get("message") or {}).get("usage") or {}
+                input_tokens = int(usage.get("input_tokens") or 0)
+            elif kind == "content_block_delta":
+                delta = event.get("delta") or {}
+                if delta.get("type") == "text_delta" and delta.get("text"):
+                    yield StreamChunk(text=str(delta["text"]))
+            elif kind == "message_delta":
+                output = int((event.get("usage") or {}).get("output_tokens") or 0)
+                yield StreamChunk(usage=Usage(input_tokens, output))
+            elif kind == "error":
+                detail = (event.get("error") or {}).get("message", "stream error")
+                raise ProviderError("provider_http_error", f"Provider error: {detail}")
 
 
 def _to_wire(messages: list[Message]) -> list[dict[str, Any]]:

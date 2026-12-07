@@ -71,6 +71,25 @@ export function autoLayout(
   return nodes.map((n) => ({ ...n, ...placed.get(n.id) }));
 }
 
+/**
+ * Columns of a flow: each step sits one column after its latest input, so
+ * parallel branches share a column. Steps with unknown ids are ignored.
+ */
+export function layers(ids: readonly string[], edges: readonly (readonly [string, string])[]): string[][] {
+  const known = new Set(ids);
+  const links = edges.filter(([s, t]) => known.has(s) && known.has(t));
+  const nodes = ids.map((id) => ({ id, agent_id: "", job: "", x: 0, y: 0 }));
+  const order = runOrder(nodes, links.map(([source, target]) => ({ source, target }))) ?? [...ids];
+  const column = new Map<string, number>();
+  for (const id of order) {
+    const inputs = links.filter(([, t]) => t === id).map(([s]) => (column.get(s) ?? 0) + 1);
+    column.set(id, Math.max(0, ...inputs));
+  }
+  const columns: string[][] = [];
+  for (const id of order) (columns[column.get(id) ?? 0] ??= []).push(id);
+  return columns.filter(Boolean);
+}
+
 export function nextNodeId(nodes: readonly WorkflowNode[]): string {
   let index = nodes.length + 1;
   while (nodes.some((n) => n.id === `step-${index}`)) index += 1;

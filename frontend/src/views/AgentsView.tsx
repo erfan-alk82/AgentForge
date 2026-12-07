@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
 import { useResource, type Resource } from "../hooks/useResource";
+import { useKeptState } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
 
 const BLANK: AgentInput = {
@@ -38,7 +39,7 @@ export function AgentsView({ providers }: Props) {
   const workflows = useResource(api.listWorkflows);
   const tools = useResource(api.listTools);
   const skills = useResource(api.listSkills);
-  const [tab, setTab] = useState<Tab>("workflows");
+  const [tab, setTab] = useKeptState<Tab>("agents.tab", "workflows");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Agent | AgentInput | null>(null);

@@ -16,6 +16,7 @@ import { api, errorMessage } from "../api/client";
 import type { Skill, SkillInput, SkillPreview } from "../api/types";
 import { Drawer } from "../components/Drawer";
 import { useResource } from "../hooks/useResource";
+import { useKeptState } from "../lib/persist";
 
 type Tab = "installed" | "catalog";
 type Editing = { id: string | null; input: SkillInput };
@@ -25,7 +26,7 @@ const CATALOG_PAGE = 60;
 export function SkillsView() {
   const installed = useResource(api.listSkills);
   const agents = useResource(api.listAgents);
-  const [tab, setTab] = useState<Tab>("installed");
+  const [tab, setTab] = useKeptState<Tab>("skills.tab", "installed");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [preview, setPreview] = useState<SkillPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -211,7 +212,7 @@ function CatalogPanel({ onPreview }: { onPreview: (name: string) => Promise<void
   const force = useRef(false);
   const catalog = useResource(() => api.skillCatalog(force.current));
   const [isRefreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKeptState("skills.query", "");
   const [limit, setLimit] = useState(CATALOG_PAGE);
   const [opening, setOpening] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();

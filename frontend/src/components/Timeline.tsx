@@ -120,6 +120,11 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
           {entry.agent && <AgentBadge agent={entry.agent} />}
           <strong>{meta.verb}</strong>
           {target && <span className="mono">{target}</span>}
+          {entry.autoApproved && (
+            <span className="decision" data-approved="true" title="Allowed by this task's approval settings">
+              <CheckCircle2 size={12} aria-hidden /> Auto-approved
+            </span>
+          )}
           {entry.approval && entry.approval.state !== "pending" && (
             <span className="decision" data-approved={entry.approval.state === "approved"}>
               {entry.approval.state === "approved" ? <CheckCircle2 size={12} aria-hidden /> : <Ban size={12} aria-hidden />}

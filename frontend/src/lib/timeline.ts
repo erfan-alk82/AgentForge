@@ -10,6 +10,8 @@ export interface ToolEntry {
   tool: string;
   args: Record<string, unknown>;
   requiresApproval: boolean;
+  /** Allowed by the task's approval settings without asking. */
+  autoApproved: boolean;
   /** Unified diff the server computed before asking for approval, if any. */
   preview: string | null;
   approval: { id: string; state: ApprovalState; reason: string | null } | null;
@@ -84,6 +86,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         agent: str(data.agent) || null,
         args: (data.arguments as Record<string, unknown> | undefined) ?? {},
         requiresApproval: Boolean(data.requires_approval),
+        autoApproved: Boolean(data.auto_approved),
         preview: str(data.preview) || null,
         approval: null,
         result: null,

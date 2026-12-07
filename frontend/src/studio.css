@@ -5,25 +5,25 @@
 
 .react-flow {
   --xy-background-color: var(--surface-2);
-  --xy-background-pattern-dots-color-default: var(--border-strong);
-  --xy-edge-stroke-default: var(--border-strong);
-  --xy-edge-stroke-selected-default: var(--accent);
-  --xy-edge-stroke-width-default: 2;
-  --xy-connectionline-stroke-default: var(--accent);
-  --xy-connectionline-stroke-width-default: 2;
-  --xy-handle-background-color-default: var(--surface);
-  --xy-handle-border-color-default: var(--accent);
-  --xy-selection-background-color-default: color-mix(in srgb, var(--accent) 10%, transparent);
-  --xy-selection-border-default: 1px dashed var(--accent);
-  --xy-minimap-background-color-default: var(--surface);
-  --xy-minimap-mask-background-color-default: color-mix(in srgb, var(--surface-3) 70%, transparent);
-  --xy-controls-button-background-color-default: var(--surface);
-  --xy-controls-button-background-color-hover-default: var(--surface-2);
-  --xy-controls-button-color-default: var(--text-2);
-  --xy-controls-button-color-hover-default: var(--text);
-  --xy-controls-button-border-color-default: var(--border);
-  --xy-controls-box-shadow-default: var(--shadow-sm);
-  --xy-attribution-background-color-default: transparent;
+  --xy-background-pattern-dots-color: var(--border-strong);
+  --xy-edge-stroke: var(--border-strong);
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--surface);
+  --xy-handle-border-color: var(--accent);
+  --xy-selection-background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  --xy-selection-border: 1px dashed var(--accent);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--surface-3) 70%, transparent);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--text-2);
+  --xy-controls-button-color-hover: var(--text);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: var(--shadow-sm);
+  --xy-attribution-background-color: transparent;
   color: var(--text);
 }
 
@@ -43,16 +43,13 @@
   overflow: hidden;
 }
 
-.minimap-node {
-  fill: var(--text-3);
+.react-flow__arrowhead polyline {
+  stroke: var(--border-strong) !important;
+  fill: var(--border-strong) !important;
 }
 
-.minimap-node--planner {
-  fill: var(--accent);
-}
-
-.minimap-node--reviewer {
-  fill: var(--ok);
+.react-flow__minimap-node {
+  opacity: 0.85;
 }
 
 /* ---- Studio frame ------------------------------------------------------------- */
@@ -421,30 +418,6 @@
   opacity: 1;
 }
 
-/* ---- Run graph -------------------------------------------------------------------- */
-
-.run-flow {
-  margin-bottom: var(--space-4);
-}
-
-.run-flow__summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.run-graph {
-  height: 260px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
 /* ---- Task attachments ------------------------------------------------------------- */
 
 .composer[data-dragging="true"] {
@@ -619,6 +592,205 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flow-edge--live {
+    animation: none;
+  }
+}
+
+/* ---- Task page: agents laid out like their workflow ------------------------ */
+
+.agents-flow {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.agents-flow__stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.agents-flow__column {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  width: 236px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents-flow__column .agent-card {
+  height: 100%;
+}
+
+.agents-flow__arrow {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.agents-flow__arrow--narrow {
+  display: none;
+}
+
+.agent-card__next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 860px) {
+  .agents-flow,
+  .agents-flow__stage {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .agents-flow__column {
+    width: 100%;
+  }
+
+  .agents-flow__arrow--wide {
+    display: none;
+  }
+
+  .agents-flow__arrow--narrow {
+    display: block;
+  }
+}
+
+/* ---- Approvals picker ------------------------------------------------------ */
+
+.perm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.perm__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.perm__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  float: left;
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.perm__tools {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.perm__modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.perm__mode {
+  position: relative;
+  min-width: 52px;
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.perm__mode input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.perm__mode:hover {
+  color: var(--text);
+}
+
+.perm__mode:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.perm__mode[data-checked="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.perm__mode[data-mode="auto"][data-checked="true"] {
+  color: var(--gate);
+}
+
+.perm__mode[data-mode="off"][data-checked="true"] {
+  color: var(--danger);
+}
+
+.perm[data-compact="true"] .perm__row {
+  gap: var(--space-1) var(--space-2);
+}
+
+.perm__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--gate-border);
+  border-radius: var(--radius);
+  background: var(--gate-bg);
+  color: var(--gate);
+  font-size: var(--text-xs);
+}
+
+/* ---- Chat streaming -------------------------------------------------------- */
+
+.msg__bubble--streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: caret 1s steps(2, start) infinite;
+}
+
+@keyframes caret {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg__bubble--streaming > :last-child::after {
     animation: none;
   }
 }

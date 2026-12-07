@@ -43,7 +43,14 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Earlier-task context moved to a searchable panel with chips under the task box.
 - Chat: conversations with any provider, bounded history, retry on errors, "Make it a task".
 
+- Streaming chat replies (OpenAI-compatible and Anthropic), with Stop.
+- Approval and access settings (ask / auto / off per kind of action), as defaults and per task; risky commands always ask; auto-approved actions are marked in the timeline.
+- Task pages lay out agents like their workflow (stages, parallel branches); runs store their hand-offs.
+- Unfinished New task forms, chat messages, unsaved workflow edits and page tabs survive navigation; lists are cached and refresh in the background.
+
 ### Fixed
+- The page no longer scrolls twice (gap under the sidebar).
+- Workflow studio controls, mini-map and arrows follow the dark theme.
 - Tool calls that models write as text (e.g. qwen2.5-coder on Ollama) are executed; previously the step ended without doing anything.
 - Approval prompts no longer take keyboard focus, so a stray keystroke cannot approve an action.
 - Local model servers are reached directly even when HTTP(S) proxies are configured.

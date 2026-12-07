@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,17 @@ def utcnow() -> datetime:
 class ProviderKind(StrEnum):
     OPENAI_COMPATIBLE = "openai_compatible"
     ANTHROPIC = "anthropic"
+
+
+PermissionMode = Literal["ask", "auto", "off"]
+
+
+class Permissions(BaseModel):
+    """What agents may do without asking (see agent/permissions.py)."""
+
+    files: PermissionMode = "ask"
+    commands: PermissionMode = "ask"
+    github: PermissionMode = "ask"
 
 
 class RunMode(StrEnum):
@@ -74,6 +85,9 @@ class RunRecord(BaseModel):
     skills: list[str] = Field(default_factory=list)
     # Workspace-relative files given with the task (picked or uploaded).
     files: list[str] = Field(default_factory=list)
+    permissions: Permissions = Field(default_factory=Permissions)
+    # Hand-offs of the workflow as it ran: [source node, target node].
+    edges: list[list[str]] = Field(default_factory=list)
 
 
 class RunEvent(BaseModel):

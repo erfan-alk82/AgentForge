@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from agentforge.models import ChatMessageRecord, ChatRecord
@@ -94,6 +97,30 @@ async def update_chat(chat_id: str, body: ChatUpdate, services: ServicesDep) -> 
 async def delete_chat(chat_id: str, services: ServicesDep) -> Response:
     await services.chats.delete(chat_id)
     return Response(status_code=204)
+
+
+@router.post("/api/v1/chats/{chat_id}/messages/stream")
+async def stream_message(chat_id: str, body: SendIn, services: ServicesDep) -> StreamingResponse:
+    """Server-Sent Events: `delta` {text}, then `done` {user, reply} or `error` {message}."""
+    await services.chats.get(chat_id)  # 404 before the stream starts
+
+    async def events() -> AsyncIterator[str]:
+        async for event in services.chats.stream(chat_id, body.content):
+            kind = event["type"]
+            if kind == "done":
+                data = {
+                    "user": ChatMessageOut.from_record(event["user"]).model_dump(mode="json"),
+                    "reply": ChatMessageOut.from_record(event["reply"]).model_dump(mode="json"),
+                }
+            else:
+                data = {k: v for k, v in event.items() if k != "type"}
+            yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/api/v1/chats/{chat_id}/messages", response_model=SendOut)

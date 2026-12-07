@@ -36,7 +36,7 @@ from agentforge.api.schemas import (
 from agentforge.api.sse import stream_run_events
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
-from agentforge.models import ApprovalStatus, RunMode
+from agentforge.models import ApprovalStatus, Permissions, RunMode
 from agentforge.services import Services, get_services
 from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
 
@@ -143,6 +143,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         context_run_ids=[r.id for r in context_runs],
         skills=skills,
         files=files,
+        permissions=body.permissions or await _default_permissions(services),
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
@@ -201,6 +202,27 @@ async def decide_approval(
         approval_id, approve=body.decision == "approve", reason=body.reason
     )
     return ApprovalOut.from_record(approval)
+
+
+# -- settings -------------------------------------------------------------------
+
+PERMISSIONS_SETTING = "permissions"
+
+
+async def _default_permissions(services: Services) -> Permissions:
+    stored = await services.storage.get_setting(PERMISSIONS_SETTING)
+    return Permissions.model_validate(stored) if isinstance(stored, dict) else Permissions()
+
+
+@router.get("/api/v1/settings/permissions", response_model=Permissions)
+async def get_permissions(services: ServicesDep) -> Permissions:
+    return await _default_permissions(services)
+
+
+@router.put("/api/v1/settings/permissions", response_model=Permissions)
+async def set_permissions(body: Permissions, services: ServicesDep) -> Permissions:
+    await services.storage.set_setting(PERMISSIONS_SETTING, body.model_dump())
+    return body
 
 
 # -- workspaces --------------------------------------------------------------

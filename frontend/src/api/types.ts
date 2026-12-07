@@ -3,6 +3,14 @@
 export type ProviderKind = "openai_compatible" | "anthropic";
 
 export type RunMode = "single" | "team";
+export type PermissionMode = "ask" | "auto" | "off";
+
+/** What agents may do without asking (file changes, commands, GitHub actions). */
+export interface Permissions {
+  files: PermissionMode;
+  commands: PermissionMode;
+  github: PermissionMode;
+}
 
 export type RunStatus = "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
 
@@ -62,6 +70,9 @@ export interface Run {
   workflow_name: string | null;
   skills: string[];
   files: string[];
+  permissions: Permissions;
+  /** Workflow hand-offs as the run used them: [source node, target node]. */
+  edges: [string, string][];
 }
 
 export interface RunAgent {
@@ -124,6 +135,8 @@ export interface RunInput {
   files?: string[];
   /** Files from the user's computer, saved into the workspace. */
   uploads?: { name: string; content_base64: string }[];
+  /** Null or omitted: the saved defaults. */
+  permissions?: Permissions | null;
 }
 
 export interface Chat {
