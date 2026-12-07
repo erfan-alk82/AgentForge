@@ -565,3 +565,14 @@ fieldset.form-section > legend {
 .field {
   align-content: start;
 }
+
+/* Scroll areas contain their absolutely positioned children (e.g. visually
+   hidden labels in the run list); otherwise those escape the clipping and make
+   the whole document scroll. */
+.sidebar__runs,
+.main,
+.chat__scroll,
+.chat__list,
+.drawer__body {
+  position: relative;
+}

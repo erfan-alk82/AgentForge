@@ -189,6 +189,8 @@ export async function streamChatMessage(
 ): Promise<{ user: ChatMessage; reply: ChatMessage }> {
   const response = await fetch(`/api/v1/chats/${chatId}/messages/stream`, {
     ...json("POST", { content }),
+    // Without this the browser sends text/plain and the API rejects the body (422).
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     signal,
   });
   if (!response.ok || !response.body) {
