@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  Bot,
-  Coins,
-  Folder,
-  Link2,
-  Loader2,
-  RotateCcw,
-  Square,
-  Users,
-  WifiOff,
-} from "lucide-react";
+import { AlertCircle, Bot, Coins, Folder, Link2, Loader2, RotateCcw, Sparkles, Square, Users, WifiOff } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
 import { PlanPanel } from "../components/PlanPanel";
@@ -168,7 +157,18 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
         </p>
       )}
 
-      <AgentCards agents={agents} />
+      {run.skills.length > 0 && (
+        <p className="context-chips">
+          <Sparkles size={14} aria-hidden /> Skills
+          {run.skills.map((skill) => (
+            <span key={skill} className="tag tag--accent">
+              {skill}
+            </span>
+          ))}
+        </p>
+      )}
+
+      <AgentCards agents={agents} workflowName={run.workflow_name} />
 
       {plan && <PlanPanel plan={plan} />}
 

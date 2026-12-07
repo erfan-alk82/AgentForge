@@ -4,6 +4,8 @@ import { App } from "./App";
 import "./styles.css";
 import "./components.css";
 import "./features.css";
+import "./ui.css";
+import "./pages.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

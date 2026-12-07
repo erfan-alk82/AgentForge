@@ -1,68 +1,126 @@
 import { useState } from "react";
-import { ArrowRight, Bot, Pencil, Plus, Trash2, XCircle } from "lucide-react";
+import { Bot, GitFork, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Agent, AgentInput, AgentRole, Provider, Team } from "../api/types";
+import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
+import { WorkflowEditor } from "../components/WorkflowEditor";
 import { useResource, type Resource } from "../hooks/useResource";
 import { ROLE_LABEL } from "../lib/plan";
 
-const ROLES: AgentRole[] = ["planner", "executor", "reviewer"];
 const BLANK: AgentInput = {
   name: "",
   role: "executor",
   provider_id: null,
   instructions: "",
-  tools: ["list_directory", "read_file", "search_files", "write_file", "edit_file", "run_command"],
+  tools: [
+    "list_directory",
+    "read_file",
+    "find_files",
+    "search_files",
+    "write_file",
+    "edit_file",
+    "run_command",
+  ],
   max_steps: 25,
+  description: "",
+  skills: [],
 };
 
+type Tab = "workflows" | "agents";
 type Props = { providers: Resource<Provider[]> };
 
 export function AgentsView({ providers }: Props) {
   const agents = useResource(api.listAgents);
-  const team = useResource(api.getTeam);
+  const workflows = useResource(api.listWorkflows);
   const tools = useResource(api.listTools);
+  const skills = useResource(api.listSkills);
+  const [tab, setTab] = useState<Tab>("workflows");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isCreating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Agent | AgentInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const providerList = providers.data ?? [];
-  const list = agents.data ?? [];
+  const agentList = agents.data ?? [];
+  const flowList = workflows.data ?? [];
+  const current: Workflow | null = isCreating
+    ? null
+    : (flowList.find((w) => w.id === selectedId) ??
+      flowList.find((w) => w.is_default) ??
+      flowList[0] ??
+      null);
 
-  const modelOf = (agent: Agent | undefined) => {
-    const provider = providerList.find((p) => p.id === agent?.provider_id);
+  const modelOf = (agent: Agent) => {
+    const provider = providerList.find((p) => p.id === agent.provider_id);
     return provider ? `${provider.name} · ${provider.model}` : "Task's model";
   };
+  const usedIn = (agent: Agent) =>
+    flowList.filter((w) => w.nodes.some((n) => n.agent_id === agent.id)).map((w) => w.name);
 
-  const act = async (action: () => Promise<unknown>) => {
+  const saveAgent = async (input: AgentInput) => {
+    if (editing && "id" in editing) await api.updateAgent(editing.id, input);
+    else await api.createAgent(input);
+    setEditing(null);
+    await agents.reload();
+  };
+
+  const deleteAgent = async (agent: Agent) => {
+    if (!window.confirm(`Delete the agent “${agent.name}”?`)) return;
     setError(null);
     try {
-      await action();
-      await Promise.all([agents.reload(), team.reload()]);
+      await api.deleteAgent(agent.id);
+      await agents.reload();
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
-  const save = async (input: AgentInput) => {
-    if (editing && "id" in editing) await api.updateAgent(editing.id, input);
-    else await api.createAgent(input);
-    setEditing(null);
-    await Promise.all([agents.reload(), team.reload()]);
-  };
+  const tabs: { value: Tab; label: string; count: number; Icon: typeof Bot }[] = [
+    { value: "workflows", label: "Workflows", count: flowList.length, Icon: GitFork },
+    { value: "agents", label: "Agents", count: agentList.length, Icon: Bot },
+  ];
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <header className="page__header">
         <div>
-          <h1 className="page__title">Agents</h1>
+          <h1 className="page__title">Agents & workflows</h1>
           <p className="page__lede">
-            Who does the work. Team tasks run planner → executor → reviewer, and each agent can use
-            its own model.
+            Agents are your team. Workflows decide who works on which part, and who hands off to
+            whom.
           </p>
         </div>
-        <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...BLANK })}>
-          <Plus size={16} aria-hidden /> New agent
-        </button>
+        {tab === "agents" ? (
+          <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...BLANK })}>
+            <Plus size={16} aria-hidden /> New agent
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setCreating(true)}
+            disabled={agentList.length === 0}
+          >
+            <Plus size={16} aria-hidden /> New workflow
+          </button>
+        )}
       </header>
+
+      <div className="tabs" role="tablist" aria-label="Agents and workflows">
+        {tabs.map(({ value, label, count, Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`tab-${value}`}
+            aria-selected={tab === value}
+            aria-controls={`panel-${value}`}
+            className="tabs__tab"
+            onClick={() => setTab(value)}
+          >
+            <Icon size={15} aria-hidden /> {label} <span className="count">{count}</span>
+          </button>
+        ))}
+      </div>
 
       {error && (
         <div className="notice notice--error" role="alert">
@@ -70,112 +128,147 @@ export function AgentsView({ providers }: Props) {
         </div>
       )}
 
-      <section aria-labelledby="team-title">
-        <h2 className="section-title" id="team-title">
-          Team
-        </h2>
-        <ol className="team-flow">
-          {ROLES.map((role, index) => {
-            const options = list.filter((a) => a.role === role);
-            const chosen = list.find((a) => a.id === team.data?.[role]);
-            return (
-              <li key={role} className="team-flow__slot">
-                <div className="team-card" data-agent={role}>
-                  <span className="agent-badge" data-agent={role}>
-                    {ROLE_LABEL[role]}
-                  </span>
-                  <label className="visually-hidden" htmlFor={`team-${role}`}>
-                    {ROLE_LABEL[role]} agent
-                  </label>
-                  <select
-                    id={`team-${role}`}
-                    className="select"
-                    value={chosen?.id ?? ""}
-                    onChange={(e) =>
-                      void act(() => api.setTeam({ [role]: e.target.value } as Team))
-                    }
-                  >
-                    {options.length === 0 && <option value="">No {role} agents</option>}
-                    {options.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="team-card__model">
-                    <Bot size={13} aria-hidden /> {modelOf(chosen)}
-                  </span>
-                </div>
-                {index < ROLES.length - 1 && (
-                  <ArrowRight className="team-flow__arrow" size={18} aria-hidden />
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <section aria-labelledby="library-title">
-        <h2 className="section-title" id="library-title">
-          All agents
-        </h2>
-        {agents.loading && !agents.data && <p className="working">Loading agents…</p>}
-        {agents.error && !agents.data && (
-          <div className="notice notice--error" role="alert">
-            <XCircle size={16} aria-hidden /> {agents.error}
-          </div>
-        )}
-        <ul className="provider-list">
-          {list.map((agent) => (
-            <li key={agent.id} className="provider-row">
-              <div>
-                <div className="provider-row__name">
-                  <span className="agent-badge" data-agent={agent.role}>
-                    {ROLE_LABEL[agent.role]}
-                  </span>
-                  {agent.name}
-                </div>
-                <div className="provider-row__meta">
-                  <span>{modelOf(agent)}</span>
-                  <span>{agent.tools.length} tools</span>
-                  <span>max {agent.max_steps} turns</span>
-                  {agent.instructions && (
-                    <span className="agent-row__instructions">“{agent.instructions}”</span>
+      {tab === "workflows" && (
+        <div
+          role="tabpanel"
+          id="panel-workflows"
+          aria-labelledby="tab-workflows"
+          className="wf-layout"
+        >
+          <nav className="wf-list" aria-label="Workflows">
+            {workflows.loading && !workflows.data && <p className="working">Loading workflows…</p>}
+            {workflows.error && !workflows.data && (
+              <p className="notice notice--error" role="alert">
+                {workflows.error}
+              </p>
+            )}
+            {flowList.map((flow) => (
+              <button
+                key={flow.id}
+                type="button"
+                className="wf-list__item"
+                aria-current={!isCreating && current?.id === flow.id ? "true" : undefined}
+                onClick={() => {
+                  setCreating(false);
+                  setSelectedId(flow.id);
+                }}
+              >
+                <span className="wf-list__name">
+                  {flow.name}
+                  {flow.is_default && (
+                    <span className="tag tag--accent">
+                      <Star size={11} aria-hidden /> Default
+                    </span>
                   )}
-                </div>
+                </span>
+                <span className="wf-list__meta">
+                  {flow.nodes.length} {flow.nodes.length === 1 ? "step" : "steps"}
+                  {flow.delegation ? " · delegation on" : ""}
+                </span>
+              </button>
+            ))}
+            {isCreating && (
+              <span className="wf-list__item" aria-current="true">
+                <span className="wf-list__name">New workflow</span>
+                <span className="wf-list__meta">Not saved yet</span>
+              </span>
+            )}
+          </nav>
+          {agents.data && (isCreating || current) ? (
+            <WorkflowEditor
+              key={isCreating ? "new" : current?.id}
+              workflow={current}
+              agents={agentList}
+              providers={providerList}
+              onSaved={(saved) => {
+                setCreating(false);
+                setSelectedId(saved.id);
+                void workflows.reload();
+              }}
+              onDeleted={() => {
+                setSelectedId(null);
+                void workflows.reload();
+              }}
+            />
+          ) : (
+            !workflows.loading && (
+              <div className="empty">
+                <h2 className="empty__title">No workflows yet</h2>
+                <p>Create one to decide which agents work on a team task, and in what order.</p>
               </div>
-              <div className="provider-row__actions">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setEditing(agent)}
-                  aria-label={`Edit ${agent.name}`}
-                >
-                  <Pencil size={16} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`Delete ${agent.name}`}
-                  onClick={() => {
-                    if (window.confirm(`Delete the agent “${agent.name}”?`)) {
-                      void act(() => api.deleteAgent(agent.id));
-                    }
-                  }}
-                >
-                  <Trash2 size={16} aria-hidden />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+            )
+          )}
+        </div>
+      )}
+
+      {tab === "agents" && (
+        <div role="tabpanel" id="panel-agents" aria-labelledby="tab-agents">
+          {agents.loading && !agents.data && <p className="working">Loading agents…</p>}
+          {agents.error && !agents.data && (
+            <div className="notice notice--error" role="alert">
+              <XCircle size={16} aria-hidden /> {agents.error}
+            </div>
+          )}
+          <ul className="agent-grid">
+            {agentList.map((agent) => {
+              const flows = usedIn(agent);
+              return (
+                <li key={agent.id} className="agent-tile" data-role={agent.role}>
+                  <div className="agent-tile__head">
+                    <span className="agent-badge" data-agent={agent.role}>
+                      {ROLE_LABEL[agent.role]}
+                    </span>
+                    <h2 className="agent-tile__name">{agent.name}</h2>
+                    <div className="agent-tile__actions">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => setEditing(agent)}
+                        aria-label={`Edit ${agent.name}`}
+                      >
+                        <Pencil size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete ${agent.name}`}
+                        onClick={() => void deleteAgent(agent)}
+                      >
+                        <Trash2 size={16} aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="agent-tile__desc">
+                    {agent.description || agent.instructions || "No description."}
+                  </p>
+                  <div className="agent-tile__facts">
+                    <span className="tag">
+                      <Bot size={11} aria-hidden /> {modelOf(agent)}
+                    </span>
+                    <span className="tag">{agent.tools.length} tools</span>
+                    <span className="tag">max {agent.max_steps} turns</span>
+                    {agent.skills.length > 0 && (
+                      <span className="tag tag--accent">
+                        <Sparkles size={11} aria-hidden /> {agent.skills.length} skills
+                      </span>
+                    )}
+                  </div>
+                  <p className="agent-tile__used">
+                    {flows.length ? `In ${flows.join(", ")}` : "Not in any workflow"}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       <AgentEditor
         agent={editing}
         providers={providerList}
         tools={tools.data ?? []}
-        onSave={save}
+        skills={skills.data ?? []}
+        onSave={saveAgent}
         onClose={() => setEditing(null)}
       />
     </div>

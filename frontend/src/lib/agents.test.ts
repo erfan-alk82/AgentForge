@@ -17,6 +17,8 @@ const agent = (role: string, provider: string): RunAgent => ({
   provider_id: provider,
   provider_name: provider,
   model: `${provider}-model`,
+  node_id: null,
+  job: "",
 });
 
 const TEAM = [agent("planner", "cheap"), agent("executor", "strong"), agent("reviewer", "strong")];
@@ -44,5 +46,25 @@ describe("agentStates", () => {
     const [single] = agentStates([agent("agent", "local")], [ev("run.started")], false);
 
     expect(single.activity).toBe("done");
+  });
+
+  it("keeps two workflow steps with the same agent apart", () => {
+    const steps = [
+      { ...agent("executor", "local"), node_id: "api", job: "Build the API" },
+      { ...agent("executor", "local"), node_id: "docs", job: "Write docs" },
+    ];
+
+    const [api, docs] = agentStates(
+      steps,
+      [
+        ev("agent.started", { agent: "executor", node: "api", title: "Build" }),
+        ev("agent.finished", { agent: "executor", node: "api", input_tokens: 5, output_tokens: 1 }),
+        ev("agent.started", { agent: "executor", node: "docs", title: "Docs" }),
+      ],
+      true,
+    );
+
+    expect([api.activity, api.inputTokens]).toEqual(["done", 5]);
+    expect([docs.activity, docs.currentTitle]).toEqual(["working", "Docs"]);
   });
 });

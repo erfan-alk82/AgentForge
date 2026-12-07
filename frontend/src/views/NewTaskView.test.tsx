@@ -41,10 +41,12 @@ const resource = (data: Provider[]): Resource<Provider[]> => ({
 
 type FetchMock = MockInstance<typeof fetch>;
 
-/** Agents list is empty; POST /api/v1/runs returns `run`. */
+const LISTS = ["/api/v1/agents", "/api/v1/workflows", "/api/v1/skills"];
+
+/** Agent, workflow and skill lists are empty; POST /api/v1/runs returns `run`. */
 function mockApi(run: unknown): FetchMock {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const body = String(input).endsWith("/api/v1/agents") ? [] : run;
+    const body = LISTS.some((path) => String(input).endsWith(path)) ? [] : run;
     return new Response(JSON.stringify(body), {
       status: 201,
       headers: { "Content-Type": "application/json" },
@@ -93,6 +95,8 @@ describe("NewTaskView", () => {
       mode: "single",
       workspace_id: "w1",
       agent_id: null,
+      workflow_id: null,
+      skills: [],
       context_run_ids: [],
     });
     expect(onCreated).toHaveBeenCalledWith(run);

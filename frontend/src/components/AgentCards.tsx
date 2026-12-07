@@ -1,6 +1,6 @@
 import { ArrowRight, Bot, CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { routeHref } from "../hooks/useHashRoute";
-import type { AgentState } from "../lib/agents";
+import { agentKey, type AgentState } from "../lib/agents";
 import { formatTokens } from "../lib/format";
 import { ROLE_LABEL, type AgentRole } from "../lib/plan";
 
@@ -11,16 +11,27 @@ const ACTIVITY = {
 } as const;
 
 /** Who works on this task, on which model, and what each is doing right now. */
-export function AgentCards({ agents }: { agents: readonly AgentState[] }) {
+export function AgentCards({
+  agents,
+  workflowName,
+}: {
+  agents: readonly AgentState[];
+  workflowName?: string | null;
+}) {
   if (agents.length === 0) return null;
   return (
     <section className="agents-strip" aria-label="Agents on this task">
+      {workflowName && (
+        <p className="agents-strip__flow">
+          Workflow <strong>{workflowName}</strong>
+        </p>
+      )}
       <ol className="agents-strip__list">
         {agents.map((agent, index) => {
           const { icon: Icon, label } = ACTIVITY[agent.activity];
           const role = ROLE_LABEL[agent.role as AgentRole] ?? "Agent";
           return (
-            <li key={agent.role} className="agents-strip__item">
+            <li key={agentKey(agent)} className="agents-strip__item">
               <div className="agent-card" data-activity={agent.activity} data-agent={agent.role}>
                 <div className="agent-card__top">
                   <span className="agent-badge" data-agent={agent.role}>
@@ -36,6 +47,7 @@ export function AgentCards({ agents }: { agents: readonly AgentState[] }) {
                   </span>
                 </div>
                 <span className="agent-card__name">{agent.name}</span>
+                {agent.job && <span className="agent-card__job">{agent.job}</span>}
                 <span className="agent-card__model">
                   <Bot size={12} aria-hidden /> {agent.provider_name} · {agent.model}
                 </span>

@@ -33,6 +33,8 @@ class GitInfo:
     changed_files: int
     last_commit: dict[str, str] | None
     remote: str | None
+    # Repository root when the workspace is a subfolder of a larger repository.
+    repository_root: str | None = None
 
 
 @dataclass(frozen=True)
@@ -113,11 +115,14 @@ def _git_info(root: Path) -> GitInfo | None:
         sha, subject, when = log.split("\t", 2)
         last = {"sha": sha, "subject": subject, "date": when}
     remote = _git(root, "remote", "get-url", "origin")
+    top = _git(root, "rev-parse", "--show-toplevel")
+    is_subfolder = top is not None and Path(top).resolve() != root.resolve()
     return GitInfo(
         branch=_git(root, "rev-parse", "--abbrev-ref", "HEAD"),
         changed_files=len([line for line in status.splitlines() if line.strip()]),
         last_commit=last,
         remote=URL_CREDENTIALS.sub("", remote) if remote else None,
+        repository_root=str(Path(top).resolve()) if is_subfolder and top else None,
     )
 
 

@@ -9,7 +9,7 @@ const MODES: { value: RunMode; label: string; hint: string; icon: typeof Bot }[]
   {
     value: "team",
     label: "Team",
-    hint: "Planner → executor → reviewer. Slower, checks its own work.",
+    hint: "A workflow of agents. Slower, and it checks its own work.",
     icon: Users,
   },
 ];

@@ -21,7 +21,7 @@ DEFAULT_SETTING = "default_workflow"
 DEFAULT_NAME = "Plan, build, review"
 NODE_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 # Canvas layout of the seeded workflow: left to right.
-SEED_X, SEED_Y, SEED_GAP = 40.0, 80.0, 260.0
+SEED_X, SEED_Y, SEED_GAP = 24.0, 24.0, 300.0
 SEED_JOBS = {
     "planner": "Break the task into small, verifiable steps.",
     "executor": "Carry out the plan, one step at a time, and verify each change.",

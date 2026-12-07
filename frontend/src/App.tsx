@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { Menu } from "lucide-react";
 import { api } from "./api/client";
 import { ACTIVE_STATUSES } from "./api/types";
-import { BrandMark } from "./components/BrandMark";
 import { Sidebar } from "./components/Sidebar";
+import { Topbar } from "./components/Topbar";
 import { useHashRoute } from "./hooks/useHashRoute";
 import { useResource } from "./hooks/useResource";
 import { NewTaskView } from "./views/NewTaskView";
@@ -13,6 +12,7 @@ import { WorkspacesView } from "./views/WorkspacesView";
 import { AgentsView } from "./views/AgentsView";
 import { IntegrationsView } from "./views/IntegrationsView";
 import { MonitoringView } from "./views/MonitoringView";
+import { SkillsView } from "./views/SkillsView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
@@ -39,19 +39,6 @@ export function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
-        <BrandMark />
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Open navigation"
-          aria-expanded={isNavOpen}
-          aria-controls="sidebar"
-          onClick={() => setNavOpen(true)}
-        >
-          <Menu size={20} aria-hidden />
-        </button>
-      </header>
       {isNavOpen && (
         <div className="backdrop" aria-hidden onClick={() => setNavOpen(false)} />
       )}
@@ -61,7 +48,14 @@ export function App() {
         isOpen={isNavOpen}
         onClose={() => setNavOpen(false)}
       />
-      <main id="main" className="main" tabIndex={-1}>
+      <div className="shell__content">
+        <Topbar
+          route={route}
+          runs={runList ?? []}
+          isNavOpen={isNavOpen}
+          onOpenNav={() => setNavOpen(true)}
+        />
+        <main id="main" className="main" tabIndex={-1}>
         {route.name === "providers" && (
           <ProvidersView
             providers={providers}
@@ -83,6 +77,7 @@ export function App() {
         {route.name === "agents" && <AgentsView providers={providers} />}
         {route.name === "monitoring" && <MonitoringView />}
         {route.name === "integrations" && <IntegrationsView />}
+        {route.name === "skills" && <SkillsView />}
         {route.name === "workspaces" && (
           <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
         )}
@@ -95,7 +90,8 @@ export function App() {
             runs={runList ?? []}
           />
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,19 +1,22 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import { AlertCircle, Cable, Play, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Cable, Play, ShieldCheck, Sparkles } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Provider, Run, RunMode, Workspace } from "../api/types";
+import type { Provider, Run, RunMode, Skill, Workflow, Workspace } from "../api/types";
 import { ContextPicker } from "../components/ContextPicker";
 import { ModeToggle } from "../components/ModeToggle";
 import { WorkspacePicker } from "../components/WorkspacePicker";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
 import { takeDraft, type Draft } from "../lib/draft";
+import { runOrder } from "../lib/workflow";
 
 const EXAMPLES = [
   "List the files in this folder and summarize what the project is.",
   "Create a Python script hello.py that prints the current date, then run it.",
   "Find TODO comments in the source files and write them to todos.md.",
 ];
+const PREFS_KEY = "agentforge.newTask";
+const MAX_TASK_SKILLS = 8;
 
 type Props = {
   providers: Resource<Provider[]>;
@@ -22,34 +25,81 @@ type Props = {
   onCreated: (run: Run) => void;
 };
 
-function initialWorkspace(workspaces: readonly Workspace[], draft: Draft | null): string {
-  const fromDraft = workspaces.find((w) => w.path === draft?.workspacePath);
-  // The list is ordered by most recently used, so the first entry is the natural default.
-  return (fromDraft ?? workspaces[0])?.id ?? "";
+/** Last choices, remembered per browser so the form opens the way it was left. */
+type Prefs = Partial<{
+  mode: RunMode;
+  providerId: string;
+  workspaceId: string;
+  agentId: string;
+  workflowId: string;
+}>;
+
+function readPrefs(): Prefs {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
+    return value && typeof value === "object" ? (value as Prefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(prefs: Prefs): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Optional convenience; ignore unavailable storage.
+  }
+}
+
+/** `#/?workspace=<id>` (from "New task here") preselects a workspace. */
+function workspaceFromHash(): string | undefined {
+  const query = window.location.hash.split("?")[1];
+  return query ? (new URLSearchParams(query).get("workspace") ?? undefined) : undefined;
+}
+
+/** The first id that exists in `items`, else the first item. */
+function pick(items: readonly { id: string }[], ...wanted: (string | undefined)[]): string {
+  for (const id of wanted) {
+    if (id && items.some((item) => item.id === id)) return id;
+  }
+  return items[0]?.id ?? "";
 }
 
 export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const id = useId();
-  const [draft] = useState(takeDraft);
+  const [draft] = useState<Draft | null>(takeDraft);
+  const [prefs] = useState(readPrefs);
+  const [linkedWorkspace] = useState(workspaceFromHash);
   const [task, setTask] = useState(draft?.task ?? "");
-  const [mode, setMode] = useState<RunMode>(draft?.mode ?? "single");
-  const [providerId, setProviderId] = useState(draft?.providerId ?? "");
-  const [workspaceId, setWorkspaceId] = useState("");
-  const [agentId, setAgentId] = useState("");
+  const [mode, setMode] = useState<RunMode>(draft?.mode ?? prefs.mode ?? "single");
+  const [providerId, setProviderId] = useState(draft?.providerId ?? prefs.providerId ?? "");
+  const [workspaceId, setWorkspaceId] = useState(linkedWorkspace ?? prefs.workspaceId ?? "");
+  const [agentId, setAgentId] = useState(prefs.agentId ?? "");
+  const [workflowId, setWorkflowId] = useState(prefs.workflowId ?? "");
+  const [skillIds, setSkillIds] = useState<string[]>([]);
   const [contextIds, setContextIds] = useState<string[]>([]);
   const agents = useResource(api.listAgents);
-  const executors = (agents.data ?? []).filter((a) => a.role === "executor");
+  const workflows = useResource(api.listWorkflows);
+  const skills = useResource(api.listSkills);
   const [error, setError] = useState<string | null>(null);
   const [isTaskInvalid, setTaskInvalid] = useState(false);
   const [isStarting, setStarting] = useState(false);
+
   const providerList = providers.data ?? [];
   const workspaceList = workspaces.data ?? [];
-  const selectedProvider = providerList.some((p) => p.id === providerId)
-    ? providerId
-    : (providerList[0]?.id ?? "");
-  const selectedWorkspace = workspaceList.some((w) => w.id === workspaceId)
-    ? workspaceId
-    : initialWorkspace(workspaceList, draft);
+  const executors = (agents.data ?? []).filter((a) => a.role === "executor");
+  const flowList = workflows.data ?? [];
+  const selectedProvider = pick(providerList, providerId);
+  const draftWorkspace = workspaceList.find((w) => w.path === draft?.workspacePath)?.id;
+  const selectedWorkspace = pick(
+    workspaceList,
+    workspaceId,
+    draftWorkspace,
+    workspaceList.find((w) => w.is_default)?.id,
+  );
+  const selectedAgent = executors.some((a) => a.id === agentId) ? agentId : "";
+  const selectedFlow = pick(flowList, workflowId, flowList.find((w) => w.is_default)?.id);
+  const flow = flowList.find((w) => w.id === selectedFlow);
 
   const start = async () => {
     if (!task.trim()) {
@@ -58,13 +108,22 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
     }
     setStarting(true);
     setError(null);
+    writePrefs({
+      mode,
+      providerId: selectedProvider,
+      workspaceId: selectedWorkspace,
+      agentId: selectedAgent,
+      workflowId: selectedFlow,
+    });
     try {
       const run = await api.createRun({
         task,
         provider_id: selectedProvider,
         mode,
         workspace_id: selectedWorkspace || null,
-        agent_id: mode === "single" && agentId ? agentId : null,
+        agent_id: mode === "single" && selectedAgent ? selectedAgent : null,
+        workflow_id: mode === "team" && selectedFlow ? selectedFlow : null,
+        skills: skillIds,
         context_run_ids: contextIds,
       });
       onCreated(run);
@@ -89,20 +148,20 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
 
   if (providers.loading && !providers.data) {
     return (
-      <div className="page" aria-busy="true">
+      <div className="page page--wide" aria-busy="true">
         <div className="skeleton" style={{ width: "40%", height: 28 }} />
-        <div className="skeleton" style={{ marginTop: 24, height: 200 }} />
+        <div className="skeleton" style={{ marginTop: 24, height: 280 }} />
       </div>
     );
   }
 
   return (
-    <div className="page">
+    <div className="page page--wide">
       <header className="page__header">
         <div>
-          <h1 className="page__title">What should the agent do?</h1>
+          <h1 className="page__title">What should the agents do?</h1>
           <p className="page__lede">
-            It works inside one folder and asks before it changes a file or runs a command.
+            They work inside one folder and ask before they change a file or run a command.
           </p>
         </div>
       </header>
@@ -123,57 +182,84 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
           </a>
         </div>
       ) : (
-        <form className="stack" onSubmit={handleSubmit} noValidate>
-          {error && (
-            <div className="notice notice--error" role="alert">
-              <AlertCircle size={16} aria-hidden /> {error}
-            </div>
-          )}
-          <div className="composer">
-            <label className="visually-hidden" htmlFor={`${id}-task`}>
-              Task
-            </label>
-            <textarea
-              id={`${id}-task`}
-              className="textarea"
-              value={task}
-              onChange={(e) => {
-                setTask(e.target.value);
-                setTaskInvalid(false);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder="Describe the task in plain language…"
-              aria-invalid={isTaskInvalid}
-              aria-describedby={isTaskInvalid ? `${id}-task-error` : undefined}
-              autoFocus
-            />
-            <div className="composer__bar">
-              <div className="field">
-                <label className="field__label" htmlFor={`${id}-provider`}>
-                  Model
-                </label>
-                <select
-                  id={`${id}-provider`}
-                  className="select"
-                  value={selectedProvider}
-                  onChange={(e) => setProviderId(e.target.value)}
-                >
-                  {providerList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.model}
-                    </option>
-                  ))}
-                </select>
+        <form className="new-task" onSubmit={handleSubmit} noValidate>
+          <div className="new-task__main">
+            {error && (
+              <div className="notice notice--error" role="alert">
+                <AlertCircle size={16} aria-hidden /> {error}
               </div>
+            )}
+            <div className="composer">
+              <label className="visually-hidden" htmlFor={`${id}-task`}>
+                Task
+              </label>
+              <textarea
+                id={`${id}-task`}
+                className="textarea new-task__input"
+                value={task}
+                onChange={(e) => {
+                  setTask(e.target.value);
+                  setTaskInvalid(false);
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder="Describe the task in plain language…"
+                aria-invalid={isTaskInvalid}
+                aria-describedby={isTaskInvalid ? `${id}-task-error` : `${id}-task-hint`}
+                autoFocus
+              />
+              <p className="new-task__hint" id={`${id}-task-hint`}>
+                <ShieldCheck size={14} aria-hidden /> Reading files is automatic; every change and
+                command waits for your approval.
+              </p>
+            </div>
+            {isTaskInvalid && (
+              <p className="field__error" id={`${id}-task-error`} role="alert">
+                Describe the task before starting.
+              </p>
+            )}
+            <div>
+              <h2 className="section-title">Try</h2>
+              <div className="examples">
+                {EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className="chip"
+                    onClick={() => setTask(example)}
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <aside className="new-task__setup" aria-label="Task setup">
+            <section className="setup-step" aria-labelledby={`${id}-where`}>
+              <h2 className="setup-step__title" id={`${id}-where`}>
+                <span className="setup-step__n" aria-hidden>
+                  1
+                </span>
+                Where
+              </h2>
               <WorkspacePicker
                 workspaces={workspaceList}
                 value={selectedWorkspace}
                 onChange={setWorkspaceId}
                 onCreated={() => void workspaces.reload()}
               />
-              <div className="composer__agents">
-                <ModeToggle value={mode} onChange={setMode} />
-                {mode === "single" && executors.length > 0 && (
+            </section>
+
+            <section className="setup-step" aria-labelledby={`${id}-who`}>
+              <h2 className="setup-step__title" id={`${id}-who`}>
+                <span className="setup-step__n" aria-hidden>
+                  2
+                </span>
+                Who
+              </h2>
+              <ModeToggle value={mode} onChange={setMode} />
+              <div className="setup-step__slot">
+                {mode === "single" ? (
                   <div className="field">
                     <label className="field__label" htmlFor={`${id}-agent`}>
                       Agent
@@ -181,7 +267,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                     <select
                       id={`${id}-agent`}
                       className="select"
-                      value={agentId}
+                      value={selectedAgent}
                       onChange={(e) => setAgentId(e.target.value)}
                     >
                       <option value="">Default agent</option>
@@ -192,39 +278,144 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                       ))}
                     </select>
                   </div>
+                ) : (
+                  <div className="field">
+                    <label className="field__label" htmlFor={`${id}-flow`}>
+                      Workflow
+                    </label>
+                    <select
+                      id={`${id}-flow`}
+                      className="select"
+                      value={selectedFlow}
+                      onChange={(e) => setWorkflowId(e.target.value)}
+                      disabled={flowList.length === 0}
+                    >
+                      {flowList.length === 0 && <option value="">Classic team</option>}
+                      {flowList.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                          {w.is_default ? " (default)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    {flow && <FlowSummary flow={flow} agents={agents.data ?? []} />}
+                  </div>
                 )}
               </div>
-              <button type="submit" className="btn btn--primary composer__start" disabled={isStarting}>
-                <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start"}
-                <kbd aria-hidden>Ctrl ↵</kbd>
-              </button>
-            </div>
-          </div>
-          <ContextPicker runs={runs} value={contextIds} onChange={setContextIds} />
-          {isTaskInvalid && (
-            <p className="field__error" id={`${id}-task-error`} role="alert">
-              Describe the task before starting.
-            </p>
-          )}
-          <div className="notice">
-            <ShieldCheck size={16} aria-hidden />
-            <span>
-              Reading and searching files is automatic. Every file change and shell command waits for
-              your approval, in both modes.
-            </span>
-          </div>
-          <div>
-            <h2 className="section-title">Try</h2>
-            <div className="examples">
-              {EXAMPLES.map((example) => (
-                <button key={example} type="button" className="chip" onClick={() => setTask(example)}>
-                  {example}
-                </button>
-              ))}
-            </div>
-          </div>
+              <div className="field">
+                <label className="field__label" htmlFor={`${id}-provider`}>
+                  Model
+                </label>
+                <select
+                  id={`${id}-provider`}
+                  className="select"
+                  value={selectedProvider}
+                  onChange={(e) => setProviderId(e.target.value)}
+                  aria-describedby={`${id}-provider-hint`}
+                >
+                  {providerList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.model}
+                    </option>
+                  ))}
+                </select>
+                <span className="field__hint" id={`${id}-provider-hint`}>
+                  Used by agents that have no model of their own.
+                </span>
+              </div>
+            </section>
+
+            <section className="setup-step" aria-labelledby={`${id}-extras`}>
+              <h2 className="setup-step__title" id={`${id}-extras`}>
+                <span className="setup-step__n" aria-hidden>
+                  3
+                </span>
+                Extras <span className="field__hint">· optional</span>
+              </h2>
+              <SkillPicker skills={skills.data ?? []} value={skillIds} onChange={setSkillIds} />
+              <ContextPicker runs={runs} value={contextIds} onChange={setContextIds} />
+            </section>
+
+            <button type="submit" className="btn btn--primary new-task__start" disabled={isStarting}>
+              <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start task"}
+              <kbd aria-hidden>Ctrl ↵</kbd>
+            </button>
+          </aside>
         </form>
       )}
     </div>
+  );
+}
+
+function FlowSummary({
+  flow,
+  agents,
+}: {
+  flow: Workflow;
+  agents: readonly { id: string; name: string }[];
+}) {
+  const order = runOrder(flow.nodes, flow.edges) ?? flow.nodes.map((n) => n.id);
+  const nameOf = (nodeId: string) => {
+    const node = flow.nodes.find((n) => n.id === nodeId);
+    return agents.find((a) => a.id === node?.agent_id)?.name ?? "Agent";
+  };
+  return (
+    <p className="flow-summary">
+      <span className="visually-hidden">Runs in this order: </span>
+      {order.map((nodeId, index) => (
+        <span key={nodeId} className="flow-summary__step">
+          {index > 0 && <ArrowRight size={12} aria-hidden />}
+          {nameOf(nodeId)}
+        </span>
+      ))}
+      {flow.delegation && <span className="tag">delegation on</span>}
+    </p>
+  );
+}
+
+function SkillPicker({
+  skills,
+  value,
+  onChange,
+}: {
+  skills: readonly Skill[];
+  value: readonly string[];
+  onChange: (ids: string[]) => void;
+}) {
+  if (skills.length === 0) {
+    return (
+      <p className="field__hint">
+        <Sparkles size={13} aria-hidden /> No skills yet. <a href={routeHref.skills}>Add skills</a>{" "}
+        to guide the agents on a task.
+      </p>
+    );
+  }
+  const isFull = value.length >= MAX_TASK_SKILLS;
+  return (
+    <details className="picker" open={value.length > 0}>
+      <summary className="picker__summary">
+        <Sparkles size={14} aria-hidden /> Apply skills to this task
+        {value.length > 0 && <span className="count">{value.length}</span>}
+      </summary>
+      <div className="check-list">
+        {skills.map((skill) => {
+          const isOn = value.includes(skill.id);
+          return (
+            <label key={skill.id} className="check" data-disabled={!isOn && isFull}>
+              <input
+                type="checkbox"
+                checked={isOn}
+                disabled={!isOn && isFull}
+                onChange={() =>
+                  onChange(isOn ? value.filter((v) => v !== skill.id) : [...value, skill.id])
+                }
+              />
+              <span className="check__label">{skill.name}</span>
+              <span className="check__hint">{skill.description}</span>
+            </label>
+          );
+        })}
+      </div>
+    </details>
   );
 }

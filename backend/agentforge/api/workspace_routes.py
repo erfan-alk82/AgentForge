@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -38,6 +39,7 @@ class GitOut(BaseModel):
     changed_files: int
     last_commit: dict[str, str] | None
     remote: str | None
+    repository_root: str | None
 
 
 class OverviewOut(BaseModel):
@@ -106,8 +108,8 @@ async def workspace_overview(workspace_id: str, services: ServicesDep) -> Overvi
             last_run_at=last,
             recent_runs=[RunOut.from_record(r) for r in recent],
         )
-    stats = await services.insights.stats(root)
-    git = await services.insights.git(root)
+    # Independent and both disk-bound: scan and ask git at the same time.
+    stats, git = await asyncio.gather(services.insights.stats(root), services.insights.git(root))
     return OverviewOut(
         exists=True,
         stats=StatsOut(

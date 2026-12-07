@@ -1,23 +1,48 @@
-import { useState, type FormEvent } from "react";
-import { Check, Folder, FolderPlus, Pencil, Trash2, X, XCircle } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  Check,
+  Folder,
+  FolderPlus,
+  GitPullRequest,
+  Pencil,
+  Search,
+  Star,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Workspace } from "../api/types";
+import { Drawer } from "../components/Drawer";
 import { FolderBrowser } from "../components/FolderBrowser";
+import { WorkspaceDetail } from "../components/WorkspaceDetail";
 import type { Resource } from "../hooks/useResource";
 import { relativeTime } from "../lib/format";
 
 type Props = { workspaces: Resource<Workspace[]>; roots: readonly string[] };
+const SEARCH_MIN = 6;
+
+function parentOf(path: string): string {
+  const parts = path.split(/[\\/]/);
+  parts.pop();
+  return parts.join(path.includes("\\") ? "\\" : "/") || path;
+}
 
 export function WorkspacesView({ workspaces, roots }: Props) {
   const [isBrowsing, setBrowsing] = useState(false);
+  const [isCloning, setCloning] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isRenaming, setRenaming] = useState(false);
+  const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const list = workspaces.data ?? [];
-
-  const add = async (path: string, name: string, create: boolean) => {
-    await api.createWorkspace({ name, path, create_folder: create });
-    setBrowsing(false);
-    await workspaces.reload();
-  };
+  const selected =
+    list.find((w) => w.id === selectedId) ?? list.find((w) => w.is_default) ?? list[0];
+  const needle = query.trim().toLowerCase();
+  const shown = needle
+    ? list.filter((w) => `${w.name} ${w.path}`.toLowerCase().includes(needle))
+    : list;
+  const defaultParent = roots[0] ?? parentOf(list.find((w) => w.is_default)?.path ?? "");
 
   const act = async (action: () => Promise<unknown>) => {
     setError(null);
@@ -29,13 +54,27 @@ export function WorkspacesView({ workspaces, roots }: Props) {
     }
   };
 
+  const add = async (path: string, name: string, create: boolean) => {
+    const created = await api.createWorkspace({ name, path, create_folder: create });
+    setBrowsing(false);
+    await workspaces.reload();
+    setSelectedId(created.id);
+  };
+
+  const forget = (workspace: Workspace) => {
+    const question = `Forget “${workspace.name}”? The folder and its files stay on disk.`;
+    if (!window.confirm(question)) return;
+    setSelectedId(null);
+    void act(() => api.deleteWorkspace(workspace.id));
+  };
+
   return (
-    <div className="page">
+    <div className="page page--wide">
       <header className="page__header">
         <div>
           <h1 className="page__title">Workspaces</h1>
           <p className="page__lede">
-            Folders the agent may work in. Each run is confined to one of them.
+            Folders the agents may work in. Each task is confined to one of them.
             {roots.length > 0 && (
               <>
                 {" "}
@@ -44,9 +83,14 @@ export function WorkspacesView({ workspaces, roots }: Props) {
             )}
           </p>
         </div>
-        <button type="button" className="btn btn--primary" onClick={() => setBrowsing(true)}>
-          <FolderPlus size={16} aria-hidden /> Add folder
-        </button>
+        <div className="page__actions">
+          <button type="button" className="btn" onClick={() => setCloning(true)}>
+            <GitPullRequest size={16} aria-hidden /> Clone from GitHub
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => setBrowsing(true)}>
+            <FolderPlus size={16} aria-hidden /> Add folder
+          </button>
+        </div>
       </header>
 
       {error && (
@@ -62,109 +106,257 @@ export function WorkspacesView({ workspaces, roots }: Props) {
       {workspaces.loading && !workspaces.data && <p className="working">Loading workspaces…</p>}
 
       {list.length > 0 && (
-        <ul className="provider-list">
-          {list.map((workspace) => (
-            <WorkspaceRow
-              key={workspace.id}
-              workspace={workspace}
-              onRename={(name) => act(() => api.renameWorkspace(workspace.id, name))}
-              onForget={() => {
-                const question = `Forget “${workspace.name}”? The folder and its files stay on disk.`;
-                if (window.confirm(question)) void act(() => api.deleteWorkspace(workspace.id));
-              }}
-            />
-          ))}
-        </ul>
+        <div className="ws-layout">
+          <nav className="ws-list" aria-label="Workspaces">
+            {list.length >= SEARCH_MIN && (
+              <div className="search-field">
+                <Search size={14} aria-hidden />
+                <label className="visually-hidden" htmlFor="ws-search">
+                  Filter workspaces
+                </label>
+                <input
+                  id="ws-search"
+                  type="search"
+                  className="input"
+                  placeholder="Filter"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+            )}
+            {shown.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                className="ws-list__item"
+                aria-current={selected?.id === w.id ? "true" : undefined}
+                onClick={() => {
+                  setSelectedId(w.id);
+                  setRenaming(false);
+                }}
+              >
+                <span className="ws-list__name">
+                  <Folder size={14} aria-hidden /> {w.name}
+                  {w.is_default && (
+                    <span className="tag tag--accent">
+                      <Star size={10} aria-hidden /> Default
+                    </span>
+                  )}
+                </span>
+                <span className="ws-list__meta">
+                  {w.last_used_at ? `Used ${relativeTime(w.last_used_at)}` : "Never used"}
+                </span>
+              </button>
+            ))}
+            {shown.length === 0 && <p className="sidebar__empty">No workspaces match.</p>}
+          </nav>
+
+          {selected && (
+            <div className="ws-main">
+              <div className="ws-actions">
+                {isRenaming ? (
+                  <RenameForm
+                    workspace={selected}
+                    onCancel={() => setRenaming(false)}
+                    onSave={async (name) => {
+                      await act(() => api.renameWorkspace(selected.id, name, selected.is_default));
+                      setRenaming(false);
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => setRenaming(true)}
+                    >
+                      <Pencil size={15} aria-hidden /> Rename
+                    </button>
+                    {!selected.is_default && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() =>
+                          void act(() => api.renameWorkspace(selected.id, selected.name, true))
+                        }
+                      >
+                        <Star size={15} aria-hidden /> Make default
+                      </button>
+                    )}
+                    {!selected.is_default && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--danger"
+                        onClick={() => forget(selected)}
+                      >
+                        <Trash2 size={15} aria-hidden /> Forget
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              <WorkspaceDetail key={selected.id} workspace={selected} />
+            </div>
+          )}
+        </div>
       )}
 
       <FolderBrowser isOpen={isBrowsing} onClose={() => setBrowsing(false)} onPick={add} />
+      <CloneDrawer
+        isOpen={isCloning}
+        defaultParent={defaultParent}
+        onClose={() => setCloning(false)}
+        onCloned={async (workspace) => {
+          setCloning(false);
+          await workspaces.reload();
+          setSelectedId(workspace.id);
+        }}
+      />
     </div>
   );
 }
 
-type RowProps = {
+function RenameForm({
+  workspace,
+  onSave,
+  onCancel,
+}: {
   workspace: Workspace;
-  onRename: (name: string) => Promise<void>;
-  onForget: () => void;
-};
-
-function WorkspaceRow({ workspace, onRename, onForget }: RowProps) {
-  const [isEditing, setEditing] = useState(false);
+  onSave: (name: string) => Promise<void>;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState(workspace.name);
+  return (
+    <form
+      className="inline-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) void onSave(name.trim());
+      }}
+    >
+      <label className="visually-hidden" htmlFor="ws-rename">
+        Workspace name
+      </label>
+      <input
+        id="ws-rename"
+        className="input"
+        value={name}
+        maxLength={80}
+        onChange={(e) => setName(e.target.value)}
+        autoFocus
+      />
+      <button type="submit" className="icon-btn" aria-label="Save name">
+        <Check size={16} aria-hidden />
+      </button>
+      <button type="button" className="icon-btn" aria-label="Cancel renaming" onClick={onCancel}>
+        <X size={16} aria-hidden />
+      </button>
+    </form>
+  );
+}
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) return;
-    await onRename(name.trim());
-    setEditing(false);
+function CloneDrawer({
+  isOpen,
+  defaultParent,
+  onClose,
+  onCloned,
+}: {
+  isOpen: boolean;
+  defaultParent: string;
+  onClose: () => void;
+  onCloned: (workspace: Workspace) => Promise<void>;
+}) {
+  const id = useId();
+  const [repo, setRepo] = useState("");
+  const [parent, setParent] = useState<string | null>(null);
+  const [folder, setFolder] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isWorking, setWorking] = useState(false);
+  const target = parent ?? defaultParent;
+
+  const clone = async () => {
+    if (!repo.trim()) {
+      setError("Enter a repository such as owner/name.");
+      return;
+    }
+    setWorking(true);
+    setError(null);
+    try {
+      const workspace = await api.cloneWorkspace({
+        repo: repo.trim(),
+        parent: target,
+        folder: folder.trim() || undefined,
+      });
+      setRepo("");
+      setFolder("");
+      await onCloned(workspace);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setWorking(false);
+    }
   };
 
-  const used = workspace.last_used_at ? `used ${relativeTime(workspace.last_used_at)}` : "never used";
-
   return (
-    <li className="provider-row">
-      {isEditing ? (
-        <form className="inline-edit" onSubmit={save}>
-          <label className="visually-hidden" htmlFor={`ws-${workspace.id}`}>
-            Workspace name
-          </label>
-          <input
-            id={`ws-${workspace.id}`}
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            autoFocus
-          />
-          <button type="submit" className="icon-btn" aria-label="Save name">
-            <Check size={16} aria-hidden />
+    <Drawer
+      isOpen={isOpen}
+      title="Clone from GitHub"
+      description="Download a repository into a new folder and add it as a workspace."
+      onClose={onClose}
+      onSubmit={() => void clone()}
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            Cancel
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Cancel renaming"
-            onClick={() => {
-              setName(workspace.name);
-              setEditing(false);
-            }}
-          >
-            <X size={16} aria-hidden />
+          <button type="submit" className="btn btn--primary" disabled={isWorking}>
+            {isWorking ? "Cloning…" : "Clone"}
           </button>
-        </form>
-      ) : (
-        <div>
-          <div className="provider-row__name">
-            <Folder size={14} aria-hidden /> {workspace.name}
-            {workspace.is_default && <span className="badge badge--quiet">Default</span>}
-          </div>
-          <div className="provider-row__meta">
-            <span className="mono">{workspace.path}</span>
-            <span>{used}</span>
-          </div>
-        </div>
+        </>
+      }
+    >
+      {error && (
+        <p className="notice notice--error" role="alert">
+          {error}
+        </p>
       )}
-      {!isEditing && (
-        <div className="provider-row__actions">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setEditing(true)}
-            aria-label={`Rename ${workspace.name}`}
-          >
-            <Pencil size={16} aria-hidden />
-          </button>
-          {!workspace.is_default && (
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={onForget}
-              aria-label={`Forget ${workspace.name}`}
-            >
-              <Trash2 size={16} aria-hidden />
-            </button>
-          )}
-        </div>
-      )}
-    </li>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-repo`}>
+          Repository
+        </label>
+        <input
+          id={`${id}-repo`}
+          className="input mono"
+          value={repo}
+          placeholder="owner/name or https://github.com/owner/name"
+          onChange={(e) => setRepo(e.target.value)}
+        />
+        <span className="field__hint">Private repositories need GitHub connected in Integrations.</span>
+      </div>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-parent`}>
+          Put it inside
+        </label>
+        <input
+          id={`${id}-parent`}
+          className="input mono"
+          value={target}
+          onChange={(e) => setParent(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-folder`}>
+          Folder name{" "}
+          <span className="field__hint">· optional, defaults to the repository name</span>
+        </label>
+        <input
+          id={`${id}-folder`}
+          className="input mono"
+          value={folder}
+          maxLength={100}
+          onChange={(e) => setFolder(e.target.value)}
+        />
+      </div>
+    </Drawer>
   );
 }

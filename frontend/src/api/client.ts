@@ -6,15 +6,25 @@ import type {
   Provider,
   ProviderInput,
   DirectoryListing,
+  FileList,
+  FilePreview,
+  FoundFiles,
   GitHubStatus,
   MonitoringSummary,
   Resources,
   Run,
   RunInput,
+  Skill,
+  SkillCatalog,
+  SkillInput,
+  SkillPreview,
   Status,
   Team,
   ToolInfo,
+  Workflow,
+  WorkflowInput,
   Workspace,
+  WorkspaceOverview,
 } from "./types";
 
 export class ApiError extends Error {
@@ -77,8 +87,18 @@ export const api = {
   listWorkspaces: () => request<Workspace[]>("/api/v1/workspaces"),
   createWorkspace: (input: { name: string; path: string; create_folder?: boolean }) =>
     request<Workspace>("/api/v1/workspaces", json("POST", input)),
-  renameWorkspace: (id: string, name: string) =>
-    request<Workspace>(`/api/v1/workspaces/${id}`, json("PATCH", { name })),
+  renameWorkspace: (id: string, name: string, isDefault = false) =>
+    request<Workspace>(`/api/v1/workspaces/${id}`, json("PATCH", { name, is_default: isDefault })),
+  cloneWorkspace: (input: { repo: string; parent: string; folder?: string; name?: string }) =>
+    request<Workspace>("/api/v1/workspaces/clone", json("POST", input)),
+  workspaceOverview: (id: string) =>
+    request<WorkspaceOverview>(`/api/v1/workspaces/${id}/overview`),
+  workspaceFiles: (id: string, path = "") =>
+    request<FileList>(`/api/v1/workspaces/${id}/files?path=${encodeURIComponent(path)}`),
+  workspaceFile: (id: string, path: string) =>
+    request<FilePreview>(`/api/v1/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
+  findInWorkspace: (id: string, query: string) =>
+    request<FoundFiles>(`/api/v1/workspaces/${id}/find?q=${encodeURIComponent(query)}`),
   deleteWorkspace: (id: string) => request<void>(`/api/v1/workspaces/${id}`, json("DELETE")),
   browseFolders: (path?: string) =>
     request<DirectoryListing>(
@@ -92,6 +112,26 @@ export const api = {
     request<Agent>(`/api/v1/agents/${id}`, json("PUT", input)),
   deleteAgent: (id: string) => request<void>(`/api/v1/agents/${id}`, json("DELETE")),
   getTeam: () => request<Team>("/api/v1/team"),
+
+  listWorkflows: () => request<Workflow[]>("/api/v1/workflows"),
+  createWorkflow: (input: WorkflowInput) =>
+    request<Workflow>("/api/v1/workflows", json("POST", input)),
+  updateWorkflow: (id: string, input: WorkflowInput) =>
+    request<Workflow>(`/api/v1/workflows/${id}`, json("PUT", input)),
+  deleteWorkflow: (id: string) => request<void>(`/api/v1/workflows/${id}`, json("DELETE")),
+  makeDefaultWorkflow: (id: string) =>
+    request<Workflow>(`/api/v1/workflows/${id}/default`, json("POST")),
+
+  listSkills: () => request<Skill[]>("/api/v1/skills"),
+  createSkill: (input: SkillInput) => request<Skill>("/api/v1/skills", json("POST", input)),
+  updateSkill: (id: string, input: SkillInput) =>
+    request<Skill>(`/api/v1/skills/${id}`, json("PUT", input)),
+  deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, json("DELETE")),
+  skillCatalog: (refresh = false) =>
+    request<SkillCatalog>(`/api/v1/skills/catalog${refresh ? "?refresh=true" : ""}`),
+  previewSkill: (name: string) =>
+    request<SkillPreview>(`/api/v1/skills/catalog/${encodeURIComponent(name)}`),
+  installSkill: (name: string) => request<Skill>("/api/v1/skills/install", json("POST", { name })),
   setTeam: (team: Team) => request<Team>("/api/v1/team", json("PUT", team)),
 
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),

@@ -7,6 +7,7 @@ export type Route =
   | { name: "agents" }
   | { name: "monitoring" }
   | { name: "integrations" }
+  | { name: "skills" }
   | { name: "run"; runId: string };
 
 export function parseHash(hash: string): Route {
@@ -18,6 +19,7 @@ export function parseHash(hash: string): Route {
   if (path === "/agents") return { name: "agents" };
   if (path === "/monitoring") return { name: "monitoring" };
   if (path === "/integrations") return { name: "integrations" };
+  if (path === "/skills") return { name: "skills" };
   return { name: "new" };
 }
 
@@ -28,6 +30,7 @@ export const routeHref = {
   agents: "#/agents",
   monitoring: "#/monitoring",
   integrations: "#/integrations",
+  skills: "#/skills",
   run: (id: string) => `#/runs/${id}`,
 };
 

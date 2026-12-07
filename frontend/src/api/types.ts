@@ -58,6 +58,9 @@ export interface Run {
   agents: RunAgent[];
   parent_run_id: string | null;
   context_run_ids: string[];
+  workflow_id: string | null;
+  workflow_name: string | null;
+  skills: string[];
 }
 
 export interface RunAgent {
@@ -67,6 +70,8 @@ export interface RunAgent {
   provider_id: string;
   provider_name: string;
   model: string;
+  node_id: string | null;
+  job: string;
 }
 
 export interface RunEvent {
@@ -112,6 +117,8 @@ export interface RunInput {
   agent_id?: string | null;
   parent_run_id?: string | null;
   context_run_ids?: string[];
+  workflow_id?: string | null;
+  skills?: string[];
 }
 
 export type AgentRole = "planner" | "executor" | "reviewer";
@@ -125,9 +132,115 @@ export interface Agent {
   tools: string[];
   max_steps: number;
   created_at: string;
+  description: string;
+  skills: string[];
 }
 
 export type AgentInput = Omit<Agent, "id" | "created_at">;
+
+export interface WorkflowNode {
+  id: string;
+  agent_id: string;
+  job: string;
+  x: number;
+  y: number;
+}
+
+export interface WorkflowEdge {
+  source: string;
+  target: string;
+}
+
+export interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  delegation: boolean;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type WorkflowInput = Pick<Workflow, "name" | "description" | "nodes" | "edges" | "delegation">;
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  body: string;
+  source: "ecc" | "custom" | string;
+  source_url: string | null;
+  installed_at: string;
+}
+
+export type SkillInput = Pick<Skill, "name" | "description" | "body">;
+
+export interface SkillCatalog {
+  repo: string;
+  ref: string;
+  url: string;
+  skills: { name: string; url: string; installed: boolean }[];
+}
+
+export interface SkillPreview {
+  name: string;
+  description: string;
+  body: string;
+  url: string;
+  installed: boolean;
+}
+
+export interface WorkspaceOverview {
+  exists: boolean;
+  stats: {
+    files: number;
+    dirs: number;
+    bytes: number;
+    extensions: { extension: string; files: number; bytes: number }[];
+    truncated: boolean;
+    engine: string;
+  } | null;
+  git: {
+    branch: string | null;
+    changed_files: number;
+    last_commit: { sha: string; subject: string; date: string } | null;
+    remote: string | null;
+    repository_root: string | null;
+  } | null;
+  run_count: number;
+  last_run_at: string | null;
+  recent_runs: Run[];
+}
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  kind: "dir" | "file";
+  size: number | null;
+  modified: string | null;
+}
+
+export interface FileList {
+  path: string;
+  entries: FileEntry[];
+  truncated: boolean;
+}
+
+export interface FilePreview {
+  path: string;
+  size: number;
+  text: string | null;
+  truncated: boolean;
+  binary: boolean;
+}
+
+export interface FoundFiles {
+  paths: string[];
+  truncated: boolean;
+  engine: string;
+}
 
 export type Team = Partial<Record<AgentRole, string>>;
 

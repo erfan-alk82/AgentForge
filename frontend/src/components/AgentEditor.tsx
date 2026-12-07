@@ -1,78 +1,71 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
-import { Lock, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Lock, Sparkles } from "lucide-react";
 import { errorMessage } from "../api/client";
-import type { Agent, AgentInput, AgentRole, Provider, ToolInfo } from "../api/types";
+import type { Agent, AgentInput, AgentRole, Provider, Skill, ToolInfo } from "../api/types";
+import { routeHref } from "../hooks/useHashRoute";
+import { Drawer } from "./Drawer";
 
 type Props = {
   /** The agent to edit, a blank draft for a new one, or null when closed. */
   agent: Agent | AgentInput | null;
   providers: readonly Provider[];
   tools: readonly ToolInfo[];
+  skills: readonly Skill[];
   onSave: (input: AgentInput) => Promise<void>;
   onClose: () => void;
 };
 
 const ROLES: { value: AgentRole; label: string; hint: string }[] = [
-  { value: "planner", label: "Planner", hint: "Breaks the task into steps. Always read-only." },
+  { value: "planner", label: "Planner", hint: "Breaks work into steps. Always read-only." },
   { value: "executor", label: "Executor", hint: "Does the work. Changes still need your approval." },
   { value: "reviewer", label: "Reviewer", hint: "Checks the result. Always read-only." },
 ];
 
 const READ_ONLY_ROLES = new Set<AgentRole>(["planner", "reviewer"]);
 
-export function AgentEditor({ agent, providers, tools, onSave, onClose }: Props) {
+function toInput(agent: Agent | AgentInput): AgentInput {
+  return {
+    name: agent.name,
+    role: agent.role,
+    provider_id: agent.provider_id,
+    instructions: agent.instructions,
+    tools: agent.tools,
+    max_steps: agent.max_steps,
+    description: agent.description ?? "",
+    skills: agent.skills ?? [],
+  };
+}
+
+const toggle = (list: readonly string[], item: string) =>
+  list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+
+export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }: Props) {
   const id = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<AgentInput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isNameInvalid, setNameInvalid] = useState(false);
   const [isSaving, setSaving] = useState(false);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (agent) {
-      setDraft({
-        name: agent.name,
-        role: agent.role,
-        provider_id: agent.provider_id,
-        instructions: agent.instructions,
-        tools: agent.tools,
-        max_steps: agent.max_steps,
-      });
-      setError(null);
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-    } else if (dialog.open) {
-      if (typeof dialog.close === "function") dialog.close();
-      else dialog.removeAttribute("open");
-    }
+    setDraft(agent ? toInput(agent) : null);
+    setError(null);
+    setNameInvalid(false);
   }, [agent]);
 
   const update = (patch: Partial<AgentInput>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const isReadOnly = draft ? READ_ONLY_ROLES.has(draft.role) : false;
+  const isExisting = agent !== null && "id" in agent;
 
-  const toggleTool = (name: string) =>
-    update({
-      tools: draft?.tools.includes(name)
-        ? draft.tools.filter((t) => t !== name)
-        : [...(draft?.tools ?? []), name],
-    });
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const save = async () => {
     if (!draft) return;
     if (!draft.name.trim()) {
-      setError("Give the agent a name.");
+      setNameInvalid(true);
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      await onSave({ ...draft, name: draft.name.trim() });
+      await onSave({ ...draft, name: draft.name.trim(), description: draft.description.trim() });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -81,35 +74,40 @@ export function AgentEditor({ agent, providers, tools, onSave, onClose }: Props)
   };
 
   const groups = [
-    { label: "Workspace", items: tools.filter((t) => !t.integration) },
-    { label: "GitHub", items: tools.filter((t) => t.integration === "github") },
+    { label: "Workspace tools", items: tools.filter((t) => !t.integration) },
+    { label: "GitHub tools", items: tools.filter((t) => t.integration === "github") },
   ];
-  const isExisting = agent !== null && "id" in agent;
 
-  return createPortal(
-    <dialog
-      ref={dialogRef}
-      className="dialog dialog--wide"
-      aria-labelledby={`${id}-title`}
+  return (
+    <Drawer
+      isOpen={draft !== null}
+      title={isExisting && agent ? `Edit ${agent.name}` : "New agent"}
+      description="Who this agent is, which model it uses and what it may touch."
       onClose={onClose}
-      onCancel={onClose}
+      onSubmit={() => void save()}
+      size="lg"
+      footer={
+        <>
+          <button type="button" className="btn btn--ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn--primary" disabled={isSaving}>
+            {isSaving ? "Saving…" : isExisting ? "Save changes" : "Create agent"}
+          </button>
+        </>
+      }
     >
       {draft && (
-        <form className="agent-form" onSubmit={submit} noValidate>
-          <header className="dialog__head">
-            <h2 className="dialog__title" id={`${id}-title`}>
-              {isExisting ? `Edit ${draft.name || "agent"}` : "New agent"}
-            </h2>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
-              <X size={18} aria-hidden />
-            </button>
-          </header>
-          <div className="agent-form__body">
-            {error && (
-              <p className="field__error" role="alert">
-                {error}
-              </p>
-            )}
+        <>
+          {error && (
+            <p className="notice notice--error" role="alert">
+              {error}
+            </p>
+          )}
+          <section className="form-section" aria-labelledby={`${id}-who`}>
+            <h3 className="form-section__title" id={`${id}-who`}>
+              Identity
+            </h3>
             <div className="form-grid">
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-name`}>
@@ -120,8 +118,18 @@ export function AgentEditor({ agent, providers, tools, onSave, onClose }: Props)
                   className="input"
                   value={draft.name}
                   maxLength={60}
-                  onChange={(e) => update({ name: e.target.value })}
+                  aria-invalid={isNameInvalid}
+                  aria-describedby={isNameInvalid ? `${id}-name-error` : undefined}
+                  onChange={(e) => {
+                    update({ name: e.target.value });
+                    setNameInvalid(false);
+                  }}
                 />
+                {isNameInvalid && (
+                  <span className="field__error" id={`${id}-name-error`}>
+                    Give the agent a name.
+                  </span>
+                )}
               </div>
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-role`}>
@@ -144,6 +152,27 @@ export function AgentEditor({ agent, providers, tools, onSave, onClose }: Props)
                   {ROLES.find((r) => r.value === draft.role)?.hint}
                 </span>
               </div>
+              <div className="field form-grid__full">
+                <label className="field__label" htmlFor={`${id}-description`}>
+                  Short description <span className="field__hint">· optional</span>
+                </label>
+                <input
+                  id={`${id}-description`}
+                  className="input"
+                  value={draft.description}
+                  maxLength={300}
+                  placeholder="e.g. Python backend specialist"
+                  onChange={(e) => update({ description: e.target.value })}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="form-section" aria-labelledby={`${id}-model`}>
+            <h3 className="form-section__title" id={`${id}-model`}>
+              Model and limits
+            </h3>
+            <div className="form-grid">
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-provider`}>
                   Model
@@ -192,42 +221,69 @@ export function AgentEditor({ agent, providers, tools, onSave, onClose }: Props)
                 />
               </div>
             </div>
-            {groups.map((group) => (
-              <fieldset key={group.label} className="toolset">
-                <legend className="field__label">{group.label} tools</legend>
+          </section>
+
+          <section className="form-section" aria-labelledby={`${id}-skills`}>
+            <h3 className="form-section__title" id={`${id}-skills`}>
+              Default skills
+            </h3>
+            {skills.length === 0 ? (
+              <p className="field__hint">
+                No skills installed yet. <a href={routeHref.skills}>Add skills from ECC</a> and they
+                show up here.
+              </p>
+            ) : (
+              <div className="check-list">
+                {skills.map((skill) => (
+                  <label key={skill.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={draft.skills.includes(skill.id)}
+                      onChange={() => update({ skills: toggle(draft.skills, skill.id) })}
+                    />
+                    <span className="check__label">
+                      <Sparkles size={13} aria-hidden /> {skill.name}
+                    </span>
+                    <span className="check__hint">{skill.description}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="field__hint">The agent sees these skills and loads one when it fits.</p>
+          </section>
+
+          {groups.map((group) => (
+            <section key={group.label} className="form-section" aria-label={group.label}>
+              <h3 className="form-section__title">{group.label}</h3>
+              <div className="check-list">
                 {group.items.map((tool) => {
                   const isLocked = isReadOnly && tool.requires_approval;
                   return (
-                    <label key={tool.name} className="toolset__item" data-disabled={isLocked}>
+                    <label key={tool.name} className="check" data-disabled={isLocked}>
                       <input
                         type="checkbox"
                         checked={!isLocked && draft.tools.includes(tool.name)}
                         disabled={isLocked}
-                        onChange={() => toggleTool(tool.name)}
+                        onChange={() => update({ tools: toggle(draft.tools, tool.name) })}
                       />
-                      <span className="mono">{tool.name}</span>
-                      {tool.requires_approval && (
-                        <span className="toolset__tag">
-                          <Lock size={11} aria-hidden /> {isLocked ? "not for this role" : "approval"}
-                        </span>
-                      )}
+                      <span className="check__label">
+                        <span className="mono">{tool.name}</span>
+                        {tool.requires_approval && (
+                          <span className="tag">
+                            <Lock size={11} aria-hidden />
+                            {isLocked ? "not for this role" : "needs approval"}
+                          </span>
+                        )}
+                      </span>
+                      <span className="check__hint">{tool.description}</span>
                     </label>
                   );
                 })}
-              </fieldset>
-            ))}
-          </div>
-          <footer className="dialog__foot">
-            <button type="button" className="btn btn--ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--primary" disabled={isSaving}>
-              {isSaving ? "Saving…" : "Save agent"}
-            </button>
-          </footer>
-        </form>
+              </div>
+            </section>
+          ))}
+        </>
       )}
-    </dialog>,
-    document.body,
+    </Drawer>
   );
 }

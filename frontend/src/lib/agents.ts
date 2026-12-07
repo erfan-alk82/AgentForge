@@ -11,6 +11,10 @@ export interface AgentState extends RunAgent {
   currentTitle: string | null;
 }
 
+/** The key events and roster entries share: the workflow step, else the role. */
+export const agentKey = (agent: { node_id?: string | null; role: string }): string =>
+  agent.node_id ?? agent.role;
+
 /** Combine a run's agent roster with its events into per-agent live state. */
 export function agentStates(
   roster: readonly RunAgent[],
@@ -19,7 +23,7 @@ export function agentStates(
 ): AgentState[] {
   const states = new Map<string, AgentState>(
     roster.map((agent) => [
-      agent.role,
+      agentKey(agent),
       {
         ...agent,
         activity: "waiting",
@@ -31,7 +35,8 @@ export function agentStates(
     ]),
   );
   for (const { type, data } of events) {
-    const state = typeof data.agent === "string" ? states.get(data.agent) : undefined;
+    const key = typeof data.node === "string" ? data.node : data.agent;
+    const state = typeof key === "string" ? states.get(key) : undefined;
     if (!state) continue;
     if (type === "agent.started") {
       state.activity = "working";

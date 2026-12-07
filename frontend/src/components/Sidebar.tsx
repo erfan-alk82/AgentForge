@@ -1,10 +1,48 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, Bot, Cable, FolderTree, Plug, Plus, Search, Users, X } from "lucide-react";
+import {
+  Activity,
+  Bot,
+  Cable,
+  FolderTree,
+  Plug,
+  Plus,
+  Search,
+  Sparkles,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import type { Run } from "../api/types";
 import type { Resource } from "../hooks/useResource";
 import { routeHref, type Route } from "../hooks/useHashRoute";
 import { firstLine, relativeTime, STATUS_LABEL } from "../lib/format";
 import { BrandMark } from "./BrandMark";
+
+type NavItem = { route: Route["name"]; href: string; label: string; Icon: LucideIcon };
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Work",
+    items: [
+      { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
+    ],
+  },
+  {
+    label: "Build",
+    items: [
+      { route: "agents", href: routeHref.agents, label: "Agents & workflows", Icon: Bot },
+      { route: "skills", href: routeHref.skills, label: "Skills", Icon: Sparkles },
+      { route: "providers", href: routeHref.providers, label: "AI providers", Icon: Cable },
+      { route: "integrations", href: routeHref.integrations, label: "Integrations", Icon: Plug },
+    ],
+  },
+  {
+    label: "Observe",
+    items: [
+      { route: "monitoring", href: routeHref.monitoring, label: "Monitoring", Icon: Activity },
+    ],
+  },
+];
 
 type Props = {
   route: Route;
@@ -38,50 +76,26 @@ export function Sidebar({ route, runs, isOpen, onClose }: Props) {
           <X size={18} aria-hidden />
         </button>
       </div>
-      <div className="sidebar__nav">
-        <a
-          className="nav-item"
-          href={routeHref.newTask}
-          aria-current={route.name === "new" ? "page" : undefined}
-        >
-          <Plus size={16} aria-hidden /> New task
-        </a>
-        <a
-          className="nav-item"
-          href={routeHref.providers}
-          aria-current={route.name === "providers" ? "page" : undefined}
-        >
-          <Cable size={16} aria-hidden /> AI providers
-        </a>
-        <a
-          className="nav-item"
-          href={routeHref.workspaces}
-          aria-current={route.name === "workspaces" ? "page" : undefined}
-        >
-          <FolderTree size={16} aria-hidden /> Workspaces
-        </a>
-        <a
-          className="nav-item"
-          href={routeHref.agents}
-          aria-current={route.name === "agents" ? "page" : undefined}
-        >
-          <Bot size={16} aria-hidden /> Agents
-        </a>
-        <a
-          className="nav-item"
-          href={routeHref.integrations}
-          aria-current={route.name === "integrations" ? "page" : undefined}
-        >
-          <Plug size={16} aria-hidden /> Integrations
-        </a>
-        <a
-          className="nav-item"
-          href={routeHref.monitoring}
-          aria-current={route.name === "monitoring" ? "page" : undefined}
-        >
-          <Activity size={16} aria-hidden /> Monitoring
-        </a>
-      </div>
+      <a className="btn btn--primary sidebar__new" href={routeHref.newTask}>
+        <Plus size={16} aria-hidden /> New task
+      </a>
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="sidebar__group">
+          <h2 className="sidebar__section-label">{group.label}</h2>
+          <div className="sidebar__nav">
+            {group.items.map(({ route: name, href, label, Icon }) => (
+              <a
+                key={name}
+                className="nav-item"
+                href={href}
+                aria-current={route.name === name ? "page" : undefined}
+              >
+                <Icon size={16} aria-hidden /> {label}
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
       <h2 className="sidebar__section-label" id="runs-heading">
         Runs
       </h2>
