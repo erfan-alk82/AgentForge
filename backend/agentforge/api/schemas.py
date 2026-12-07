@@ -125,6 +125,12 @@ class RunCreate(BaseModel):
     context_run_ids: list[str] = Field(
         default_factory=list, max_length=5, description="Earlier runs to use as context."
     )
+    workflow_id: str | None = Field(
+        default=None, max_length=64, description="Team mode: workflow to run; default if omitted."
+    )
+    skills: list[str] = Field(
+        default_factory=list, max_length=8, description="Installed skills to apply to this task."
+    )
     workspace: str | None = Field(
         default=None,
         max_length=1000,
@@ -148,6 +154,9 @@ class RunOut(BaseModel):
     agents: list[RunAgent]
     parent_run_id: str | None
     context_run_ids: list[str]
+    workflow_id: str | None
+    workflow_name: str | None
+    skills: list[str]
 
     @classmethod
     def from_record(cls, record: RunRecord) -> RunOut:
@@ -193,6 +202,7 @@ class WorkspaceCreate(BaseModel):
 
 class WorkspaceRename(BaseModel):
     name: WorkspaceName
+    is_default: bool = Field(default=False, description="Also make this the default workspace.")
 
 
 class WorkspaceOut(BaseModel):
@@ -225,8 +235,10 @@ class AgentIn(BaseModel):
     role: AgentRole
     provider_id: str | None = Field(default=None, max_length=64)
     instructions: str = Field(default="", max_length=4000)
-    tools: list[str] = Field(default_factory=list, max_length=20)
+    tools: list[str] = Field(default_factory=list, max_length=30)
     max_steps: int = Field(default=25, ge=1, le=100)
+    description: str = Field(default="", max_length=300)
+    skills: list[str] = Field(default_factory=list, max_length=12)
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -236,6 +248,8 @@ class AgentIn(BaseModel):
             self.instructions,
             self.tools,
             self.max_steps,
+            self.description,
+            self.skills,
         )
 
 
@@ -248,6 +262,8 @@ class AgentOut(BaseModel):
     tools: list[str]
     max_steps: int
     created_at: datetime
+    description: str
+    skills: list[str]
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:

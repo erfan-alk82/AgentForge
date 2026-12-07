@@ -74,6 +74,7 @@ class AgentLoop:
         tools: Sequence[Tool] = CORE_TOOLS,
         role_prompt: str = "",
         agent: str | None = None,
+        node: str | None = None,
         meter: UsageMeter | None = None,
     ) -> None:
         self._provider = provider
@@ -84,6 +85,7 @@ class AgentLoop:
         self._tools = {tool.name: tool for tool in tools}
         self._role_prompt = role_prompt
         self._agent = agent
+        self._tag = {"agent": agent, **({"node": node} if node else {})} if agent else {}
         self._meter = meter or UsageMeter()
 
     @property
@@ -92,7 +94,7 @@ class AgentLoop:
 
     async def _emit(self, kind: str, data: dict[str, Any]) -> None:
         # Tag events with the acting agent so the UI can show who did what.
-        await self._raw_emit(kind, {**data, "agent": self._agent} if self._agent else data)
+        await self._raw_emit(kind, {**data, **self._tag})
 
     async def run(self, task: str) -> str:
         messages = [

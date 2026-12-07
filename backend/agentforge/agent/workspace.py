@@ -17,6 +17,7 @@ from typing import Any
 
 from agentforge.agent.edits import apply_edit, unified_diff
 from agentforge.agent.errors import WorkspaceError
+from agentforge.agent.scan import FoundFiles, PythonScanner, Scanner
 from agentforge.agent.search import (
     PythonSearchEngine,
     SearchEngine,
@@ -60,12 +61,14 @@ class Workspace:
         max_output_chars: int,
         command_timeout_s: float,
         search_engine: SearchEngine | None = None,
+        scanner: Scanner | None = None,
         github: Any = None,
     ) -> None:
         self.root = root.resolve()
         self._max_output_chars = max_output_chars
         self._command_timeout_s = command_timeout_s
         self._search_engine: SearchEngine = search_engine or PythonSearchEngine()
+        self._scanner: Scanner = scanner or PythonScanner()
         # Integration clients used by integration tools (e.g. GitHubClient); None if absent.
         self.github = github
 
@@ -75,6 +78,11 @@ class Workspace:
 
     async def search(self, query: SearchQuery) -> SearchResult:
         return await asyncio.to_thread(self._search_engine.search, self.root, query)
+
+    async def find_files(self, pattern: str, max_results: int) -> FoundFiles:
+        return await asyncio.to_thread(
+            lambda: self._scanner.find(self.root, pattern, max_results=max_results)
+        )
 
     def resolve(self, relative: str) -> Path:
         candidate = (self.root / relative).resolve()

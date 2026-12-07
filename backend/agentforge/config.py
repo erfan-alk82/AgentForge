@@ -30,6 +30,10 @@ class Settings:
     # When non-empty, every workspace must live under one of these folders.
     workspace_roots: tuple[Path, ...] = ()
     github_api: str = "https://api.github.com"
+    # Skill catalogue (ECC, https://ecc.tools): a GitHub repo with skills/<name>/SKILL.md.
+    skills_repo: str = "affaan-m/ECC"
+    skills_ref: str = "main"
+    skills_raw_base: str = "https://raw.githubusercontent.com"
 
     @property
     def db_path(self) -> Path:
@@ -63,5 +67,8 @@ class Settings:
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
             github_api=env.get("AGENTFORGE_GITHUB_API", defaults.github_api),
+            skills_repo=env.get("AGENTFORGE_SKILLS_REPO", defaults.skills_repo),
+            skills_ref=env.get("AGENTFORGE_SKILLS_REF", defaults.skills_ref),
+            skills_raw_base=env.get("AGENTFORGE_SKILLS_RAW_BASE", defaults.skills_raw_base),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

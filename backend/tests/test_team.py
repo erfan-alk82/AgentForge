@@ -97,7 +97,7 @@ async def test_planner_and_reviewer_only_get_read_only_tools(tmp_path: Path) -> 
 
     await _run(tmp_path, model)
 
-    read_only = {"list_directory", "read_file", "search_files"}
+    read_only = {"list_directory", "read_file", "find_files", "search_files"}
     assert model.offered["planner"] == read_only
     assert model.offered["reviewer"] == read_only
     assert {"write_file", "edit_file", "run_command"} <= model.offered["executor"]

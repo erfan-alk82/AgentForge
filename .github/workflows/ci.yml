@@ -61,7 +61,7 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked --group rust
-          uv run --group rust pytest -q tests/test_search.py
+          uv run --group rust pytest -q tests/test_search.py tests/test_scan.py
           uv run --group rust python -c "from agentforge.agent.search import load_engine; assert load_engine().name == 'rust'"
 
   docker:

@@ -8,12 +8,16 @@ import httpx
 from fastapi import Request
 
 from agentforge.agent.run_manager import RunManager
+from agentforge.agent.scan import load_scanner
 from agentforge.agents_service import AgentService
 from agentforge.config import Settings
 from agentforge.github_service import GitHubService
 from agentforge.monitoring import MonitoringService
 from agentforge.provider_service import ProviderService
+from agentforge.skills_service import SkillService
 from agentforge.storage import Storage
+from agentforge.workflow_service import WorkflowService
+from agentforge.workspace_insights import WorkspaceInsights
 from agentforge.workspace_service import WorkspaceService
 
 
@@ -28,6 +32,9 @@ class Services:
     agents: AgentService
     monitoring: MonitoringService
     github: GitHubService
+    workflows: WorkflowService
+    skills: SkillService
+    insights: WorkspaceInsights
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -37,6 +44,7 @@ class Services:
         providers = ProviderService(
             storage, http, settings.provider_timeout_s, in_container=settings.in_container
         )
+        agents = AgentService(storage, providers)
         return cls(
             settings=settings,
             storage=storage,
@@ -44,7 +52,18 @@ class Services:
             providers=providers,
             runs=RunManager(storage, providers, settings, github),
             github=github,
-            agents=AgentService(storage, providers),
+            agents=agents,
+            workflows=WorkflowService(storage, agents),
+            skills=SkillService(
+                storage,
+                http,
+                github,
+                api_base=settings.github_api,
+                repo=settings.skills_repo,
+                ref=settings.skills_ref,
+                raw_base=settings.skills_raw_base,
+            ),
+            insights=WorkspaceInsights(load_scanner(settings.search_engine)),
             monitoring=MonitoringService(
                 storage,
                 {
@@ -66,6 +85,7 @@ class Services:
         await self.storage.fail_interrupted_runs()
         await self.workspaces.ensure_default()
         await self.agents.ensure_defaults()
+        await self.workflows.ensure_default()
 
     async def shutdown(self) -> None:
         await self.runs.shutdown()

@@ -36,7 +36,7 @@ from agentforge.api.schemas import (
 from agentforge.api.sse import stream_run_events
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
-from agentforge.models import ApprovalStatus
+from agentforge.models import ApprovalStatus, RunMode
 from agentforge.services import Services, get_services
 
 router = APIRouter()
@@ -111,21 +111,27 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
     # A continuation works in the same folder unless another one is chosen.
     raw_path = body.workspace or (parent.workspace if parent and not body.workspace_id else None)
     root, workspace = await services.workspaces.resolve_for_run(body.workspace_id, raw_path)
-    team = {role.value: agent for role, agent in (body.team or {}).items()}
-    assignments = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+    lineup = None
+    if body.mode is RunMode.TEAM and not body.team:
+        lineup = await services.workflows.resolve(body.workflow_id, body.provider_id)
+    if lineup is None:
+        team = {role.value: agent for role, agent in (body.team or {}).items()}
+        lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+    skills = await services.skills.get_many(list(dict.fromkeys(body.skills)))
     context_ids = ([parent.id] if parent else []) + [
         i for i in body.context_run_ids if not parent or i != parent.id
     ]
     context_runs = await load_context_runs(services.storage, context_ids)
     run = await services.runs.start(
         body.task,
-        assignments,
+        lineup,
         root,
         body.mode,
         provider_id=body.provider_id,
         context=build_context(context_runs, continues=parent),
         parent_run_id=parent.id if parent else None,
         context_run_ids=[r.id for r in context_runs],
+        skills=skills,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
@@ -189,13 +195,13 @@ async def decide_approval(
 # -- workspaces --------------------------------------------------------------
 
 
-def _default_path(services: Services) -> str:
-    return str(services.settings.default_workspace.resolve())
+async def _default_path(services: Services) -> str:
+    return (await services.workspaces.default()).path
 
 
 @router.get("/api/v1/workspaces", response_model=list[WorkspaceOut])
 async def list_workspaces(services: ServicesDep) -> list[WorkspaceOut]:
-    default = _default_path(services)
+    default = await _default_path(services)
     return [WorkspaceOut.from_record(w, default) for w in await services.workspaces.list()]
 
 
@@ -204,7 +210,7 @@ async def create_workspace(body: WorkspaceCreate, services: ServicesDep) -> Work
     record = await services.workspaces.create(
         body.name, body.path, create_folder=body.create_folder
     )
-    return WorkspaceOut.from_record(record, _default_path(services))
+    return WorkspaceOut.from_record(record, await _default_path(services))
 
 
 @router.patch("/api/v1/workspaces/{workspace_id}", response_model=WorkspaceOut)
@@ -212,14 +218,13 @@ async def rename_workspace(
     workspace_id: str, body: WorkspaceRename, services: ServicesDep
 ) -> WorkspaceOut:
     record = await services.workspaces.rename(workspace_id, body.name)
-    return WorkspaceOut.from_record(record, _default_path(services))
+    if body.is_default:
+        await services.workspaces.set_default(workspace_id)
+    return WorkspaceOut.from_record(record, await _default_path(services))
 
 
 @router.delete("/api/v1/workspaces/{workspace_id}", status_code=204)
 async def delete_workspace(workspace_id: str, services: ServicesDep) -> Response:
-    record = await services.workspaces.get(workspace_id)
-    if record.path == _default_path(services):
-        raise ConflictError("workspace_default", "The default workspace cannot be removed.")
     await services.workspaces.delete(workspace_id)
     return Response(status_code=204)
 

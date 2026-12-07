@@ -15,6 +15,7 @@ __all__ = ["CORE_TOOLS", "TOOLS", "TOOLS_BY_NAME", "Tool", "available_tools"]
 MAX_COMMAND_CHARS = 4000
 MAX_WRITE_CHARS = 1_000_000
 SEARCH_MAX_MATCHES = 100
+FIND_MAX_RESULTS = 200
 
 
 async def _list_directory(ws: Workspace, args: dict[str, Any]) -> str:
@@ -50,6 +51,21 @@ async def _edit_file(ws: Workspace, args: dict[str, Any]) -> str:
 
 async def _preview_edit(ws: Workspace, args: dict[str, Any]) -> str | None:
     return await ws.preview_edit(*_edit_args(args))
+
+
+async def _find_files(ws: Workspace, args: dict[str, Any]) -> str:
+    pattern = _string_arg(args, "pattern").strip()
+    if not pattern:
+        raise WorkspaceError("Give a file name pattern such as *.py or a part of a path.")
+    found = await ws.find_files(pattern, FIND_MAX_RESULTS)
+    if not found.paths:
+        return "No files match."
+    more = (
+        f"\n… more than {FIND_MAX_RESULTS} files match; narrow the pattern."
+        if found.truncated
+        else ""
+    )
+    return "\n".join(found.paths) + more
 
 
 async def _search_files(ws: Workspace, args: dict[str, Any]) -> str:
@@ -111,6 +127,24 @@ CORE_TOOLS: tuple[Tool, ...] = (
         },
         requires_approval=False,
         handler=_read_file,
+    ),
+    Tool(
+        name="find_files",
+        description=(
+            "Find files anywhere in the workspace by name. A pattern with * or ? matches file "
+            "names (e.g. *.py, test_*); other text matches part of the path (e.g. src/api). "
+            "Case-insensitive. Returns relative paths, sorted. Skips .git, node_modules, "
+            "virtualenvs and build output."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string", "description": "Name wildcard or path fragment."}
+            },
+            "required": ["pattern"],
+        },
+        requires_approval=False,
+        handler=_find_files,
     ),
     Tool(
         name="search_files",

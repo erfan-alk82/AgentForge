@@ -22,6 +22,8 @@ from agentforge.models import (
     RunEvent,
     RunRecord,
     RunStatus,
+    SkillRecord,
+    WorkflowRecord,
     WorkspaceRecord,
     utcnow,
 )
@@ -86,6 +88,25 @@ CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    nodes TEXT NOT NULL DEFAULT '[]',
+    edges TEXT NOT NULL DEFAULT '[]',
+    delegation INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS skills (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    body TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_url TEXT,
+    installed_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -96,14 +117,19 @@ CREATE TABLE IF NOT EXISTS workspaces (
 """
 
 RUN_LIST_LIMIT = 100
-# (column, definition) pairs added to `runs` after v0.1; applied to older databases.
-RUN_COLUMN_MIGRATIONS = (
-    ("input_tokens", "INTEGER NOT NULL DEFAULT 0"),
-    ("output_tokens", "INTEGER NOT NULL DEFAULT 0"),
-    ("mode", "TEXT NOT NULL DEFAULT 'single'"),
-    ("agents", "TEXT NOT NULL DEFAULT '[]'"),
-    ("parent_run_id", "TEXT"),
-    ("context_run_ids", "TEXT NOT NULL DEFAULT '[]'"),
+# (table, column, definition) added after v0.1; applied to older databases.
+COLUMN_MIGRATIONS = (
+    ("runs", "input_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("runs", "output_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("runs", "mode", "TEXT NOT NULL DEFAULT 'single'"),
+    ("runs", "agents", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "parent_run_id", "TEXT"),
+    ("runs", "context_run_ids", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "workflow_id", "TEXT"),
+    ("runs", "workflow_name", "TEXT"),
+    ("runs", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
+    ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -123,10 +149,10 @@ class Storage:
 
     def _migrate(self) -> None:
         """Add columns introduced after a database was created (additive only)."""
-        existing = {row["name"] for row in self._conn.execute("PRAGMA table_info(runs)")}
-        for column, ddl in RUN_COLUMN_MIGRATIONS:
+        for table, column, ddl in COLUMN_MIGRATIONS:
+            existing = {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in existing:
-                self._conn.execute(f"ALTER TABLE runs ADD COLUMN {column} {ddl}")
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
     def close(self) -> None:
         with self._lock:
@@ -190,8 +216,9 @@ class Storage:
     async def add_run(self, run: RunRecord) -> RunRecord:
         await self._run(
             "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
-            " created_at, updated_at, mode, agents, parent_run_id, context_run_ids)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
+            " workflow_id, workflow_name, skills)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run.id,
                 run.task,
@@ -206,6 +233,9 @@ class Storage:
                 json.dumps([agent.model_dump() for agent in run.agents]),
                 run.parent_run_id,
                 json.dumps(run.context_run_ids),
+                run.workflow_id,
+                run.workflow_name,
+                json.dumps(run.skills),
             ),
         )
         return run
@@ -380,7 +410,8 @@ class Storage:
 
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
         await self._run(
-            "INSERT OR REPLACE INTO agents VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO agents (id, name, role, provider_id, instructions, tools,"
+            " max_steps, created_at, description, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.name,
@@ -390,6 +421,8 @@ class Storage:
                 json.dumps(agent.tools),
                 agent.max_steps,
                 agent.created_at.isoformat(),
+                agent.description,
+                json.dumps(agent.skills),
             ),
         )
         return agent
@@ -413,6 +446,79 @@ class Storage:
         await self._run(
             "INSERT OR REPLACE INTO app_settings VALUES (?, ?)", (key, json.dumps(value))
         )
+
+    # -- workflows and skills ------------------------------------------------
+
+    async def save_workflow(self, workflow: WorkflowRecord) -> WorkflowRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO workflows VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                workflow.id,
+                workflow.name,
+                workflow.description,
+                json.dumps([node.model_dump() for node in workflow.nodes]),
+                json.dumps([edge.model_dump() for edge in workflow.edges]),
+                int(workflow.delegation),
+                workflow.created_at.isoformat(),
+                workflow.updated_at.isoformat(),
+            ),
+        )
+        return workflow
+
+    async def list_workflows(self) -> list[WorkflowRecord]:
+        rows = await self._run("SELECT * FROM workflows ORDER BY created_at")
+        return [_workflow_record(row) for row in rows]
+
+    async def get_workflow(self, workflow_id: str) -> WorkflowRecord | None:
+        rows = await self._run("SELECT * FROM workflows WHERE id=?", (workflow_id,))
+        return _workflow_record(rows[0]) if rows else None
+
+    async def delete_workflow(self, workflow_id: str) -> None:
+        await self._run("DELETE FROM workflows WHERE id=?", (workflow_id,))
+
+    async def save_skill(self, skill: SkillRecord) -> SkillRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO skills VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                skill.id,
+                skill.name,
+                skill.description,
+                skill.body,
+                skill.source,
+                skill.source_url,
+                skill.installed_at.isoformat(),
+            ),
+        )
+        return skill
+
+    async def list_skills(self) -> list[SkillRecord]:
+        rows = await self._run("SELECT * FROM skills ORDER BY name")
+        return [SkillRecord(**dict(row)) for row in rows]
+
+    async def get_skills(self, skill_ids: list[str]) -> list[SkillRecord]:
+        """Skills in the given order; unknown ids are skipped."""
+        if not skill_ids:
+            return []
+        marks = ", ".join("?" for _ in skill_ids)
+        rows = await self._run(f"SELECT * FROM skills WHERE id IN ({marks})", tuple(skill_ids))
+        found = {row["id"]: SkillRecord(**dict(row)) for row in rows}
+        return [found[i] for i in skill_ids if i in found]
+
+    async def delete_skill(self, skill_id: str) -> None:
+        await self._run("DELETE FROM skills WHERE id=?", (skill_id,))
+
+    async def runs_by_workspace(self) -> dict[str, tuple[int, str | None]]:
+        """Workspace path -> (number of runs, latest run time)."""
+        rows = await self._run(
+            "SELECT workspace, COUNT(*) AS n, MAX(created_at) AS last FROM runs GROUP BY workspace"
+        )
+        return {row["workspace"]: (row["n"], row["last"]) for row in rows}
+
+    async def list_runs_in_workspace(self, path: str, limit: int = 20) -> list[RunRecord]:
+        rows = await self._run(
+            "SELECT * FROM runs WHERE workspace=? ORDER BY created_at DESC LIMIT ?", (path, limit)
+        )
+        return [_run_record(row) for row in rows]
 
     # -- workspaces --------------------------------------------------------
 
@@ -469,10 +575,20 @@ def _run_record(row: sqlite3.Row) -> RunRecord:
     data = dict(row)
     data["agents"] = json.loads(data.get("agents") or "[]")
     data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
+    data["skills"] = json.loads(data.get("skills") or "[]")
     return RunRecord(**data)
+
+
+def _workflow_record(row: sqlite3.Row) -> WorkflowRecord:
+    data = dict(row)
+    data["nodes"] = json.loads(data["nodes"])
+    data["edges"] = json.loads(data["edges"])
+    data["delegation"] = bool(data["delegation"])
+    return WorkflowRecord(**data)
 
 
 def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data = dict(row)
     data["tools"] = json.loads(data["tools"])
+    data["skills"] = json.loads(data.get("skills") or "[]")
     return AgentRecord(**data)

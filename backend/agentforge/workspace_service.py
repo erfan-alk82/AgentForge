@@ -8,6 +8,10 @@ request must stay inside them. Browsing lists directories only, never files.
 from __future__ import annotations
 
 import asyncio
+import os
+import re
+import shutil
+import subprocess
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +22,9 @@ from agentforge.models import WorkspaceRecord, utcnow
 from agentforge.storage import Storage
 
 DEFAULT_WORKSPACE_NAME = "Default"
+DEFAULT_SETTING = "default_workspace"
+CLONE_TIMEOUT_S = 300.0
+FOLDER_NAME = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 MAX_BROWSE_ENTRIES = 500
 HIDDEN_PREFIX = "."
 
@@ -57,6 +64,40 @@ class WorkspaceService:
     async def list(self) -> list[WorkspaceRecord]:
         return await self._storage.list_workspaces()
 
+    async def default(self) -> WorkspaceRecord:
+        """The workspace used when a task names none: the user's choice, else the built-in one."""
+        chosen = await self._storage.get_setting(DEFAULT_SETTING)
+        record = await self._storage.get_workspace(chosen) if isinstance(chosen, str) else None
+        return record or await self.ensure_default()
+
+    async def set_default(self, workspace_id: str) -> WorkspaceRecord:
+        record = await self.get(workspace_id)
+        await self._storage.set_setting(DEFAULT_SETTING, record.id)
+        return record
+
+    async def clone(
+        self,
+        repo: str,
+        parent: str,
+        folder: str,
+        name: str,
+        git_env: dict[str, str] | None,
+    ) -> WorkspaceRecord:
+        """Clone a GitHub repository into `parent/folder` and save it as a workspace."""
+        if not FOLDER_NAME.match(folder) or folder in {".", ".."}:
+            raise AppError("invalid_folder", "Use letters, digits, dots, dashes or underscores.")
+        base = await self.resolve_path(parent)
+        target = base / folder
+        if target.exists():
+            raise ConflictError("folder_exists", f"{target} already exists.")
+        if shutil.which("git") is None:
+            raise AppError("git_missing", "Git is not installed on this computer.")
+        url = f"https://github.com/{repo}.git"
+        error = await asyncio.to_thread(_git_clone, url, target, git_env or {})
+        if error:
+            raise AppError("clone_failed", error)
+        return await self._add(name, target.resolve())
+
     async def get(self, workspace_id: str) -> WorkspaceRecord:
         record = await self._storage.get_workspace(workspace_id)
         if record is None:
@@ -76,7 +117,9 @@ class WorkspaceService:
 
     async def delete(self, workspace_id: str) -> None:
         """Forget a workspace. Files on disk are never touched."""
-        await self.get(workspace_id)
+        record = await self.get(workspace_id)
+        if record.id == (await self.default()).id:
+            raise ConflictError("workspace_default", "The default workspace cannot be removed.")
         await self._storage.delete_workspace(workspace_id)
 
     async def mark_used(self, workspace_id: str) -> None:
@@ -99,8 +142,8 @@ class WorkspaceService:
         if raw_path:
             path = await self.resolve_path(raw_path)
             return path, await self._storage.find_workspace_by_path(str(path))
-        record = await self.ensure_default()
-        return Path(record.path), record
+        record = await self.default()
+        return await self.resolve_path(record.path), record
 
     async def browse(self, raw_path: str | None) -> DirectoryListing:
         return await asyncio.to_thread(self._browse, raw_path)
@@ -167,6 +210,32 @@ class WorkspaceService:
         if parent == directory or directory in self._roots:
             return None
         return str(parent)
+
+
+def _git_clone(url: str, target: Path, git_env: dict[str, str]) -> str | None:
+    """Run `git clone`; return an error message (without secrets) or None."""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **git_env}
+    try:
+        done = subprocess.run(
+            ["git", "clone", "--quiet", url, str(target)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CLONE_TIMEOUT_S,
+            env=env,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(target, ignore_errors=True)
+        return "Cloning took too long and was stopped."
+    except OSError as exc:
+        return f"Could not run git: {exc.strerror or exc}"
+    if done.returncode != 0:
+        shutil.rmtree(target, ignore_errors=True)
+        detail = (done.stderr.strip().splitlines() or ["unknown error"])[-1]
+        return f"git clone failed: {detail[:300]}"
+    return None
 
 
 def _is_visible_dir(entry: Path) -> bool:

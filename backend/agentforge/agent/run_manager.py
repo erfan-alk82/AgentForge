@@ -9,12 +9,14 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from agentforge.agent.graph import GraphWorkflow, Stage
 from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
+from agentforge.agent.roles import Member
+from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
-from agentforge.agent.team import Member, TeamWorkflow
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
-from agentforge.agents_service import Assignment
+from agentforge.agents_service import Assignment, Lineup
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
@@ -25,10 +27,12 @@ from agentforge.models import (
     RunMode,
     RunRecord,
     RunStatus,
+    SkillRecord,
     utcnow,
 )
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
+from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage import Storage
 
 logger = logging.getLogger(__name__)
@@ -76,6 +80,7 @@ class RunManager:
         self._pending: dict[str, asyncio.Future[Decision]] = {}
         self.bus = EventBus()
         self.search_engine = load_engine(settings.search_engine)
+        self.scanner = load_scanner(settings.search_engine)
         logger.info("Workspace search engine: %s", self.search_engine.name)
 
     # -- public API -------------------------------------------------------
@@ -83,7 +88,7 @@ class RunManager:
     async def start(
         self,
         task: str,
-        assignments: list[Assignment],
+        lineup: Lineup,
         root: Path,
         mode: RunMode = RunMode.SINGLE,
         *,
@@ -91,11 +96,14 @@ class RunManager:
         context: str = "",
         parent_run_id: str | None = None,
         context_run_ids: list[str] | None = None,
+        skills: list[SkillRecord] | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
+        assignments = lineup.assignments
         github = await self._github.client() if self._github else None
         connected = frozenset({"github"} if github else set())
-        members = {a.role: self._member(a, connected) for a in assignments}
+        members = {a.key: await self._member(a, connected) for a in assignments}
+        context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
         now = utcnow()
         run = RunRecord(
             id=uuid.uuid4().hex,
@@ -110,6 +118,9 @@ class RunManager:
             agents=[a.snapshot() for a in assignments],
             parent_run_id=parent_run_id,
             context_run_ids=context_run_ids or [],
+            workflow_id=lineup.workflow_id,
+            workflow_name=lineup.workflow_name,
+            skills=[skill.id for skill in skills or []],
         )
         await self._storage.add_run(run)
         workspace_ = Workspace(
@@ -117,14 +128,21 @@ class RunManager:
             max_output_chars=self._settings.max_tool_output_chars,
             command_timeout_s=self._settings.command_timeout_s,
             search_engine=self.search_engine,
+            scanner=self.scanner,
             github=github,
         )
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
-        worker: AgentLoop | TeamWorkflow
+        worker: AgentLoop | GraphWorkflow
         if mode is RunMode.TEAM:
-            worker = TeamWorkflow(
-                members, workspace_, emit=emit, request_approval=approve, context=context
+            worker = GraphWorkflow(
+                _stages(assignments, members),
+                lineup.edges,
+                workspace_,
+                emit=emit,
+                request_approval=approve,
+                context=context,
+                delegation=lineup.delegation,
             )
         else:
             member = members["agent"]
@@ -140,7 +158,7 @@ class RunManager:
         self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
         return run
 
-    def _member(self, assignment: Assignment, connected: frozenset[str]) -> Member:
+    async def _member(self, assignment: Assignment, connected: frozenset[str]) -> Member:
         try:
             provider = self._providers.chat_provider(assignment.provider)
         except ProviderError as exc:
@@ -150,10 +168,18 @@ class RunManager:
             tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
         )
         tools = available_tools(configured, connected)
+        skills = await self._storage.get_skills(agent.skills) if agent else []
+        if skills:
+            tools = (*tools, read_skill_tool(skills))
+        instructions = "\n\n".join(
+            part
+            for part in (agent.instructions if agent else "", agent_skills_prompt(skills))
+            if part
+        )
         snapshot = assignment.snapshot()
         return Member(
             provider=provider,
-            instructions=agent.instructions if agent else "",
+            instructions=instructions,
             tools=tools,
             max_steps=min(agent.max_steps, self._settings.max_agent_steps)
             if agent
@@ -163,6 +189,7 @@ class RunManager:
                 "agent_name": snapshot.name,
                 "provider_name": snapshot.provider_name,
                 "model": snapshot.model,
+                **({"job": assignment.job} if assignment.job else {}),
             },
         )
 
@@ -208,7 +235,7 @@ class RunManager:
 
     # -- internals --------------------------------------------------------
 
-    async def _execute(self, run: RunRecord, loop: AgentLoop | TeamWorkflow) -> None:
+    async def _execute(self, run: RunRecord, loop: AgentLoop | GraphWorkflow) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
         try:
             outcome = await self._outcome(run, loop)
@@ -217,7 +244,7 @@ class RunManager:
             self._tasks.pop(run.id, None)
 
     async def _outcome(
-        self, run: RunRecord, loop: AgentLoop | TeamWorkflow
+        self, run: RunRecord, loop: AgentLoop | GraphWorkflow
     ) -> tuple[RunStatus, str, dict[str, Any]]:
         try:
             summary = await loop.run(run.task)
@@ -279,6 +306,17 @@ class RunManager:
             {"approval_id": approval.id, "approved": decision.approved, "reason": decision.reason},
         )
         return decision
+
+
+def _stages(assignments: list[Assignment], members: dict[str, Member]) -> list[Stage]:
+    """Workflow stages with unique display names (delegation addresses agents by name)."""
+    stages, seen = [], {}
+    for a in assignments:
+        name = a.agent.name if a.agent else a.role.title()
+        seen[name] = seen.get(name, 0) + 1
+        unique = name if seen[name] == 1 else f"{name} {seen[name]}"
+        stages.append(Stage(id=a.key, role=a.role, name=unique, member=members[a.key], job=a.job))
+    return stages
 
 
 def _single_prompt(instructions: str, context: str) -> str:

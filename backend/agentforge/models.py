@@ -68,6 +68,10 @@ class RunRecord(BaseModel):
     agents: list[RunAgent] = Field(default_factory=list)
     parent_run_id: str | None = None
     context_run_ids: list[str] = Field(default_factory=list)
+    workflow_id: str | None = None
+    workflow_name: str | None = None
+    # Skills the user attached to this task (ids); agents' own skills are in `agents`.
+    skills: list[str] = Field(default_factory=list)
 
 
 class RunEvent(BaseModel):
@@ -93,6 +97,8 @@ class AgentRecord(BaseModel):
     tools: list[str] = Field(default_factory=list)
     max_steps: int = 25
     created_at: datetime
+    description: str = ""
+    skills: list[str] = Field(default_factory=list)
 
 
 class RunAgent(BaseModel):
@@ -104,6 +110,50 @@ class RunAgent(BaseModel):
     provider_id: str
     provider_name: str
     model: str
+    # Workflow node this agent filled, and its job there (team runs).
+    node_id: str | None = None
+    job: str = ""
+
+
+class WorkflowNode(BaseModel):
+    id: str
+    agent_id: str
+    job: str = ""
+    # Position on the canvas; layout only, ignored by the runner.
+    x: float = 0
+    y: float = 0
+
+
+class WorkflowEdge(BaseModel):
+    source: str
+    target: str
+
+
+class WorkflowRecord(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    nodes: list[WorkflowNode] = Field(default_factory=list)
+    edges: list[WorkflowEdge] = Field(default_factory=list)
+    delegation: bool = True
+    created_at: datetime
+    updated_at: datetime
+
+    @property
+    def agent_ids(self) -> set[str]:
+        return {node.agent_id for node in self.nodes}
+
+
+class SkillRecord(BaseModel):
+    """Reusable guidance (a SKILL.md) agents can follow; from the ECC catalogue or the user."""
+
+    id: str
+    name: str
+    description: str
+    body: str = Field(repr=False)
+    source: str
+    source_url: str | None = None
+    installed_at: datetime
 
 
 class WorkspaceRecord(BaseModel):

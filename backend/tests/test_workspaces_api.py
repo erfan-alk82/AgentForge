@@ -138,3 +138,90 @@ def test_status_reports_roots(api: TestClient, roots: Path) -> None:
     status = api.get("/api/v1/status").json()
 
     assert status["workspace_roots"] == [str(roots.resolve())]
+
+
+def _workspace(api: TestClient, path: Path, name: str = "A") -> dict:
+    return api.post("/api/v1/workspaces", json={"name": name, "path": str(path)}).json()
+
+
+def test_choose_another_default_workspace(api: TestClient, roots: Path) -> None:
+    other = _workspace(api, roots / "project-b", "B")
+
+    chosen = api.patch(
+        f"/api/v1/workspaces/{other['id']}", json={"name": "B", "is_default": True}
+    ).json()
+    listed = {w["name"]: w["is_default"] for w in api.get("/api/v1/workspaces").json()}
+
+    assert chosen["is_default"] is True
+    assert listed == {"Default": False, "B": True}
+    assert api.delete(f"/api/v1/workspaces/{other['id']}").status_code == 409
+
+
+def test_overview_files_preview_and_find(api: TestClient, roots: Path) -> None:
+    project = roots / "project-a"
+    (project / "src" / "app.py").write_bytes(b"print('hi')\n")
+    (project / "logo.bin").write_bytes(b"\x00\x01\x02")
+    ws = _workspace(api, project)
+    base = f"/api/v1/workspaces/{ws['id']}"
+
+    overview = api.get(f"{base}/overview").json()
+    top = api.get(f"{base}/files").json()
+    nested = api.get(f"{base}/files", params={"path": "src"}).json()
+    text = api.get(f"{base}/file", params={"path": "src/app.py"}).json()
+    binary = api.get(f"{base}/file", params={"path": "logo.bin"}).json()
+    escape = api.get(f"{base}/file", params={"path": "../project-b"})
+    found = api.get(f"{base}/find", params={"q": "*.py"}).json()
+
+    assert overview["exists"] and overview["stats"]["files"] == 2
+    assert overview["stats"]["engine"] in ("python", "rust")
+    assert overview["run_count"] == 0 and overview["recent_runs"] == []
+    assert [(e["name"], e["kind"]) for e in top["entries"]] == [
+        ("src", "dir"),
+        ("logo.bin", "file"),
+    ]
+    assert [e["path"] for e in nested["entries"]] == ["src/app.py"]
+    assert text["text"] == "print('hi')\n" and not text["binary"]
+    assert binary["binary"] and binary["text"] is None
+    assert escape.status_code == 403
+    assert found["paths"] == ["src/app.py"]
+
+
+def test_overview_counts_runs_in_the_workspace(api: TestClient, roots: Path) -> None:
+    ws = _workspace(api, roots / "project-a")
+    provider = api.post(
+        "/api/v1/providers",
+        json={"name": "L", "kind": "openai_compatible", "base_url": "http://l/v1", "model": "m"},
+    ).json()["id"]
+    run = api.post(
+        "/api/v1/runs", json={"task": "hi", "provider_id": provider, "workspace_id": ws["id"]}
+    ).json()
+    for _ in range(200):
+        if api.get(f"/api/v1/runs/{run['id']}").json()["status"] == "completed":
+            break
+
+    overview = api.get(f"/api/v1/workspaces/{ws['id']}/overview").json()
+
+    assert overview["run_count"] == 1
+    assert overview["recent_runs"][0]["id"] == run["id"]
+
+
+def test_clone_validates_repo_and_destination(api: TestClient, roots: Path) -> None:
+    bad_repo = api.post(
+        "/api/v1/workspaces/clone", json={"repo": "not a repo", "parent": str(roots)}
+    )
+    outside = api.post(
+        "/api/v1/workspaces/clone", json={"repo": "octo/hello", "parent": str(roots.parent)}
+    )
+    exists = api.post(
+        "/api/v1/workspaces/clone",
+        json={"repo": "octo/project-a", "parent": str(roots)},
+    )
+    bad_folder = api.post(
+        "/api/v1/workspaces/clone",
+        json={"repo": "octo/hello", "parent": str(roots), "folder": "../x"},
+    )
+
+    assert bad_repo.status_code == 400
+    assert outside.status_code == 400
+    assert exists.status_code == 409
+    assert bad_folder.status_code == 400

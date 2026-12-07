@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentforge import __version__
-from agentforge.api import routes
+from agentforge.api import routes, workflow_routes, workspace_routes
 from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.services import Services
@@ -64,6 +64,8 @@ def create_app(
         return _error_response(422, "validation_error", "; ".join(problems) or "Invalid request.")
 
     app.include_router(routes.router)
+    app.include_router(workflow_routes.router)
+    app.include_router(workspace_routes.router)
     return app
 
 

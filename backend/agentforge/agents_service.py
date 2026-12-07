@@ -10,7 +10,7 @@ still needs the user's approval (see agent/team.py and agent/loop.py).
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
 from agentforge.errors import AppError, ConflictError, NotFoundError
@@ -19,6 +19,7 @@ from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
 
 TEAM_SETTING = "team"
+CLASSIC_EDGES = (("planner", "executor"), ("executor", "reviewer"))
 ALL_TOOLS = [tool.name for tool in TOOLS]
 READ_ONLY_TOOLS = [tool.name for tool in TOOLS if not tool.requires_approval]
 
@@ -37,15 +38,23 @@ class AgentInput:
     instructions: str
     tools: list[str]
     max_steps: int
+    description: str = ""
+    skills: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class Assignment:
-    """Who fills a role in one run, and with which provider."""
+    """Who fills a role (or workflow node) in one run, and with which provider."""
 
     role: str
     agent: AgentRecord | None
     provider: ProviderRecord
+    node_id: str | None = None
+    job: str = ""
+
+    @property
+    def key(self) -> str:
+        return self.node_id or self.role
 
     def snapshot(self) -> RunAgent:
         return RunAgent(
@@ -55,7 +64,20 @@ class Assignment:
             provider_id=self.provider.id,
             provider_name=self.provider.name,
             model=self.provider.model,
+            node_id=self.node_id,
+            job=self.job,
         )
+
+
+@dataclass(frozen=True)
+class Lineup:
+    """Everything a run needs to know about who works and in which order."""
+
+    assignments: list[Assignment]
+    edges: list[tuple[str, str]] = field(default_factory=list)
+    delegation: bool = False
+    workflow_id: str | None = None
+    workflow_name: str | None = None
 
 
 class AgentService:
@@ -67,7 +89,7 @@ class AgentService:
         if await self._storage.list_agents():
             return
         for name, role, tools, instructions in DEFAULT_AGENTS:
-            await self._save(None, AgentInput(name, role, None, instructions, tools, 25))
+            await self._save(None, AgentInput(name, role, None, instructions, tools, 25, ""))
         await self.set_team({})
 
     async def list(self) -> list[AgentRecord]:
@@ -96,6 +118,13 @@ class AgentService:
         if (await self.get_team()).get(agent.role.value) == agent_id:
             raise ConflictError(
                 "agent_in_team", "This agent fills a team role. Assign another agent first."
+            )
+        flows = [w.name for w in await self._storage.list_workflows() if agent_id in w.agent_ids]
+        if flows:
+            raise ConflictError(
+                "agent_in_workflow",
+                f"{agent.name} is used in {', '.join(flows)}. "
+                "Remove it from those workflows first.",
             )
         await self._storage.delete_agent(agent_id)
 
@@ -129,11 +158,11 @@ class AgentService:
         default_provider_id: str,
         agent_id: str | None,
         team_override: dict[str, str] | None,
-    ) -> list[Assignment]:
-        """Decide which agent and provider fills each role of a run."""
+    ) -> Lineup:
+        """Decide which agent and provider fills each role of a single or classic team run."""
         if mode is RunMode.SINGLE:
             agent = await self.get(agent_id) if agent_id else None
-            return [await self._assign("agent", agent, default_provider_id)]
+            return Lineup([await self.assign("agent", agent, default_provider_id)])
         team = {**(await self.get_team()), **(team_override or {})}
         assignments = []
         for role in AgentRole:
@@ -142,16 +171,23 @@ class AgentService:
             agent = await self.get(team[role.value])
             if agent.role != role:
                 raise AppError("agent_wrong_role", f"{agent.name} is not a {role}.")
-            assignments.append(await self._assign(role.value, agent, default_provider_id))
-        return assignments
+            assignments.append(await self.assign(role.value, agent, default_provider_id))
+        return Lineup(assignments, edges=list(CLASSIC_EDGES))
 
-    # -- internals ------------------------------------------------------------
-
-    async def _assign(
-        self, role: str, agent: AgentRecord | None, default_provider_id: str
+    async def assign(
+        self,
+        role: str,
+        agent: AgentRecord | None,
+        default_provider_id: str,
+        *,
+        node_id: str | None = None,
+        job: str = "",
     ) -> Assignment:
         provider_id = (agent.provider_id if agent else None) or default_provider_id
-        return Assignment(role, agent, await self._providers.get(provider_id))
+        provider = await self._providers.get(provider_id)
+        return Assignment(role, agent, provider, node_id=node_id, job=job)
+
+    # -- internals ------------------------------------------------------------
 
     async def _save(self, current: AgentRecord | None, data: AgentInput) -> AgentRecord:
         unknown = sorted(set(data.tools) - TOOLS_BY_NAME.keys())
@@ -159,6 +195,9 @@ class AgentService:
             raise AppError("unknown_tools", f"Unknown tools: {', '.join(unknown)}.")
         if data.provider_id:
             await self._providers.get(data.provider_id)
+        missing = set(data.skills) - {s.id for s in await self._storage.get_skills(data.skills)}
+        if missing:
+            raise AppError("unknown_skills", f"Unknown skills: {', '.join(sorted(missing))}.")
         record = AgentRecord(
             id=current.id if current else uuid.uuid4().hex,
             name=data.name,
@@ -169,5 +208,7 @@ class AgentService:
             tools=[name for name in ALL_TOOLS if name in data.tools],
             max_steps=data.max_steps,
             created_at=current.created_at if current else utcnow(),
+            description=data.description,
+            skills=list(dict.fromkeys(data.skills)),
         )
         return await self._storage.save_agent(record)
