@@ -1,6 +1,6 @@
 // Mirrors backend/agentforge/api/schemas.py. Keep in sync with the OpenAPI schema.
 
-export type ProviderKind = "openai_compatible" | "anthropic";
+export type ProviderKind = "openai_compatible" | "anthropic" | "litellm";
 
 export type RunMode = "single" | "team";
 export type PermissionMode = "ask" | "auto" | "off";
@@ -22,6 +22,8 @@ export interface Status {
   default_workspace: string;
   in_container: boolean;
   workspace_roots: string[];
+  /** The optional LiteLLM adapter is installed on the server. */
+  litellm_available: boolean;
 }
 
 export interface Provider {

@@ -37,6 +37,7 @@ from agentforge.api.sse import stream_run_events
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
 from agentforge.models import ApprovalStatus, Permissions, RunMode
+from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
 from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
 
@@ -58,6 +59,7 @@ async def status(services: ServicesDep) -> StatusResponse:
         default_workspace=str(services.settings.default_workspace.resolve()),
         in_container=services.settings.in_container,
         workspace_roots=[str(root) for root in services.workspaces.roots],
+        litellm_available=litellm_available(),
     )
 
 
