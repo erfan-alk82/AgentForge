@@ -20,6 +20,7 @@ from agentforge.models import (
     ApprovalStatus,
     ChatMessageRecord,
     ChatRecord,
+    McpServerRecord,
     ProviderRecord,
     RunEvent,
     RunRecord,
@@ -136,6 +137,18 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     output_tokens INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, created_at);
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL,
+    args TEXT NOT NULL DEFAULT '[]',
+    env TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    tools TEXT NOT NULL DEFAULT '[]',
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -633,6 +646,37 @@ class Storage:
         )
         return [ChatMessageRecord(**dict(row)) for row in rows]
 
+    # -- MCP servers ---------------------------------------------------------
+
+    async def save_mcp_server(self, server: McpServerRecord) -> McpServerRecord:
+        await self._run(
+            "INSERT OR REPLACE INTO mcp_servers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                server.id,
+                server.name,
+                server.command,
+                json.dumps(server.args),
+                json.dumps(server.env),
+                int(server.enabled),
+                json.dumps([tool.model_dump() for tool in server.tools]),
+                server.last_error,
+                server.created_at.isoformat(),
+                server.updated_at.isoformat(),
+            ),
+        )
+        return server
+
+    async def list_mcp_servers(self) -> list[McpServerRecord]:
+        rows = await self._run("SELECT * FROM mcp_servers ORDER BY created_at")
+        return [_mcp_record(row) for row in rows]
+
+    async def get_mcp_server(self, server_id: str) -> McpServerRecord | None:
+        rows = await self._run("SELECT * FROM mcp_servers WHERE id=?", (server_id,))
+        return _mcp_record(rows[0]) if rows else None
+
+    async def delete_mcp_server(self, server_id: str) -> None:
+        await self._run("DELETE FROM mcp_servers WHERE id=?", (server_id,))
+
     # -- workspaces --------------------------------------------------------
 
     async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
@@ -693,6 +737,14 @@ def _run_record(row: sqlite3.Row) -> RunRecord:
     data["permissions"] = json.loads(data.get("permissions") or "{}")
     data["edges"] = json.loads(data.get("edges") or "[]")
     return RunRecord(**data)
+
+
+def _mcp_record(row: sqlite3.Row) -> McpServerRecord:
+    data = dict(row)
+    for key in ("args", "env", "tools"):
+        data[key] = json.loads(data[key])
+    data["enabled"] = bool(data["enabled"])
+    return McpServerRecord(**data)
 
 
 def _workflow_record(row: sqlite3.Row) -> WorkflowRecord:

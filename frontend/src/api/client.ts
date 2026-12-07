@@ -14,6 +14,9 @@ import type {
   FilePreview,
   FoundFiles,
   GitHubStatus,
+  McpServer,
+  McpServerInput,
+  McpToolMode,
   MonitoringSummary,
   Resources,
   Run,
@@ -156,6 +159,17 @@ export const api = {
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),
   githubDisconnect: () => request<void>("/api/v1/integrations/github", json("DELETE")),
+
+  listMcpServers: () => request<McpServer[]>("/api/v1/mcp/servers"),
+  createMcpServer: (input: McpServerInput) =>
+    request<McpServer>("/api/v1/mcp/servers", json("POST", input)),
+  updateMcpServer: (id: string, input: McpServerInput) =>
+    request<McpServer>(`/api/v1/mcp/servers/${id}`, json("PUT", input)),
+  deleteMcpServer: (id: string) => request<void>(`/api/v1/mcp/servers/${id}`, json("DELETE")),
+  discoverMcpTools: (id: string) =>
+    request<McpServer>(`/api/v1/mcp/servers/${id}/discover`, json("POST")),
+  setMcpToolModes: (id: string, modes: Record<string, McpToolMode>) =>
+    request<McpServer>(`/api/v1/mcp/servers/${id}/tools`, json("PUT", { modes })),
 
   monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
   resources: () => request<Resources>("/api/v1/monitoring/resources"),

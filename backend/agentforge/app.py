@@ -12,7 +12,14 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentforge import __version__
-from agentforge.api import chat_routes, routes, skill_routes, workflow_routes, workspace_routes
+from agentforge.api import (
+    chat_routes,
+    mcp_routes,
+    routes,
+    skill_routes,
+    workflow_routes,
+    workspace_routes,
+)
 from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.services import Services
@@ -68,6 +75,7 @@ def create_app(
     app.include_router(workspace_routes.router)
     app.include_router(chat_routes.router)
     app.include_router(skill_routes.router)
+    app.include_router(mcp_routes.router)
     return app
 
 

@@ -57,7 +57,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Human approval service.
 - [ ] Audited command execution with explicit policy. [#17](https://github.com/erfan-alk82/AgentForge/issues/17)
 - [ ] SQLite-backed run metadata and memory (now the memory graph engine). [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
-- [ ] MCP integration behind explicit permissions. [#18](https://github.com/erfan-alk82/AgentForge/issues/18)
+- [x] MCP integration behind explicit permissions (stdio servers). [#18](https://github.com/erfan-alk82/AgentForge/issues/18)
 - [ ] Tool execution isolation design and threat model. [#19](https://github.com/erfan-alk82/AgentForge/issues/19)
 
 ## v0.5.0 — React dashboard
