@@ -83,14 +83,22 @@ class OpenAICompatibleProvider:
             self._client, self._url, headers=headers, payload=payload, timeout_s=self._timeout_s
         )
         async for event in events:
-            choices = event.get("choices") or []
-            first = choices[0] if choices and isinstance(choices[0], dict) else {}
-            delta = first.get("delta")
-            text = delta.get("content") if isinstance(delta, dict) else None
-            if isinstance(text, str) and text:
-                yield StreamChunk(text=text)
-            if isinstance(event.get("usage"), dict):
-                yield StreamChunk(usage=usage_from(event, "prompt_tokens", "completion_tokens"))
+            for chunk in stream_chunks(event):
+                yield chunk
+
+
+def stream_chunks(event: dict[str, Any]) -> list[StreamChunk]:
+    """Text and usage from one OpenAI-format streaming chunk (shared with LiteLLM)."""
+    chunks: list[StreamChunk] = []
+    choices = event.get("choices") or []
+    first = choices[0] if choices and isinstance(choices[0], dict) else {}
+    delta = first.get("delta")
+    text = delta.get("content") if isinstance(delta, dict) else None
+    if isinstance(text, str) and text:
+        chunks.append(StreamChunk(text=text))
+    if isinstance(event.get("usage"), dict):
+        chunks.append(StreamChunk(usage=usage_from(event, "prompt_tokens", "completion_tokens")))
+    return chunks
 
 
 def _tool_to_wire(tool: ToolSpec) -> dict[str, Any]:

@@ -62,6 +62,7 @@ export function App() {
           <ProvidersView
             providers={providers}
             inContainer={status.data?.in_container ?? false}
+            litellmAvailable={status.data?.litellm_available ?? false}
             onChange={() => void status.reload()}
           />
         )}

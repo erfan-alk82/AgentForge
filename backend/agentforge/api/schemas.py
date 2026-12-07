@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from agentforge.agents_service import AgentInput
 from agentforge.models import (
@@ -25,6 +25,7 @@ from agentforge.models import (
 from agentforge.provider_service import ProviderInput
 
 API_KEY_HINT_CHARS = 4
+MIN_BASE_URL_CHARS = 8
 
 
 def _http_url(value: str) -> str:
@@ -35,11 +36,6 @@ def _http_url(value: str) -> str:
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 ModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-BaseUrl = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=8, max_length=500),
-    AfterValidator(_http_url),
-]
 ApiKey = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
@@ -53,14 +49,27 @@ class StatusResponse(BaseModel):
     default_workspace: str
     in_container: bool = Field(description="True when the API runs inside Docker.")
     workspace_roots: list[str] = Field(description="Folders workspaces must live in, if any.")
+    litellm_available: bool = Field(
+        default=False, description="True when the optional LiteLLM adapter is installed."
+    )
 
 
 class ProviderCreate(BaseModel):
     name: Name
     kind: ProviderKind
-    base_url: BaseUrl
+    # Required except for LiteLLM, where the model name usually selects the service.
+    base_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     model: ModelId
     api_key: ApiKey | None = None
+
+    @model_validator(mode="after")
+    def _check_base_url(self) -> ProviderCreate:
+        if self.kind is ProviderKind.LITELLM and not self.base_url:
+            return self
+        if len(self.base_url) < MIN_BASE_URL_CHARS:
+            raise ValueError("base_url is required for this provider kind")
+        _http_url(self.base_url)
+        return self
 
     def to_input(self) -> ProviderInput:
         return ProviderInput(self.name, self.kind, self.base_url, self.model, self.api_key)

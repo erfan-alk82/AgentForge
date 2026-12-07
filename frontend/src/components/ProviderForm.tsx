@@ -13,6 +13,7 @@ export const PRESETS: Record<string, Preset> = {
   groq: { label: "Groq", kind: "openai_compatible", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", needsKey: true },
   ollama: { label: "Ollama (local)", kind: "openai_compatible", baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b", needsKey: false },
   lmstudio: { label: "LM Studio (local)", kind: "openai_compatible", baseUrl: "http://localhost:1234/v1", model: "local-model", needsKey: false },
+  litellm: { label: "LiteLLM (Gemini, Bedrock, Mistral, …)", kind: "litellm", baseUrl: "", model: "gemini/gemini-2.0-flash", needsKey: true },
   custom: { label: "Custom OpenAI-compatible", kind: "openai_compatible", baseUrl: "", model: "", needsKey: false },
 };
 
@@ -24,21 +25,25 @@ export function presetBaseUrl(preset: Preset, inContainer: boolean): string {
 type Props = {
   editing: Provider | null;
   inContainer: boolean;
+  /** Whether the server has the optional LiteLLM adapter installed. */
+  litellmAvailable?: boolean;
   onSubmit: (input: ProviderInput) => Promise<void>;
   onCancel?: () => void;
 };
 
 type Errors = Partial<Record<"name" | "base_url" | "model" | "form", string>>;
 
-function validate(name: string, baseUrl: string, model: string): Errors {
+export function validate(name: string, baseUrl: string, model: string, kind: ProviderKind): Errors {
   const errors: Errors = {};
   if (!name.trim()) errors.name = "Give this connection a name.";
-  if (!/^https?:\/\/\S+$/.test(baseUrl.trim())) errors.base_url = "Use a full http:// or https:// URL.";
+  // LiteLLM usually needs no base URL: the model name selects the service.
+  const isOptional = kind === "litellm" && !baseUrl.trim();
+  if (!isOptional && !/^https?:\/\/\S+$/.test(baseUrl.trim())) errors.base_url = "Use a full http:// or https:// URL.";
   if (!model.trim()) errors.model = "Enter the model ID to use.";
   return errors;
 }
 
-export function ProviderForm({ editing, inContainer, onSubmit, onCancel }: Props) {
+export function ProviderForm({ editing, inContainer, onSubmit, onCancel, litellmAvailable = true }: Props) {
   const id = useId();
   const [presetKey, setPresetKey] = useState(editing ? "custom" : "openai");
   const preset = PRESETS[presetKey];
@@ -61,7 +66,7 @@ export function ProviderForm({ editing, inContainer, onSubmit, onCancel }: Props
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const found = validate(name, baseUrl, model);
+    const found = validate(name, baseUrl, model, kind);
     setErrors(found);
     if (Object.keys(found).length) return;
     setSaving(true);
@@ -107,12 +112,30 @@ export function ProviderForm({ editing, inContainer, onSubmit, onCancel }: Props
           <select id={`${id}-kind`} className="select" value={kind} onChange={(e) => setKind(e.target.value as ProviderKind)}>
             <option value="openai_compatible">OpenAI-compatible</option>
             <option value="anthropic">Anthropic Messages</option>
+            <option value="litellm">LiteLLM (any provider)</option>
           </select>
         </Field>
-        <Field id={`${id}-url`} label="Base URL" error={errors.base_url} className="form-grid__full">
+        {kind === "litellm" && !litellmAvailable && (
+          <div className="notice notice--error form-grid__full" role="alert">
+            <AlertCircle size={16} aria-hidden /> LiteLLM is not installed on the server. In
+            backend/, run <code>uv sync --group litellm</code> and restart AgentForge.
+          </div>
+        )}
+        <Field
+          id={`${id}-url`}
+          label={kind === "litellm" ? "Base URL (optional)" : "Base URL"}
+          hint={kind === "litellm" ? "Only for a proxy or self-hosted endpoint." : undefined}
+          error={errors.base_url}
+          className="form-grid__full"
+        >
           <input id={`${id}-url`} className="input mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.base_url)} aria-describedby={errors.base_url ? `${id}-url-error` : undefined} />
         </Field>
-        <Field id={`${id}-model`} label="Model" error={errors.model}>
+        <Field
+          id={`${id}-model`}
+          label="Model"
+          hint={kind === "litellm" ? "provider/model, e.g. gemini/gemini-2.0-flash, mistral/mistral-large-latest" : undefined}
+          error={errors.model}
+        >
           <input id={`${id}-model`} className="input mono" value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : undefined} />
         </Field>
         <Field id={`${id}-key`} label="API key" hint={keyHint}>
