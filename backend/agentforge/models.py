@@ -192,6 +192,32 @@ class ChatMessageRecord(BaseModel):
     output_tokens: int = 0
 
 
+McpToolMode = Literal["off", "ask", "auto"]
+
+
+class McpToolRecord(BaseModel):
+    name: str
+    description: str = ""
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    # Every discovered tool starts "off": enabling is an explicit user choice.
+    mode: McpToolMode = "off"
+
+
+class McpServerRecord(BaseModel):
+    """A local MCP server (stdio). `env` values are secrets: never returned or prompted."""
+
+    id: str
+    name: str
+    command: str
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict, repr=False)
+    enabled: bool = True
+    tools: list[McpToolRecord] = Field(default_factory=list)
+    last_error: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
 class WorkspaceRecord(BaseModel):
     id: str
     name: str

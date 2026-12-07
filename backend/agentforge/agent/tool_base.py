@@ -27,6 +27,8 @@ class Tool:
     preview: Preview | None = None
     # Integration that must be connected for this tool to be offered (None = always).
     integration: str | None = None
+    # MCP tools only: the user set this tool to run without asking.
+    auto_approve: bool = False
 
     @property
     def spec(self) -> ToolSpec:
