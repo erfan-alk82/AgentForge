@@ -25,6 +25,9 @@ import type {
   SkillCatalog,
   SkillInput,
   SkillPreview,
+  SkillSource,
+  SkillSourceInput,
+  SkillUpdate,
   Status,
   Team,
   ToolInfo,
@@ -136,9 +139,20 @@ export const api = {
   deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, json("DELETE")),
   skillCatalog: (refresh = false) =>
     request<SkillCatalog>(`/api/v1/skills/catalog${refresh ? "?refresh=true" : ""}`),
-  previewSkill: (name: string) =>
-    request<SkillPreview>(`/api/v1/skills/catalog/${encodeURIComponent(name)}`),
-  installSkill: (name: string) => request<Skill>("/api/v1/skills/install", json("POST", { name })),
+  previewSkill: (name: string, source = "ecc") =>
+    request<SkillPreview>(
+      `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}`,
+    ),
+  installSkill: (name: string, source = "ecc") =>
+    request<Skill>("/api/v1/skills/install", json("POST", { name, source })),
+  listSkillSources: () => request<SkillSource[]>("/api/v1/skills/sources"),
+  addSkillSource: (input: SkillSourceInput) =>
+    request<SkillSource>("/api/v1/skills/sources", json("POST", input)),
+  removeSkillSource: (id: string) =>
+    request<void>(`/api/v1/skills/sources/${encodeURIComponent(id)}`, json("DELETE")),
+  skillUpdates: () => request<SkillUpdate[]>("/api/v1/skills/updates"),
+  updateSkillFromSource: (id: string) =>
+    request<Skill>(`/api/v1/skills/${encodeURIComponent(id)}/update`, json("POST")),
   setTeam: (team: Team) => request<Team>("/api/v1/team", json("PUT", team)),
 
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),

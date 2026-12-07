@@ -1,8 +1,10 @@
 """Skills: reusable guidance (SKILL.md) that agents follow.
 
-Skills come from the ECC catalogue (https://ecc.tools, MIT-licensed, hosted on
-GitHub as skills/<name>/SKILL.md) or are written by the user. Installed skills
-are copied into the local database, so runs never fetch anything.
+Skills come from sources (see skill_sources.py): the built-in ECC catalogue
+(https://ecc.tools, MIT-licensed), GitHub repositories, local folders and JSON
+registries the user adds, or they are written by the user. Installed skills are
+copied into the local database with their source, commit, author and licence, so
+runs never fetch anything.
 
 How runs use them:
 - Skills attached to a task are added to every agent's brief.
@@ -10,15 +12,19 @@ How runs use them:
   the read-only `read_skill` tool when it decides it is relevant.
 
 Skill text is guidance. It is never executed, and it cannot change the safety
-rules: every write or command still needs the user's approval.
+rules: every write or command still follows the user's approval settings.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -26,34 +32,42 @@ import httpx
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.tool_base import Tool, string_arg
 from agentforge.errors import AppError, ConflictError, NotFoundError
-from agentforge.github_service import API_VERSION, GitHubService
-from agentforge.models import SkillRecord, utcnow
+from agentforge.github_service import GitHubService
+from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord, utcnow
+from agentforge.skill_sources import MAX_SKILL_CHARS, CatalogEntry, SourceReader, skill_warnings
 from agentforge.storage import Storage
 
-SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
-MAX_SKILL_CHARS = 100_000
 CATALOG_TTL_S = 3600.0
-REQUEST_TIMEOUT_S = 20.0
 # Limits for skills pasted into briefs (task skills).
 TASK_SKILL_CHARS = 8_000
 TASK_SKILLS_TOTAL_CHARS = 24_000
 READ_SKILL_CHARS = 14_000
 ECC_SOURCE = "ecc"
 CUSTOM_SOURCE = "custom"
+RESERVED_SOURCE_IDS = frozenset({ECC_SOURCE, CUSTOM_SOURCE})
+MAX_SOURCES = 30
+UPDATE_CHECKS_AT_ONCE = 6
+GITHUB_REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+GIT_REF = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
+REPO_PATH = re.compile(r"^[A-Za-z0-9._/-]{0,200}$")
+FRONTMATTER_LINE = re.compile(r"^([A-Za-z_-]+):\s*(.*)$")
+EPOCH = datetime(2024, 1, 1, tzinfo=UTC)
 
-
-@dataclass(frozen=True)
-class CatalogEntry:
-    name: str
-    url: str
+FolderResolver = Callable[[str], Awaitable[Path]]
 
 
 @dataclass(frozen=True)
 class SkillPreview:
+    source: str
     name: str
     description: str
     body: str
     url: str
+    ref: str | None = None
+    author: str | None = None
+    license: str | None = None
+    tags: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,21 +77,50 @@ class SkillInput:
     body: str
 
 
+@dataclass(frozen=True)
+class SourceInput:
+    name: str
+    kind: SkillSourceKind
+    location: str
+    ref: str = "main"
+    path: str = "skills"
+
+
+@dataclass(frozen=True)
+class SourceStatus:
+    source: SkillSourceRecord
+    url: str
+    count: int
+    error: str | None
+
+
+@dataclass(frozen=True)
+class SkillUpdate:
+    skill_id: str
+    source: str
+    current_ref: str | None
+    latest_ref: str | None
+
+
 def parse_skill(text: str, fallback_name: str) -> tuple[str, str, str]:
     """Split a SKILL.md into (name, description, body); frontmatter is optional."""
+    meta, body = frontmatter(text)
+    description = meta.get("description") or _first_paragraph(body)
+    return meta.get("name") or fallback_name, description[:500], body.strip()
+
+
+def frontmatter(text: str) -> tuple[dict[str, str], str]:
+    """Simple `key: value` frontmatter between --- lines, and the text after it."""
     meta: dict[str, str] = {}
-    body = text
     lines = text.splitlines()
     if lines and lines[0].strip() == "---":
         for index, line in enumerate(lines[1:], start=1):
             if line.strip() == "---":
-                body = "\n".join(lines[index + 1 :])
-                break
-            match = re.match(r"^([A-Za-z_-]+):\s*(.*)$", line)
+                return meta, "\n".join(lines[index + 1 :])
+            match = FRONTMATTER_LINE.match(line)
             if match:
                 meta[match.group(1).lower()] = match.group(2).strip().strip("\"'")
-    description = meta.get("description") or _first_paragraph(body)
-    return meta.get("name") or fallback_name, description[:500], body.strip()
+    return meta, text
 
 
 def _first_paragraph(body: str) -> str:
@@ -93,6 +136,12 @@ def slugify(name: str) -> str:
     return slug[:60] or uuid.uuid4().hex[:8]
 
 
+def matches(entry: CatalogEntry, query: str) -> bool:
+    """Every word of the query appears in the name, description, author or tags."""
+    haystack = " ".join((entry.name, entry.description, entry.author or "", *entry.tags)).lower()
+    return all(word in haystack for word in query.lower().split())
+
+
 class SkillService:
     def __init__(
         self,
@@ -104,64 +153,195 @@ class SkillService:
         repo: str,
         ref: str,
         raw_base: str,
+        resolve_folder: FolderResolver | None = None,
     ) -> None:
         self._storage = storage
-        self._http = http
-        self._github = github
-        self._api_base = api_base.rstrip("/")
-        self._repo = repo
-        self._ref = ref
-        self._raw_base = raw_base.rstrip("/")
-        self._catalog: tuple[float, list[CatalogEntry]] | None = None
+        self._reader = SourceReader(http, github, api_base=api_base, raw_base=raw_base)
+        self._builtin = SkillSourceRecord(
+            id=ECC_SOURCE,
+            name="ECC",
+            kind="github",
+            location=repo,
+            ref=ref,
+            path="skills",
+            builtin=True,
+            created_at=EPOCH,
+        )
+        self._resolve_folder = resolve_folder
+        self._catalogs: dict[str, tuple[float, list[CatalogEntry]]] = {}
 
     @property
     def source(self) -> dict[str, str]:
-        return {"repo": self._repo, "ref": self._ref, "url": f"https://github.com/{self._repo}"}
+        """The built-in ECC source (kept for older clients)."""
+        builtin = self._builtin
+        return {"repo": builtin.location, "ref": builtin.ref, "url": self._reader.web_url(builtin)}
 
-    # -- catalogue ------------------------------------------------------------
+    # -- sources ------------------------------------------------------------------
 
-    async def catalog(self, *, refresh: bool = False) -> list[CatalogEntry]:
-        cached = self._catalog
+    async def sources(self) -> list[SkillSourceRecord]:
+        return [self._builtin, *await self._storage.list_skill_sources()]
+
+    async def get_source(self, source_id: str) -> SkillSourceRecord:
+        for source in await self.sources():
+            if source.id == source_id:
+                return source
+        raise NotFoundError("skill_source_not_found", "Skill source not found.")
+
+    def source_url(self, source: SkillSourceRecord) -> str:
+        return self._reader.web_url(source)
+
+    async def add_source(self, data: SourceInput) -> SkillSourceRecord:
+        existing = await self.sources()
+        if len(existing) > MAX_SOURCES:
+            raise AppError("too_many_sources", f"Keep at most {MAX_SOURCES} skill sources.")
+        source_id = slugify(data.name)
+        if source_id in RESERVED_SOURCE_IDS or any(s.id == source_id for s in existing):
+            raise ConflictError("skill_source_exists", "A skill source with this name exists.")
+        source = SkillSourceRecord(
+            id=source_id,
+            name=data.name.strip(),
+            kind=data.kind,
+            location=await self._location(data),
+            ref=data.ref.strip() or "main",
+            path=data.path.strip().strip("/"),
+            created_at=utcnow(),
+        )
+        _check_source(source)
+        if any((s.kind, s.location) == (source.kind, source.location) for s in existing):
+            raise ConflictError("skill_source_exists", "This source is already added.")
+        # Listing it once proves it is reachable and has the expected layout.
+        self._catalogs[source.id] = (time.monotonic(), await self._reader.list(source))
+        return await self._storage.save_skill_source(source)
+
+    async def remove_source(self, source_id: str) -> None:
+        source = await self.get_source(source_id)
+        if source.builtin:
+            raise AppError("builtin_source", "The built-in ECC source cannot be removed.")
+        # Installed skills stay; they keep their text and just stop getting updates.
+        await self._storage.delete_skill_source(source_id)
+        self._catalogs.pop(source_id, None)
+
+    async def _location(self, data: SourceInput) -> str:
+        location = data.location.strip()
+        if data.kind == "folder":
+            if self._resolve_folder is None:
+                raise AppError("folder_sources_unavailable", "Folder sources are not available.")
+            return str(await self._resolve_folder(location))
+        if data.kind == "github":
+            return location.removeprefix("https://github.com/").strip("/")
+        return location
+
+    # -- catalogue ------------------------------------------------------------------
+
+    async def catalog(
+        self, *, source_id: str | None = None, query: str = "", refresh: bool = False
+    ) -> tuple[list[SourceStatus], list[CatalogEntry]]:
+        """Skills across sources (or one), filtered by the query; failing sources are reported."""
+        sources = [s for s in await self.sources() if source_id in (None, s.id)]
+        if source_id and not sources:
+            raise NotFoundError("skill_source_not_found", "Skill source not found.")
+        results = await asyncio.gather(*(self._listing(s, refresh) for s in sources))
+        statuses, entries = [], []
+        for source, (listing, error) in zip(sources, results, strict=True):
+            statuses.append(SourceStatus(source, self._reader.web_url(source), len(listing), error))
+            entries.extend(e for e in listing if matches(e, query))
+        entries.sort(key=lambda e: (e.name, e.source))
+        return statuses, entries
+
+    async def _listing(
+        self, source: SkillSourceRecord, refresh: bool
+    ) -> tuple[list[CatalogEntry], str | None]:
+        cached = self._catalogs.get(source.id)
         if cached and not refresh and time.monotonic() - cached[0] < CATALOG_TTL_S:
-            return cached[1]
-        url = f"{self._api_base}/repos/{self._repo}/contents/skills"
-        data = await self._get(url, params={"ref": self._ref}, api=True)
-        if not isinstance(data, list):
-            raise AppError("catalog_unavailable", "The skill catalogue had an unexpected format.")
-        entries = [
-            CatalogEntry(item["name"], self._web_url(item["name"]))
-            for item in data
-            if isinstance(item, dict)
-            and item.get("type") == "dir"
-            and SKILL_NAME.match(str(item.get("name", "")))
-        ]
-        self._catalog = (time.monotonic(), entries)
-        return entries
+            return cached[1], None
+        try:
+            entries = await self._reader.list(source)
+        except AppError as exc:
+            # Keep showing the last good listing if there is one.
+            return (cached[1] if cached else []), exc.message
+        self._catalogs[source.id] = (time.monotonic(), entries)
+        return entries, None
 
-    async def preview(self, name: str) -> SkillPreview:
-        if not SKILL_NAME.match(name):
-            raise AppError("invalid_skill", "Skill names use lowercase letters, digits and dashes.")
-        url = f"{self._raw_base}/{self._repo}/{self._ref}/skills/{name}/SKILL.md"
-        text = await self._get(url)
-        if not isinstance(text, str) or not text.strip():
-            raise NotFoundError("skill_not_found", f"The catalogue has no skill named {name}.")
-        if len(text) > MAX_SKILL_CHARS:
-            raise AppError("skill_too_large", "This skill is too large to install.")
-        _, description, body = parse_skill(text, name)
-        return SkillPreview(name, description, body, self._web_url(name))
+    async def preview(self, name: str, source_id: str = ECC_SOURCE) -> SkillPreview:
+        source = await self.get_source(source_id)
+        ref = await self._reader.resolve(source)
+        fetched = await self._reader.fetch(source, name, ref)
+        meta, _ = frontmatter(fetched.text)
+        _, description, body = parse_skill(fetched.text, name)
+        license_id = meta.get("license") or fetched.license or await self._reader.license(source)
+        return SkillPreview(
+            source=source.id,
+            name=name,
+            description=description,
+            body=body,
+            url=fetched.url,
+            ref=fetched.ref,
+            author=meta.get("author") or fetched.author,
+            license=license_id,
+            tags=fetched.tags,
+            warnings=tuple(skill_warnings(body)),
+        )
 
-    async def install(self, name: str) -> SkillRecord:
-        preview = await self.preview(name)
+    async def install(self, name: str, source_id: str = ECC_SOURCE) -> SkillRecord:
+        """Install (or update, from the same source) a skill; its id is its catalogue name."""
+        preview = await self.preview(name, source_id)
+        current = await self._storage.get_skills([name])
+        if current and current[0].source != source_id:
+            origin = "your own" if current[0].source == CUSTOM_SOURCE else current[0].source
+            raise ConflictError(
+                "skill_exists",
+                f"A skill named {name} is already installed ({origin}). Remove it first.",
+            )
         skill = SkillRecord(
-            id=preview.name,
-            name=preview.name,
+            id=name,
+            name=name,
             description=preview.description,
             body=preview.body,
-            source=ECC_SOURCE,
+            source=source_id,
             source_url=preview.url,
             installed_at=utcnow(),
+            source_ref=preview.ref,
+            author=preview.author,
+            license=preview.license,
         )
         return await self._storage.save_skill(skill)
+
+    async def updates(self) -> list[SkillUpdate]:
+        """Installed skills whose source now has different text."""
+        sources = {s.id: s for s in await self.sources()}
+        tracked = [s for s in await self.list() if s.source in sources]
+        source_ids = sorted({s.source for s in tracked})
+        refs = await asyncio.gather(*(self._latest(sources[sid]) for sid in source_ids))
+        latest_refs = dict(zip(source_ids, refs, strict=True))
+        gate = asyncio.Semaphore(UPDATE_CHECKS_AT_ONCE)
+
+        async def check(skill: SkillRecord) -> SkillUpdate | None:
+            latest = latest_refs[skill.source]
+            if latest and latest == skill.source_ref:
+                return None  # same commit: nothing changed
+            async with gate:
+                try:
+                    fetched = await self._reader.fetch(sources[skill.source], skill.id, latest)
+                except AppError:
+                    return None  # gone or unreachable: nothing to offer
+            if parse_skill(fetched.text, skill.id)[2] == skill.body:
+                return None
+            return SkillUpdate(skill.id, skill.source, skill.source_ref, fetched.ref)
+
+        found = await asyncio.gather(*(check(s) for s in tracked))
+        return [u for u in found if u is not None]
+
+    async def update_skill(self, skill_id: str) -> SkillRecord:
+        skill = await self.get(skill_id)
+        if skill.source == CUSTOM_SOURCE:
+            raise AppError("custom_skill", "This is your own skill; it has no source to update.")
+        return await self.install(skill.id, skill.source)
+
+    async def _latest(self, source: SkillSourceRecord) -> str | None:
+        try:
+            return await self._reader.resolve(source)
+        except AppError:
+            return None  # rate-limited or offline: compare the text instead
 
     # -- installed skills ---------------------------------------------------------
 
@@ -212,47 +392,25 @@ class SkillService:
             name=data.name,
             description=data.description,
             body=data.body,
-            # Editing a catalogue skill makes it the user's own copy.
+            # Editing an installed skill makes it the user's own copy (a fork): updates stop.
             source=CUSTOM_SOURCE,
             source_url=installed_at.source_url if installed_at else None,
             installed_at=installed_at.installed_at if installed_at else utcnow(),
+            author=installed_at.author if installed_at else None,
+            license=installed_at.license if installed_at else None,
         )
         return await self._storage.save_skill(skill)
 
-    def _web_url(self, name: str) -> str:
-        return f"https://github.com/{self._repo}/tree/{self._ref}/skills/{name}"
 
-    async def _get(
-        self, url: str, *, params: dict[str, str] | None = None, api: bool = False
-    ) -> Any:
-        headers: dict[str, str] = {}
-        if api:
-            headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": API_VERSION}
-            client = await self._github.client()
-            if client is not None:
-                # A connected account gets GitHub's higher rate limit.
-                headers["Authorization"] = f"Bearer {client.token}"
-        try:
-            response = await self._http.get(
-                url, params=params, headers=headers, timeout=REQUEST_TIMEOUT_S
-            )
-        except httpx.HTTPError as exc:
-            raise AppError(
-                "catalog_unreachable",
-                f"Could not reach the skill catalogue ({type(exc).__name__}). "
-                "Check your connection.",
-            ) from exc
-        if response.status_code == 404:
-            raise NotFoundError("skill_not_found", "Not found in the skill catalogue.")
-        if response.status_code in (403, 429):
-            raise AppError(
-                "catalog_rate_limited",
-                "GitHub's rate limit was reached. "
-                "Try again later, or connect GitHub in Integrations for a higher limit.",
-            )
-        if response.status_code >= 400:
-            raise AppError("catalog_unavailable", f"The catalogue answered {response.status_code}.")
-        return response.json() if api else response.text
+def _check_source(source: SkillSourceRecord) -> None:
+    if source.kind == "github":
+        if not GITHUB_REPO.match(source.location):
+            raise AppError("invalid_source", "Use the owner/repository form, e.g. affaan-m/ECC.")
+        for value, pattern in ((source.ref, GIT_REF), (source.path, REPO_PATH)):
+            if not pattern.match(value) or ".." in value:
+                raise AppError("invalid_source", "The branch or folder name is not valid.")
+    if source.kind == "registry" and not source.location.startswith(("https://", "http://")):
+        raise AppError("invalid_source", "A registry is an http(s) URL to a JSON index.")
 
 
 # -- how runs use skills ------------------------------------------------------------

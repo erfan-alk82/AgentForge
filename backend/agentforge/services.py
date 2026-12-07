@@ -49,6 +49,7 @@ class Services:
             storage, http, settings.provider_timeout_s, in_container=settings.in_container
         )
         agents = AgentService(storage, providers)
+        workspaces = WorkspaceService(storage, settings.default_workspace, settings.workspace_roots)
         mcp = McpService(storage)
         return cls(
             settings=settings,
@@ -68,6 +69,8 @@ class Services:
                 repo=settings.skills_repo,
                 ref=settings.skills_ref,
                 raw_base=settings.skills_raw_base,
+                # Folder sources follow the same allowed roots as workspaces.
+                resolve_folder=workspaces.resolve_path,
             ),
             insights=WorkspaceInsights(load_scanner(settings.search_engine)),
             chats=ChatService(storage, providers),
@@ -83,9 +86,7 @@ class Services:
                     },
                 },
             ),
-            workspaces=WorkspaceService(
-                storage, settings.default_workspace, settings.workspace_roots
-            ),
+            workspaces=workspaces,
         )
 
     async def startup(self) -> None:

@@ -50,6 +50,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 - MCP servers (stdio): configure, discover tools, and set each tool to off / ask / auto; tools start off, only executors get them, and environment values are write-only and scrubbed from errors (#18).
 - Optional LiteLLM adapter for providers without a native adapter (`uv sync --group litellm`).
+- Skill marketplace: GitHub, local folder and JSON registry sources next to ECC; search across sources; author, licence and trust warnings in the preview; installs pinned to a commit or version, with update checks (part of #30).
 
 ### Fixed
 - The page no longer scrolls twice (gap under the sidebar).

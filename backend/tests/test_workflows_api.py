@@ -38,6 +38,8 @@ class FakeWorld:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.github.com":
+            if "/contents/" not in request.url.path:
+                return httpx.Response(404, json={"message": "Not Found"})  # commits, licence
             self.catalog_calls += 1
             listing = [
                 {"name": "tdd-workflow", "type": "dir"},
