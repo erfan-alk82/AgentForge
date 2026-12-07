@@ -15,6 +15,7 @@ from agentforge.providers.base import (
     ToolSpec,
     Usage,
 )
+from agentforge.providers.litellm_adapter import LiteLLMProvider
 from agentforge.providers.openai_compat import OpenAICompatibleProvider
 
 __all__ = [
@@ -38,6 +39,8 @@ def build_provider(
         "api_key": record.api_key,
         "timeout_s": timeout_s,
     }
+    if record.kind is ProviderKind.LITELLM:
+        return LiteLLMProvider(**options)  # type: ignore[arg-type]
     if record.kind is ProviderKind.ANTHROPIC:
         return AnthropicProvider(client, **options)  # type: ignore[arg-type]
     return OpenAICompatibleProvider(client, **options)  # type: ignore[arg-type]

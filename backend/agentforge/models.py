@@ -16,6 +16,8 @@ def utcnow() -> datetime:
 class ProviderKind(StrEnum):
     OPENAI_COMPATIBLE = "openai_compatible"
     ANTHROPIC = "anthropic"
+    # Optional: many more providers through LiteLLM (uv sync --group litellm).
+    LITELLM = "litellm"
 
 
 PermissionMode = Literal["ask", "auto", "off"]

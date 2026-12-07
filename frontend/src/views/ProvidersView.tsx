@@ -5,11 +5,16 @@ import type { ConnectionTest, Provider, ProviderInput } from "../api/types";
 import { ProviderForm } from "../components/ProviderForm";
 import type { Resource } from "../hooks/useResource";
 
-type Props = { providers: Resource<Provider[]>; inContainer: boolean; onChange: () => void };
+type Props = {
+  providers: Resource<Provider[]>;
+  inContainer: boolean;
+  litellmAvailable?: boolean;
+  onChange: () => void;
+};
 
 type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; provider: Provider };
 
-export function ProvidersView({ providers, inContainer, onChange }: Props) {
+export function ProvidersView({ providers, inContainer, litellmAvailable = false, onChange }: Props) {
   const list = providers.data ?? [];
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const isFormOpen = form.mode !== "closed" || (providers.data !== undefined && list.length === 0);
@@ -41,6 +46,7 @@ export function ProvidersView({ providers, inContainer, onChange }: Props) {
           key={form.mode === "edit" ? form.provider.id : "new"}
           editing={form.mode === "edit" ? form.provider : null}
           inContainer={inContainer}
+          litellmAvailable={litellmAvailable}
           onSubmit={save}
           onCancel={list.length > 0 ? () => setForm({ mode: "closed" }) : undefined}
         />

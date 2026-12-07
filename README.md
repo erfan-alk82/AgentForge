@@ -125,6 +125,17 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_SEARCH_ENGINE`                         | `auto`                  | `auto` (Rust if installed), `python` or `rust`; also used for scanning |
 | `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub                                              |
 
+### Optional: more providers through LiteLLM
+
+AgentForge talks to OpenAI-compatible APIs and Anthropic natively. For other services (Gemini, Vertex AI, Bedrock, Azure, Cohere, Mistral, …) install the optional [LiteLLM](https://github.com/BerriAI/litellm) adapter:
+
+```bash
+cd backend
+uv sync --group litellm
+```
+
+Then add a provider with the API format **LiteLLM** and a model such as `gemini/gemini-2.0-flash`; the base URL is only needed for a proxy. LiteLLM is pinned to an exact version and not part of the base install or the Docker image.
+
 ### Optional: Rust search engine
 
 `search_files`, `find_files` and the workspace overview have an optional Rust implementation (`rust/agentforge-core`): parallel and parity-tested against the Python engine ([search](docs/benchmarks/workspace-search.md) and [scan](docs/benchmarks/workspace-scan.md) benchmarks). Everything works without it.
