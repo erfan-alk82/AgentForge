@@ -266,7 +266,32 @@ export interface Skill {
   source_ref: string | null;
   author: string | null;
   license: string | null;
+  /** Installed at a tag or commit the user chose; update checks skip it. */
+  pinned: boolean;
   installed_at: string;
+}
+
+/** An earlier version of an installed skill, kept for rollback. */
+export interface SkillVersion {
+  id: number;
+  saved_at: string;
+  source: string;
+  source_ref: string | null;
+  description: string;
+  body: string;
+}
+
+export interface PublishInput {
+  repo: string;
+  branch?: string;
+  path?: string;
+  message?: string;
+}
+
+export interface PublishResult {
+  url: string;
+  commit: string | null;
+  created: boolean;
 }
 
 export type SkillSourceKind = "github" | "folder" | "registry";
@@ -301,6 +326,9 @@ export interface CatalogSkill {
   author: string | null;
   license: string | null;
   tags: string[];
+  /** Only registries report these. */
+  updated_at: string | null;
+  popularity: number | null;
   installed: boolean;
 }
 
