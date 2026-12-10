@@ -178,6 +178,7 @@ COLUMN_MIGRATIONS = (
     ("skills", "source_ref", "TEXT"),
     ("skills", "author", "TEXT"),
     ("skills", "license", "TEXT"),
+    ("providers", "capabilities", "TEXT NOT NULL DEFAULT '{}'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -221,7 +222,8 @@ class Storage:
 
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
-            "INSERT INTO providers VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO providers (id, name, kind, base_url, model, api_key, created_at,"
+            " capabilities) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 provider.id,
                 provider.name,
@@ -230,19 +232,22 @@ class Storage:
                 provider.model,
                 provider.api_key,
                 provider.created_at.isoformat(),
+                provider.capabilities.model_dump_json(exclude_none=True),
             ),
         )
         return provider
 
     async def update_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
-            "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=? WHERE id=?",
+            "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=?, capabilities=?"
+            " WHERE id=?",
             (
                 provider.name,
                 provider.kind.value,
                 provider.base_url,
                 provider.model,
                 provider.api_key,
+                provider.capabilities.model_dump_json(exclude_none=True),
                 provider.id,
             ),
         )
@@ -250,11 +255,11 @@ class Storage:
 
     async def get_provider(self, provider_id: str) -> ProviderRecord | None:
         rows = await self._run("SELECT * FROM providers WHERE id=?", (provider_id,))
-        return ProviderRecord(**dict(rows[0])) if rows else None
+        return _provider_record(rows[0]) if rows else None
 
     async def list_providers(self) -> list[ProviderRecord]:
         rows = await self._run("SELECT * FROM providers ORDER BY created_at")
-        return [ProviderRecord(**dict(row)) for row in rows]
+        return [_provider_record(row) for row in rows]
 
     async def delete_provider(self, provider_id: str) -> None:
         await self._run("DELETE FROM providers WHERE id=?", (provider_id,))
@@ -726,6 +731,12 @@ def _approval(row: sqlite3.Row) -> ApprovalRecord:
     data = dict(row)
     data["arguments"] = json.loads(data["arguments"])
     return ApprovalRecord(**data)
+
+
+def _provider_record(row: sqlite3.Row) -> ProviderRecord:
+    data = dict(row)
+    data["capabilities"] = json.loads(data.get("capabilities") or "{}")
+    return ProviderRecord(**data)
 
 
 def _run_record(row: sqlite3.Row) -> RunRecord:

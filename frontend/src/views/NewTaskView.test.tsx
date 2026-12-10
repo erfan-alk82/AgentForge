@@ -14,6 +14,12 @@ const provider: Provider = {
   has_api_key: false,
   api_key_hint: null,
   created_at: "2026-12-05T10:00:00+00:00",
+  overrides: { context_window: null, max_output_tokens: null, tool_calling: null, vision: null, streaming: null, input_price: null, output_price: null },
+  capabilities: {
+    context_window: null, max_output_tokens: null, tool_calling: null, vision: null, streaming: null,
+    input_price: 0, output_price: 0, local: true, preset: "ollama", known_model: null,
+    sources: {}, prices_as_of: null, pricing_url: null, note: null, warnings: [],
+  },
 };
 
 const workspace: Workspace = {

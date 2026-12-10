@@ -44,7 +44,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.3.0 — Model routing
 
-- [ ] Provider abstraction and provider registry. [#11](https://github.com/erfan-alk82/AgentForge/issues/11)
+- [x] Provider abstraction and provider registry. [#11](https://github.com/erfan-alk82/AgentForge/issues/11)
 - [ ] Optional LiteLLM adapter. [#12](https://github.com/erfan-alk82/AgentForge/issues/12)
 - [ ] Capability-aware model selection. [#13](https://github.com/erfan-alk82/AgentForge/issues/13)
 - [ ] Provider health checks, timeouts, retries, and fallback. [#14](https://github.com/erfan-alk82/AgentForge/issues/14)

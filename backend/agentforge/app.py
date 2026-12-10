@@ -15,6 +15,7 @@ from agentforge import __version__
 from agentforge.api import (
     chat_routes,
     mcp_routes,
+    registry_routes,
     routes,
     skill_routes,
     workflow_routes,
@@ -70,6 +71,8 @@ def create_app(
         ]
         return _error_response(422, "validation_error", "; ".join(problems) or "Invalid request.")
 
+    # Before routes.router: /providers/registry must not be read as a provider id.
+    app.include_router(registry_routes.router)
     app.include_router(routes.router)
     app.include_router(workflow_routes.router)
     app.include_router(workspace_routes.router)

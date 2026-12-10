@@ -13,6 +13,7 @@ from agentforge.models import (
     AgentRole,
     ApprovalRecord,
     ApprovalStatus,
+    ModelCapabilities,
     Permissions,
     ProviderKind,
     ProviderRecord,
@@ -22,7 +23,8 @@ from agentforge.models import (
     RunStatus,
     WorkspaceRecord,
 )
-from agentforge.provider_service import ProviderInput
+from agentforge.provider_registry import ResolvedCapabilities
+from agentforge.provider_service import ProviderInput, ProviderService
 
 API_KEY_HINT_CHARS = 4
 MIN_BASE_URL_CHARS = 8
@@ -61,6 +63,8 @@ class ProviderCreate(BaseModel):
     base_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     model: ModelId
     api_key: ApiKey | None = None
+    # Your own values for this provider; they win over the built-in registry.
+    capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
 
     @model_validator(mode="after")
     def _check_base_url(self) -> ProviderCreate:
@@ -72,13 +76,42 @@ class ProviderCreate(BaseModel):
         return self
 
     def to_input(self) -> ProviderInput:
-        return ProviderInput(self.name, self.kind, self.base_url, self.model, self.api_key)
+        return ProviderInput(
+            self.name, self.kind, self.base_url, self.model, self.api_key, self.capabilities
+        )
 
 
 class ProviderUpdate(ProviderCreate):
     """`api_key` omitted keeps the stored key; `clear_api_key` removes it."""
 
     clear_api_key: bool = False
+
+
+class CapabilitiesOut(ModelCapabilities):
+    """Resolved capabilities: the user's values, then the registry; None = unknown."""
+
+    local: bool
+    preset: str | None
+    known_model: str | None
+    sources: dict[str, str]
+    prices_as_of: str | None
+    pricing_url: str | None
+    note: str | None
+    warnings: list[str]
+
+    @classmethod
+    def of(cls, resolved: ResolvedCapabilities) -> CapabilitiesOut:
+        return cls(
+            **resolved.capabilities.model_dump(),
+            local=resolved.local,
+            preset=resolved.preset,
+            known_model=resolved.known_model,
+            sources=dict(resolved.sources),
+            prices_as_of=resolved.prices_as_of,
+            pricing_url=resolved.pricing_url,
+            note=resolved.note,
+            warnings=list(resolved.warnings),
+        )
 
 
 class ProviderOut(BaseModel):
@@ -90,6 +123,9 @@ class ProviderOut(BaseModel):
     has_api_key: bool
     api_key_hint: str | None = Field(description="Last characters of the key, never the key.")
     created_at: datetime
+    # The user's own values, as saved.
+    overrides: ModelCapabilities
+    capabilities: CapabilitiesOut
 
     @classmethod
     def from_record(cls, record: ProviderRecord) -> ProviderOut:
@@ -104,6 +140,8 @@ class ProviderOut(BaseModel):
             has_api_key=bool(key),
             api_key_hint=hint,
             created_at=record.created_at,
+            overrides=record.capabilities,
+            capabilities=CapabilitiesOut.of(ProviderService.capabilities(record)),
         )
 
 

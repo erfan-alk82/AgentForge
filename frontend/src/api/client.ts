@@ -8,7 +8,10 @@ import type {
   Approval,
   ConnectionTest,
   Provider,
+  ProviderCapabilities,
   ProviderInput,
+  ProviderKind,
+  ProviderRegistry,
   DirectoryListing,
   FileList,
   FilePreview,
@@ -85,6 +88,11 @@ export const api = {
   updateProvider: (id: string, input: ProviderInput) =>
     request<Provider>(`/api/v1/providers/${id}`, json("PUT", input)),
   deleteProvider: (id: string) => request<void>(`/api/v1/providers/${id}`, json("DELETE")),
+  providerRegistry: () => request<ProviderRegistry>("/api/v1/providers/registry"),
+  resolveCapabilities: (kind: ProviderKind, baseUrl: string, model: string) =>
+    request<ProviderCapabilities>(
+      `/api/v1/providers/registry/resolve?${new URLSearchParams({ kind, base_url: baseUrl, model })}`,
+    ),
   testProvider: (id: string) =>
     request<ConnectionTest>(`/api/v1/providers/${id}/test`, json("POST")),
 
