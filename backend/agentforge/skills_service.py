@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -34,6 +34,7 @@ from agentforge.agent.tool_base import Tool, string_arg
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
 from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord, utcnow
+from agentforge.skill_publish import PublishResult, PublishTarget, publish_skill
 from agentforge.skill_sources import MAX_SKILL_CHARS, CatalogEntry, SourceReader, skill_warnings
 from agentforge.storage import Storage
 
@@ -47,6 +48,7 @@ CUSTOM_SOURCE = "custom"
 RESERVED_SOURCE_IDS = frozenset({ECC_SOURCE, CUSTOM_SOURCE})
 MAX_SOURCES = 30
 UPDATE_CHECKS_AT_ONCE = 6
+MAX_SKILL_VERSIONS = 10
 GITHUB_REPO = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 GIT_REF = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
 REPO_PATH = re.compile(r"^[A-Za-z0-9._/-]{0,200}$")
@@ -54,6 +56,7 @@ FRONTMATTER_LINE = re.compile(r"^([A-Za-z_-]+):\s*(.*)$")
 EPOCH = datetime(2024, 1, 1, tzinfo=UTC)
 
 FolderResolver = Callable[[str], Awaitable[Path]]
+CatalogSort = Literal["name", "updated", "popularity"]
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,13 @@ class SourceStatus:
     url: str
     count: int
     error: str | None
+
+
+@dataclass(frozen=True)
+class SkillVersion:
+    id: int
+    saved_at: str
+    skill: SkillRecord
 
 
 @dataclass(frozen=True)
@@ -136,6 +146,29 @@ def slugify(name: str) -> str:
     return slug[:60] or uuid.uuid4().hex[:8]
 
 
+def sort_entries(entries: list[CatalogEntry], sort: CatalogSort) -> list[CatalogEntry]:
+    """By name, or newest / most popular first; skills without that data go last, by name."""
+    by_name = sorted(entries, key=lambda e: (e.name, e.source))
+    if sort == "updated":
+        dated = sorted((e for e in by_name if e.updated_at), key=lambda e: e.updated_at or "")
+        return [*reversed(dated), *(e for e in by_name if not e.updated_at)]
+    if sort == "popularity":
+        ranked = [e for e in by_name if e.popularity is not None]
+        ranked.sort(key=lambda e: -(e.popularity or 0))  # stable: ties stay by name
+        return [*ranked, *(e for e in by_name if e.popularity is None)]
+    return by_name
+
+
+def _check_ref(source: SkillSourceRecord, ref: str | None) -> str | None:
+    if not ref:
+        return None
+    if source.kind != "github":
+        raise AppError("pin_unsupported", "Pinning to a tag or commit works for GitHub sources.")
+    if not GIT_REF.match(ref) or ".." in ref:
+        raise AppError("invalid_ref", "The tag or commit name is not valid.")
+    return ref
+
+
 def matches(entry: CatalogEntry, query: str) -> bool:
     """Every word of the query appears in the name, description, author or tags."""
     haystack = " ".join((entry.name, entry.description, entry.author or "", *entry.tags)).lower()
@@ -156,6 +189,7 @@ class SkillService:
         resolve_folder: FolderResolver | None = None,
     ) -> None:
         self._storage = storage
+        self._github = github
         self._reader = SourceReader(http, github, api_base=api_base, raw_base=raw_base)
         self._builtin = SkillSourceRecord(
             id=ECC_SOURCE,
@@ -234,19 +268,27 @@ class SkillService:
     # -- catalogue ------------------------------------------------------------------
 
     async def catalog(
-        self, *, source_id: str | None = None, query: str = "", refresh: bool = False
+        self,
+        *,
+        source_id: str | None = None,
+        query: str = "",
+        tag: str = "",
+        sort: CatalogSort = "name",
+        refresh: bool = False,
     ) -> tuple[list[SourceStatus], list[CatalogEntry]]:
-        """Skills across sources (or one), filtered by the query; failing sources are reported."""
+        """Skills across sources (or one), filtered and sorted; failing sources are reported."""
         sources = [s for s in await self.sources() if source_id in (None, s.id)]
         if source_id and not sources:
             raise NotFoundError("skill_source_not_found", "Skill source not found.")
         results = await asyncio.gather(*(self._listing(s, refresh) for s in sources))
         statuses, entries = [], []
+        wanted_tag = tag.strip().lower()
         for source, (listing, error) in zip(sources, results, strict=True):
             statuses.append(SourceStatus(source, self._reader.web_url(source), len(listing), error))
-            entries.extend(e for e in listing if matches(e, query))
-        entries.sort(key=lambda e: (e.name, e.source))
-        return statuses, entries
+            entries.extend(
+                e for e in listing if matches(e, query) and (not wanted_tag or wanted_tag in e.tags)
+            )
+        return statuses, sort_entries(entries, sort)
 
     async def _listing(
         self, source: SkillSourceRecord, refresh: bool
@@ -262,10 +304,15 @@ class SkillService:
         self._catalogs[source.id] = (time.monotonic(), entries)
         return entries, None
 
-    async def preview(self, name: str, source_id: str = ECC_SOURCE) -> SkillPreview:
+    async def preview(
+        self, name: str, source_id: str = ECC_SOURCE, ref: str | None = None
+    ) -> SkillPreview:
+        """A skill as it would be installed; `ref` picks a tag or commit (GitHub sources)."""
         source = await self.get_source(source_id)
-        ref = await self._reader.resolve(source)
-        fetched = await self._reader.fetch(source, name, ref)
+        commit = await self._reader.resolve(source, _check_ref(source, ref))
+        if ref and commit is None:
+            raise NotFoundError("ref_not_found", f"No branch, tag or commit named {ref}.")
+        fetched = await self._reader.fetch(source, name, commit)
         meta, _ = frontmatter(fetched.text)
         _, description, body = parse_skill(fetched.text, name)
         license_id = meta.get("license") or fetched.license or await self._reader.license(source)
@@ -282,9 +329,14 @@ class SkillService:
             warnings=tuple(skill_warnings(body)),
         )
 
-    async def install(self, name: str, source_id: str = ECC_SOURCE) -> SkillRecord:
-        """Install (or update, from the same source) a skill; its id is its catalogue name."""
-        preview = await self.preview(name, source_id)
+    async def install(
+        self, name: str, source_id: str = ECC_SOURCE, ref: str | None = None
+    ) -> SkillRecord:
+        """Install (or update, from the same source) a skill; its id is its catalogue name.
+
+        With `ref` (a tag or commit) the skill is pinned: update checks skip it.
+        """
+        preview = await self.preview(name, source_id, ref)
         current = await self._storage.get_skills([name])
         if current and current[0].source != source_id:
             origin = "your own" if current[0].source == CUSTOM_SOURCE else current[0].source
@@ -292,6 +344,8 @@ class SkillService:
                 "skill_exists",
                 f"A skill named {name} is already installed ({origin}). Remove it first.",
             )
+        if current:
+            await self._remember(current[0])
         skill = SkillRecord(
             id=name,
             name=name,
@@ -303,13 +357,14 @@ class SkillService:
             source_ref=preview.ref,
             author=preview.author,
             license=preview.license,
+            pinned=bool(ref),
         )
         return await self._storage.save_skill(skill)
 
     async def updates(self) -> list[SkillUpdate]:
-        """Installed skills whose source now has different text."""
+        """Installed, unpinned skills whose source now has different text."""
         sources = {s.id: s for s in await self.sources()}
-        tracked = [s for s in await self.list() if s.source in sources]
+        tracked = [s for s in await self.list() if s.source in sources and not s.pinned]
         source_ids = sorted({s.source for s in tracked})
         refs = await asyncio.gather(*(self._latest(sources[sid]) for sid in source_ids))
         latest_refs = dict(zip(source_ids, refs, strict=True))
@@ -332,10 +387,41 @@ class SkillService:
         return [u for u in found if u is not None]
 
     async def update_skill(self, skill_id: str) -> SkillRecord:
+        """Move a skill to its source's latest version (this also unpins it)."""
         skill = await self.get(skill_id)
         if skill.source == CUSTOM_SOURCE:
             raise AppError("custom_skill", "This is your own skill; it has no source to update.")
         return await self.install(skill.id, skill.source)
+
+    # -- versions -------------------------------------------------------------------
+
+    async def versions(self, skill_id: str) -> list[SkillVersion]:
+        """Earlier versions of a skill (before each update, edit or rollback), newest first."""
+        await self.get(skill_id)
+        return [
+            SkillVersion(version_id, saved_at, skill)
+            for version_id, saved_at, skill in await self._storage.list_skill_versions(skill_id)
+        ]
+
+    async def rollback(self, skill_id: str, version_id: int) -> SkillRecord:
+        """Restore an earlier version; the current one is kept so the rollback can be undone."""
+        current = await self.get(skill_id)
+        version = next((v for v in await self.versions(skill_id) if v.id == version_id), None)
+        if version is None:
+            raise NotFoundError("skill_version_not_found", "This version is no longer kept.")
+        await self._remember(current)
+        return await self._storage.save_skill(version.skill)
+
+    async def publish(self, skill_id: str, target: PublishTarget) -> PublishResult:
+        """Commit one of the user's own skills to a GitHub repository."""
+        skill = await self.get(skill_id)
+        client = await self._github.client()
+        if client is None:
+            raise AppError("github_not_connected", "Connect GitHub in Integrations to publish.")
+        return await publish_skill(client, skill, target)
+
+    async def _remember(self, skill: SkillRecord) -> None:
+        await self._storage.add_skill_version(skill, keep=MAX_SKILL_VERSIONS)
 
     async def _latest(self, source: SkillSourceRecord) -> str | None:
         try:
@@ -379,6 +465,7 @@ class SkillService:
                 "skill_in_use", f"Used by {', '.join(users)}. Remove it from those agents first."
             )
         await self._storage.delete_skill(skill_id)
+        await self._storage.delete_skill_versions(skill_id)
 
     # -- internals ------------------------------------------------------------
 
@@ -387,6 +474,8 @@ class SkillService:
     ) -> SkillRecord:
         if len(data.body) > MAX_SKILL_CHARS:
             raise AppError("skill_too_large", "Keep a skill under 100,000 characters.")
+        if installed_at is not None:
+            await self._remember(installed_at)
         skill = SkillRecord(
             id=skill_id,
             name=data.name,

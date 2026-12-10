@@ -694,6 +694,47 @@
   color: var(--ok);
 }
 
+/* Topic tags read as labels, quieter than the source tag. */
+.tag--topic {
+  background: transparent;
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+/* Skill versions (history drawer) */
+.version-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.version-row__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.version-row__desc {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .skill-updates {
   display: flex;
   flex-wrap: wrap;

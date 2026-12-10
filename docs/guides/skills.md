@@ -33,14 +33,23 @@ rate limit. Local folders follow the same allowed roots as workspaces
       "author": "Ops team",
       "license": "Apache-2.0",
       "tags": ["devops", "release"],
-      "version": "1.2.0"
+      "version": "1.2.0",
+      "updated": "2026-11-30",
+      "popularity": 412
     }
   ]
 }
 ```
 
 `name` (lowercase letters, digits, `.`, `_`, `-`) and `url` are required. Entries without them
-are skipped.
+are skipped. `updated` (an ISO date) and `popularity` (a non-negative integer the registry
+defines, such as stars or installs) are optional.
+
+## Browse
+
+Search matches every word against the name, description, author and tags. Filter by source
+or tag, and sort by name, **recently updated** or **most popular**. Only registries report
+dates and popularity; GitHub and folder sources don't, so their skills follow by name.
 
 ## Before you install
 
@@ -57,13 +66,27 @@ entry, or the GitHub repository's licence.
 
 - GitHub skills are pinned to the commit the branch pointed at when you installed them.
   Registry skills record their `version`.
-- **Installed → Check for updates** compares each skill with its source. **Update** installs
-  the new text.
+- **Pin to a version** (GitHub sources): enter a tag or commit in the preview before
+  installing. A pinned skill is skipped by update checks; **Update** moves it to the latest
+  and unpins it.
+- **Installed → Check for updates** compares each unpinned skill with its source. **Update**
+  installs the new text.
+- **History** keeps the last 10 versions of a skill: one is saved before every update, edit
+  or rollback. **Restore** brings one back; the version it replaces is saved too, so a
+  rollback can be undone.
 - Editing an installed skill makes it your own copy (source "Custom"). It no longer gets
   updates and won't be overwritten.
 - A skill name can come from only one source. To switch sources, remove the installed skill
   first.
 - Removing a source keeps the skills you installed from it; they just stop getting updates.
 
-Not yet: rolling back to an earlier version and publishing your skills to a repository
-(tracked in [#30](https://github.com/erfan-alk82/AgentForge/issues/30)).
+## Publish your skills
+
+Skills you wrote or edited (source "Custom") can be published to a GitHub repository with
+the account connected in **Integrations**. The token needs write access (contents) to that
+repository. **Publish** commits `<folder>/<name>/SKILL.md` on the chosen branch, creating
+the file or updating it. The frontmatter carries the name, description, and the original
+author and licence of an edited copy. Others can then add the repository as a GitHub source.
+
+Unmodified installed skills can't be published: they are someone else's work. Respect the
+original licence when you publish an edited copy.

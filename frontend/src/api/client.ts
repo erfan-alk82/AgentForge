@@ -28,6 +28,9 @@ import type {
   SkillSource,
   SkillSourceInput,
   SkillUpdate,
+  SkillVersion,
+  PublishInput,
+  PublishResult,
   Status,
   Team,
   ToolInfo,
@@ -139,12 +142,22 @@ export const api = {
   deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, json("DELETE")),
   skillCatalog: (refresh = false) =>
     request<SkillCatalog>(`/api/v1/skills/catalog${refresh ? "?refresh=true" : ""}`),
-  previewSkill: (name: string, source = "ecc") =>
+  previewSkill: (name: string, source = "ecc", ref?: string) =>
     request<SkillPreview>(
-      `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}`,
+      `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}` +
+        (ref ? `&ref=${encodeURIComponent(ref)}` : ""),
     ),
-  installSkill: (name: string, source = "ecc") =>
-    request<Skill>("/api/v1/skills/install", json("POST", { name, source })),
+  installSkill: (name: string, source = "ecc", ref?: string) =>
+    request<Skill>("/api/v1/skills/install", json("POST", { name, source, ref: ref || null })),
+  skillVersions: (id: string) =>
+    request<SkillVersion[]>(`/api/v1/skills/${encodeURIComponent(id)}/versions`),
+  rollbackSkill: (id: string, versionId: number) =>
+    request<Skill>(
+      `/api/v1/skills/${encodeURIComponent(id)}/rollback`,
+      json("POST", { version_id: versionId }),
+    ),
+  publishSkill: (id: string, input: PublishInput) =>
+    request<PublishResult>(`/api/v1/skills/${encodeURIComponent(id)}/publish`, json("POST", input)),
   listSkillSources: () => request<SkillSource[]>("/api/v1/skills/sources"),
   addSkillSource: (input: SkillSourceInput) =>
     request<SkillSource>("/api/v1/skills/sources", json("POST", input)),

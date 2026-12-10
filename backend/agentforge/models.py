@@ -177,6 +177,8 @@ class SkillRecord(BaseModel):
     source_ref: str | None = None
     author: str | None = None
     license: str | None = None
+    # Installed at a commit or tag the user chose: update checks skip it.
+    pinned: bool = False
 
 
 SkillSourceKind = Literal["github", "folder", "registry"]
