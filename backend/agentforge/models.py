@@ -120,6 +120,23 @@ class AgentRole(StrEnum):
     REVIEWER = "reviewer"
 
 
+class ModelRequirements(BaseModel):
+    """What an agent needs from its model; used to pick a provider when none is fixed.
+
+    Unknown capabilities don't count as met: set them on the provider to qualify it.
+    """
+
+    tool_calling: bool = False
+    min_context: int | None = Field(default=None, ge=1024, le=10_000_000)
+    # USD per 1M input tokens.
+    max_input_price: float | None = Field(default=None, ge=0, le=1000)
+    local_only: bool = False
+
+    @property
+    def is_empty(self) -> bool:
+        return self == ModelRequirements()
+
+
 class AgentRecord(BaseModel):
     id: str
     name: str
@@ -131,6 +148,7 @@ class AgentRecord(BaseModel):
     created_at: datetime
     description: str = ""
     skills: list[str] = Field(default_factory=list)
+    requirements: ModelRequirements = Field(default_factory=ModelRequirements)
 
 
 class RunAgent(BaseModel):
@@ -145,6 +163,8 @@ class RunAgent(BaseModel):
     # Workflow node this agent filled, and its job there (team runs).
     node_id: str | None = None
     job: str = ""
+    # Why this provider was chosen, when it was picked from the agent's requirements.
+    selection: str | None = None
 
 
 class WorkflowNode(BaseModel):

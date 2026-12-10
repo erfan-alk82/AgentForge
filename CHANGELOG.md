@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Added
+- Capability-aware model selection: an agent can pick its model by requirements (tool calling, minimum context, maximum input price, local only). Runs keep the task's model when it qualifies, otherwise use the cheapest provider that does, and explain the choice in the timeline (#13).
 - Initial project documentation baseline.
 - Initial architecture direction: React frontend, Python orchestration/API, optional Rust performance core.
 - Initial security, contribution, and roadmap policies.

@@ -3,7 +3,9 @@ import { Lock, Sparkles } from "lucide-react";
 import { errorMessage } from "../api/client";
 import type { Agent, AgentInput, AgentRole, Provider, Skill, ToolInfo } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
+import { hasRequirements, NO_REQUIREMENTS, STARTER_REQUIREMENTS } from "../lib/requirements";
 import { Drawer } from "./Drawer";
+import { ModelRequirementsFields } from "./ModelRequirementsFields";
 
 type Props = {
   /** The agent to edit, a blank draft for a new one, or null when closed. */
@@ -33,8 +35,11 @@ function toInput(agent: Agent | AgentInput): AgentInput {
     max_steps: agent.max_steps,
     description: agent.description ?? "",
     skills: agent.skills ?? [],
+    requirements: agent.requirements ?? NO_REQUIREMENTS,
   };
 }
+
+const PICK = "__pick";
 
 const toggle = (list: readonly string[], item: string) =>
   list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
@@ -45,14 +50,29 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
   const [error, setError] = useState<string | null>(null);
   const [isNameInvalid, setNameInvalid] = useState(false);
   const [isSaving, setSaving] = useState(false);
+  const [isPicking, setPicking] = useState(false);
+  const [areRequirementsValid, setRequirementsValid] = useState(true);
 
   useEffect(() => {
     setDraft(agent ? toInput(agent) : null);
     setError(null);
     setNameInvalid(false);
+    setPicking(Boolean(agent && !agent.provider_id && hasRequirements(agent.requirements)));
+    setRequirementsValid(true);
   }, [agent]);
 
   const update = (patch: Partial<AgentInput>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  const changeModel = (value: string) => {
+    const picking = value === PICK;
+    setPicking(picking);
+    setRequirementsValid(true);
+    update({
+      provider_id: picking ? null : value || null,
+      ...(picking && draft && !hasRequirements(draft.requirements)
+        ? { requirements: STARTER_REQUIREMENTS }
+        : {}),
+    });
+  };
   const isReadOnly = draft ? READ_ONLY_ROLES.has(draft.role) : false;
   const isExisting = agent !== null && "id" in agent;
 
@@ -62,10 +82,20 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
       setNameInvalid(true);
       return;
     }
+    if (isPicking && !areRequirementsValid) return;
+    if (isPicking && !hasRequirements(draft.requirements)) {
+      setError("Choose at least one requirement, or use the task's model.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await onSave({ ...draft, name: draft.name.trim(), description: draft.description.trim() });
+      await onSave({
+        ...draft,
+        name: draft.name.trim(),
+        description: draft.description.trim(),
+        requirements: isPicking ? draft.requirements : NO_REQUIREMENTS,
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -180,10 +210,11 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <select
                   id={`${id}-provider`}
                   className="select"
-                  value={draft.provider_id ?? ""}
-                  onChange={(e) => update({ provider_id: e.target.value || null })}
+                  value={draft.provider_id ?? (isPicking ? PICK : "")}
+                  onChange={(e) => changeModel(e.target.value)}
                 >
                   <option value="">Use the task's model</option>
+                  <option value={PICK}>Pick by requirements</option>
                   {providers.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} · {p.model}
@@ -191,6 +222,13 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   ))}
                 </select>
               </div>
+              {isPicking && (
+                <ModelRequirementsFields
+                  value={draft.requirements}
+                  onChange={(requirements) => update({ requirements })}
+                  onValidityChange={setRequirementsValid}
+                />
+              )}
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-steps`}>
                   Max model turns

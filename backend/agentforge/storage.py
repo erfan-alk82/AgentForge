@@ -175,6 +175,7 @@ COLUMN_MIGRATIONS = (
     ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
     ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
     ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("agents", "requirements", "TEXT NOT NULL DEFAULT '{}'"),
     ("skills", "source_ref", "TEXT"),
     ("skills", "author", "TEXT"),
     ("skills", "license", "TEXT"),
@@ -467,7 +468,8 @@ class Storage:
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
         await self._run(
             "INSERT OR REPLACE INTO agents (id, name, role, provider_id, instructions, tools,"
-            " max_steps, created_at, description, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " max_steps, created_at, description, skills, requirements)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.name,
@@ -479,6 +481,7 @@ class Storage:
                 agent.created_at.isoformat(),
                 agent.description,
                 json.dumps(agent.skills),
+                agent.requirements.model_dump_json(),
             ),
         )
         return agent
@@ -770,4 +773,5 @@ def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data = dict(row)
     data["tools"] = json.loads(data["tools"])
     data["skills"] = json.loads(data.get("skills") or "[]")
+    data["requirements"] = json.loads(data.get("requirements") or "{}")
     return AgentRecord(**data)

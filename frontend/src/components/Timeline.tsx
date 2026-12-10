@@ -1,6 +1,7 @@
 import {
   Ban,
   CheckCircle2,
+  Cpu,
   FilePen,
   FileText,
   FolderOpen,
@@ -76,6 +77,19 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
         <li className="tl-phase">
           <AgentBadge agent={entry.agent} /> <span>{entry.title}</span>
         </li>
+      );
+    case "model":
+      return (
+        <Row
+          icon={Cpu}
+          label={
+            <>
+              <strong>{entry.agentName}</strong> uses <span className="mono">{entry.model}</span>
+            </>
+          }
+        >
+          <p className="tl-message">{entry.reason}</p>
+        </Row>
       );
     case "review":
       return (

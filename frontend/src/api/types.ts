@@ -134,6 +134,8 @@ export interface RunAgent {
   model: string;
   node_id: string | null;
   job: string;
+  /** Why this provider was picked from the agent's requirements, if it was. */
+  selection?: string | null;
 }
 
 export interface RunEvent {
@@ -223,6 +225,16 @@ export interface Agent {
   created_at: string;
   description: string;
   skills: string[];
+  requirements: ModelRequirements;
+}
+
+/** What an agent needs from its model; used to pick a provider when none is fixed. */
+export interface ModelRequirements {
+  tool_calling: boolean;
+  min_context: number | null;
+  /** USD per 1M input tokens. */
+  max_input_price: number | null;
+  local_only: boolean;
 }
 
 export type AgentInput = Omit<Agent, "id" | "created_at">;
