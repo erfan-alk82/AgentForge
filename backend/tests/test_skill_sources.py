@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -33,14 +34,22 @@ class FakeSources:
         self.sha = SHA_1
         self.texts = {SHA_1: "---\ndescription: Review code.\n---\n# Review\nRead it twice."}
         self.registry_up = True
+        self.published: dict[str, str] = {}
+        self.puts: list[dict[str, object]] = []
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         path = request.url.path
         if url.startswith(f"{API}/repos/acme/skills/contents/skills"):
             return httpx.Response(200, json=[{"name": "review", "type": "dir"}])
-        if path == "/repos/acme/skills/commits/main":
-            return httpx.Response(200, json={"sha": self.sha})
+        if path.startswith("/repos/acme/skills/commits/"):
+            ref = path.rsplit("/", 1)[1]
+            refs = {"main": self.sha, "v1.0": SHA_1, SHA_1: SHA_1, SHA_2: SHA_2}
+            return (
+                httpx.Response(200, json={"sha": refs[ref]}) if ref in refs else httpx.Response(404)
+            )
+        if path.startswith("/repos/me/pub/contents/"):
+            return self._publish(request, path)
         if path == "/repos/acme/skills/license":
             return httpx.Response(200, json={"license": {"spdx_id": "MIT"}})
         if url.startswith(f"{RAW}/acme/skills/"):
@@ -59,7 +68,10 @@ class FakeSources:
                     "license": "Apache-2.0",
                     "tags": ["DevOps", "release"],
                     "version": "1.2.0",
+                    "updated": "2026-01-02",
+                    "popularity": 5,
                 },
+                {"name": "audit", "url": "https://skills.example.test/review.md", "popularity": 9},
                 {"name": "review", "url": "https://skills.example.test/review.md"},
                 {"name": "../evil", "url": "https://skills.example.test/x.md"},
                 {"name": "no-url"},
@@ -70,6 +82,21 @@ class FakeSources:
         if url == "https://skills.example.test/review.md":
             return httpx.Response(200, text="# Other review")
         return httpx.Response(404)
+
+    def _publish(self, request: httpx.Request, path: str) -> httpx.Response:
+        if request.method == "GET":
+            sha = self.published.get(path)
+            return httpx.Response(200, json={"sha": sha}) if sha else httpx.Response(404)
+        body = json.loads(request.content)
+        self.puts.append(body)
+        self.published[path] = "f" * 40
+        return httpx.Response(
+            201,
+            json={
+                "content": {"html_url": f"https://github.com/me/pub/blob/x{path}"},
+                "commit": {"sha": SHA_2},
+            },
+        )
 
 
 @pytest.fixture
@@ -146,8 +173,8 @@ async def test_updates_compare_commits_then_text(service: SkillService, fake: Fa
 async def test_registry_source_lists_valid_entries_with_metadata(service: SkillService) -> None:
     await service.add_source(SourceInput("Team registry", "registry", INDEX_URL))
     statuses, entries = await service.catalog(source_id="team-registry")
-    assert [e.name for e in entries] == ["deploy", "review"]
-    assert statuses[0].count == 2 and statuses[0].error is None
+    assert [e.name for e in entries] == ["audit", "deploy", "review"]
+    assert statuses[0].count == 3 and statuses[0].error is None
     _, found = await service.catalog(query="devops")
     assert [(e.source, e.name, e.tags) for e in found] == [
         ("team-registry", "deploy", ("devops", "release"))
@@ -232,6 +259,18 @@ def test_sources_api(settings: Settings, fake: FakeSources) -> None:
         assert preview["license"] == "MIT" and preview["warnings"] == []
         installed = api.post("/api/v1/skills/install", json={"name": "review", "source": "acme"})
         assert installed.json()["source_ref"] == SHA_1
+        assert installed.json()["pinned"] is False
+        assert api.get("/api/v1/skills/review/versions").json() == []
+        missing = api.post("/api/v1/skills/review/rollback", json={"version_id": 1})
+        assert missing.status_code == 404
+        pinned = api.post(
+            "/api/v1/skills/install", json={"name": "review", "source": "acme", "ref": "v1.0"}
+        ).json()
+        assert pinned["pinned"] is True
+        [version] = api.get("/api/v1/skills/review/versions").json()
+        assert version["source_ref"] == SHA_1
+        unconnected = api.post("/api/v1/skills/review/publish", json={"repo": "me/pub"})
+        assert unconnected.status_code == 400
         assert api.get("/api/v1/skills/updates").json() == []
 
         assert api.delete("/api/v1/skills/sources/ecc").status_code == 400
@@ -239,3 +278,85 @@ def test_sources_api(settings: Settings, fake: FakeSources) -> None:
         kept = [s["id"] for s in api.get("/api/v1/skills").json()]
         assert kept == ["review"], "removing a source keeps its installed skills"
         assert json.loads(api.get("/api/v1/skills/updates").text) == []
+
+
+@pytest.mark.anyio
+async def test_pinned_install_skips_update_checks_until_updated(
+    service: SkillService, fake: FakeSources
+) -> None:
+    await service.add_source(_github())
+    fake.sha = SHA_2
+    fake.texts[SHA_2] = "# Review\nNewer text."
+    pinned = await service.install("review", "acme", ref="v1.0")
+    assert (pinned.pinned, pinned.source_ref) == (True, SHA_1)
+    assert await service.updates() == [], "pinned skills are not offered updates"
+
+    latest = await service.update_skill("review")
+    assert (latest.pinned, latest.source_ref) == (False, SHA_2)
+    with pytest.raises(AppError, match="No branch, tag or commit"):
+        await service.preview("review", "acme", ref="v9")
+    await service.add_source(SourceInput("Team registry", "registry", INDEX_URL))
+    with pytest.raises(AppError, match="GitHub sources"):
+        await service.install("deploy", "team-registry", ref="v1")
+
+
+@pytest.mark.anyio
+async def test_rollback_restores_an_earlier_version_and_can_be_undone(
+    service: SkillService, fake: FakeSources
+) -> None:
+    await service.add_source(_github())
+    await service.install("review", "acme")
+    fake.sha = SHA_2
+    fake.texts[SHA_2] = "# Review\nRead it three times."
+    await service.update_skill("review")
+
+    [first] = await service.versions("review")
+    assert first.skill.source_ref == SHA_1
+    restored = await service.rollback("review", first.id)
+    assert restored.source_ref == SHA_1 and "twice" in restored.body
+    newest = (await service.versions("review"))[0]
+    assert newest.skill.source_ref == SHA_2, "the replaced version is kept"
+    with pytest.raises(AppError, match="no longer kept"):
+        await service.rollback("review", 9999)
+
+
+@pytest.mark.anyio
+async def test_catalog_sorts_by_popularity_or_date_and_filters_by_tag(
+    service: SkillService,
+) -> None:
+    await service.add_source(SourceInput("Team registry", "registry", INDEX_URL))
+    _, popular = await service.catalog(sort="popularity")
+    assert [e.name for e in popular][:2] == ["audit", "deploy"]
+    _, recent = await service.catalog(source_id="team-registry", sort="updated")
+    assert recent[0].name == "deploy", "skills with a date come first"
+    _, tagged = await service.catalog(tag="Release")
+    assert [e.name for e in tagged] == ["deploy"]
+
+
+@pytest.mark.anyio
+async def test_publish_commits_own_skills_only(
+    service: SkillService, fake: FakeSources, tmp_path: Path
+) -> None:
+    from agentforge.skill_publish import PublishTarget
+    from agentforge.skills_service import SkillInput
+
+    target = PublishTarget("me/pub")
+    mine = await service.create(SkillInput("Mine", "My checklist", "# Mine\nCheck twice."))
+    with pytest.raises(AppError, match="Connect GitHub"):
+        await service.publish(mine.id, target)
+    await service._storage.set_setting("github", {"token": "t0ken", "login": "me"})
+
+    created = await service.publish(mine.id, target)
+    assert created.created and created.commit == SHA_2
+    again = await service.publish(mine.id, PublishTarget("me/pub", message="Tweak"))
+    assert not again.created and fake.puts[1]["sha"] == "f" * 40
+    assert fake.puts[1]["message"] == "Tweak"
+    text = base64.b64decode(str(fake.puts[0]["content"])).decode()
+    assert text.startswith("---\nname: mine\ndescription: My checklist\n---")
+
+    await service.add_source(_github())
+    await service.install("review", "acme")
+    with pytest.raises(AppError, match="Only your own skills"):
+        await service.publish("review", target)
+    with pytest.raises(AppError, match="not valid"):
+        await service.publish(mine.id, PublishTarget("me/pub", path="../x"))

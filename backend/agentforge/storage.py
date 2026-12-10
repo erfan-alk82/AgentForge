@@ -111,6 +111,13 @@ CREATE TABLE IF NOT EXISTS skills (
     source_url TEXT,
     installed_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS skill_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    skill_id TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS skill_versions_by_skill ON skill_versions (skill_id, id);
 CREATE TABLE IF NOT EXISTS skill_sources (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -178,6 +185,7 @@ COLUMN_MIGRATIONS = (
     ("skills", "source_ref", "TEXT"),
     ("skills", "author", "TEXT"),
     ("skills", "license", "TEXT"),
+    ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -530,7 +538,8 @@ class Storage:
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
         await self._run(
             "INSERT OR REPLACE INTO skills (id, name, description, body, source, source_url,"
-            " installed_at, source_ref, author, license) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " installed_at, source_ref, author, license, pinned)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 skill.id,
                 skill.name,
@@ -542,9 +551,36 @@ class Storage:
                 skill.source_ref,
                 skill.author,
                 skill.license,
+                int(skill.pinned),
             ),
         )
         return skill
+
+    async def add_skill_version(self, skill: SkillRecord, keep: int) -> None:
+        """Remember a skill as it was, keeping only the newest `keep` versions."""
+        await self._run(
+            "INSERT INTO skill_versions (skill_id, saved_at, data) VALUES (?, ?, ?)",
+            (skill.id, utcnow().isoformat(), skill.model_dump_json()),
+        )
+        await self._run(
+            "DELETE FROM skill_versions WHERE skill_id=? AND id NOT IN"
+            " (SELECT id FROM skill_versions WHERE skill_id=? ORDER BY id DESC LIMIT ?)",
+            (skill.id, skill.id, keep),
+        )
+
+    async def list_skill_versions(self, skill_id: str) -> list[tuple[int, str, SkillRecord]]:
+        """(version id, saved at, the skill as it was), newest first."""
+        rows = await self._run(
+            "SELECT id, saved_at, data FROM skill_versions WHERE skill_id=? ORDER BY id DESC",
+            (skill_id,),
+        )
+        return [
+            (row["id"], row["saved_at"], SkillRecord.model_validate_json(row["data"]))
+            for row in rows
+        ]
+
+    async def delete_skill_versions(self, skill_id: str) -> None:
+        await self._run("DELETE FROM skill_versions WHERE skill_id=?", (skill_id,))
 
     async def save_skill_source(self, source: SkillSourceRecord) -> SkillSourceRecord:
         await self._run(
