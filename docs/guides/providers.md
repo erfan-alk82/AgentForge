@@ -31,6 +31,30 @@ A provider's capabilities are resolved in this order:
 The form warns when a model has no tool calling (agents can only chat with it) or a context
 window under 32K tokens.
 
+## Picking a model by requirements
+
+An agent can name what it needs instead of a fixed provider. In the agent editor, set
+**Model → Pick by requirements** and choose any of:
+
+- **Tool calling**: needed to read, edit and run things in the workspace.
+- **Local only**: only providers on this machine (localhost, 127.0.0.1, ::1,
+  host.docker.internal).
+- **Context window**: a minimum size.
+- **Max input price**: USD per 1M input tokens.
+
+When a run starts, each such agent gets:
+
+1. the task's own model, if it meets every requirement; otherwise
+2. the cheapest configured provider that does (by input price, then the larger context window).
+
+The choice and the reason appear in the run timeline ("Coder uses Local · llama3: Only provider
+that meets local only; the task's model doesn't (not local)") and are stored with the run.
+
+Unknown values never count as met, so a choice is never based on a guess. If no provider
+qualifies, the run doesn't start; the error lists every provider and what it lacks, e.g.
+"OpenAI: not local; DeepSeek: tool calling unknown". Set the missing value under the provider's
+**Set your own values**, or relax the requirements.
+
 ## Prices change
 
 Prices are list prices with an "as of" date and a link to the vendor's pricing page. They are

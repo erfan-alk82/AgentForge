@@ -270,6 +270,19 @@ class RunManager:
 
     async def _execute(self, run: RunRecord, loop: AgentLoop | GraphWorkflow) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
+        for agent in run.agents:
+            if agent.selection:
+                # Explain models picked from an agent's requirements (model_selection.py).
+                await self.emit(
+                    run.id,
+                    "model.selected",
+                    {
+                        "agent_name": agent.name,
+                        "provider_name": agent.provider_name,
+                        "model": agent.model,
+                        "reason": agent.selection,
+                    },
+                )
         try:
             outcome = await self._outcome(run, loop)
             await self._finish(run.id, *outcome, usage=loop.usage)

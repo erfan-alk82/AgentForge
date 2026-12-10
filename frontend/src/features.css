@@ -871,3 +871,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Agent model requirements (AgentEditor → Pick by requirements) */
+.requirements {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.requirements > legend {
+  padding: 0 var(--space-1);
+}

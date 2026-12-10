@@ -14,7 +14,16 @@ from dataclasses import dataclass, field
 
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
 from agentforge.errors import AppError, ConflictError, NotFoundError
-from agentforge.models import AgentRecord, AgentRole, ProviderRecord, RunAgent, RunMode, utcnow
+from agentforge.model_selection import select
+from agentforge.models import (
+    AgentRecord,
+    AgentRole,
+    ModelRequirements,
+    ProviderRecord,
+    RunAgent,
+    RunMode,
+    utcnow,
+)
 from agentforge.provider_service import ProviderService
 from agentforge.storage import Storage
 
@@ -40,6 +49,7 @@ class AgentInput:
     max_steps: int
     description: str = ""
     skills: list[str] = field(default_factory=list)
+    requirements: ModelRequirements = field(default_factory=ModelRequirements)
 
 
 @dataclass(frozen=True)
@@ -51,6 +61,8 @@ class Assignment:
     provider: ProviderRecord
     node_id: str | None = None
     job: str = ""
+    # Why the provider was picked, when it came from the agent's requirements.
+    selection: str | None = None
 
     @property
     def key(self) -> str:
@@ -66,6 +78,7 @@ class Assignment:
             model=self.provider.model,
             node_id=self.node_id,
             job=self.job,
+            selection=self.selection,
         )
 
 
@@ -183,6 +196,17 @@ class AgentService:
         node_id: str | None = None,
         job: str = "",
     ) -> Assignment:
+        if agent and not agent.provider_id and not agent.requirements.is_empty:
+            chosen = select(
+                agent.name,
+                agent.requirements,
+                await self._providers.list(),
+                default_provider_id,
+                self._providers.capabilities,
+            )
+            return Assignment(
+                role, agent, chosen.provider, node_id=node_id, job=job, selection=chosen.reason
+            )
         provider_id = (agent.provider_id if agent else None) or default_provider_id
         provider = await self._providers.get(provider_id)
         return Assignment(role, agent, provider, node_id=node_id, job=job)
@@ -210,5 +234,6 @@ class AgentService:
             created_at=current.created_at if current else utcnow(),
             description=data.description,
             skills=list(dict.fromkeys(data.skills)),
+            requirements=data.requirements,
         )
         return await self._storage.save_agent(record)

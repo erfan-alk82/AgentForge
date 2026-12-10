@@ -6,6 +6,7 @@ import { AgentEditor } from "../components/AgentEditor";
 import { useResource, type Resource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
+import { NO_REQUIREMENTS } from "../lib/requirements";
 
 const BLANK: AgentInput = {
   name: "",
@@ -24,6 +25,7 @@ const BLANK: AgentInput = {
   max_steps: 25,
   description: "",
   skills: [],
+  requirements: NO_REQUIREMENTS,
 };
 
 // The graph editor (React Flow) loads only when this page opens.

@@ -14,6 +14,7 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     ModelCapabilities,
+    ModelRequirements,
     Permissions,
     ProviderKind,
     ProviderRecord,
@@ -305,6 +306,7 @@ class AgentIn(BaseModel):
     max_steps: int = Field(default=25, ge=1, le=100)
     description: str = Field(default="", max_length=300)
     skills: list[str] = Field(default_factory=list, max_length=12)
+    requirements: ModelRequirements = Field(default_factory=ModelRequirements)
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -316,6 +318,7 @@ class AgentIn(BaseModel):
             self.max_steps,
             self.description,
             self.skills,
+            self.requirements,
         )
 
 
@@ -330,6 +333,7 @@ class AgentOut(BaseModel):
     created_at: datetime
     description: str
     skills: list[str]
+    requirements: ModelRequirements
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:
