@@ -63,6 +63,27 @@ describe("buildTimeline", () => {
     expect(entry).toMatchObject({ kind: "end", status: "failed", text: "Authentication failed (401)." });
   });
 
+  it("explains a switch to the fallback provider", () => {
+    const [entry] = buildTimeline([
+      ev("provider.fallback", {
+        agent_name: "Agent",
+        from_provider: "Gemini free",
+        provider_name: "Ollama",
+        model: "llama3",
+        reason: "quota used up: GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+        message: "Quota used up (429).",
+      }),
+    ]);
+
+    expect(entry).toMatchObject({
+      kind: "fallback",
+      agentName: "Agent",
+      from: "Gemini free",
+      model: "Ollama · llama3",
+      reason: "quota used up: GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+    });
+  });
+
   it("reports the latest running token totals", () => {
     const events = [
       ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),

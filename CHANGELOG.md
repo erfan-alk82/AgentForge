@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Added
+- Free-tier quotas: a 429 for a used-up quota (daily caps, no credit, long waits) is no longer retried and names the quota and reset time; short rate limits are still retried. Providers can name a fallback that tasks switch to when a quota, credit or budget runs out, shown in the timeline (#16).
 - Per-provider budgets and rate limits: tokens and cost per day (UTC) and per task, plus requests per minute. Tasks stop with a clear message before the next model call once a budget is used up; rate limits wait for a free slot. Monitoring shows today's usage against each budget (#15).
 - Capability-aware model selection: an agent can pick its model by requirements (tool calling, minimum context, maximum input price, local only). Runs keep the task's model when it qualifies, otherwise use the cheapest provider that does, and explain the choice in the timeline (#13).
 - Initial project documentation baseline.

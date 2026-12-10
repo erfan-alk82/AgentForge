@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Gauge, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
+import { CheckCircle2, Gauge, Shuffle, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ConnectionTest, Provider, ProviderInput } from "../api/types";
 import { CapabilitySummary } from "../components/Capabilities";
@@ -58,6 +58,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
           presets={registry.data?.presets ?? []}
           inContainer={inContainer}
           litellmAvailable={litellmAvailable}
+          others={list.filter((p) => form.mode !== "edit" || p.id !== form.provider.id)}
           onSubmit={save}
           onCancel={list.length > 0 ? () => setForm({ mode: "closed" }) : undefined}
         />
@@ -78,6 +79,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
               <ProviderRow
                 key={provider.id}
                 provider={provider}
+                fallback={list.find((p) => p.id === provider.fallback_provider_id)}
                 onEdit={() => setForm({ mode: "edit", provider })}
                 onDeleted={async () => {
                   await providers.reload();
@@ -92,9 +94,9 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
   );
 }
 
-type RowProps = { provider: Provider; onEdit: () => void; onDeleted: () => Promise<void> };
+type RowProps = { provider: Provider; fallback?: Provider; onEdit: () => void; onDeleted: () => Promise<void> };
 
-function ProviderRow({ provider, onEdit, onDeleted }: RowProps) {
+function ProviderRow({ provider, fallback, onEdit, onDeleted }: RowProps) {
   const [test, setTest] = useState<ConnectionTest | { error: string } | null>(null);
   const [isTesting, setTesting] = useState(false);
 
@@ -140,6 +142,11 @@ function ProviderRow({ provider, onEdit, onDeleted }: RowProps) {
         {limitsSummary(provider.limits) && (
           <p className="field__hint provider-limits">
             <Gauge size={12} aria-hidden /> Limits: {limitsSummary(provider.limits)}
+          </p>
+        )}
+        {fallback && (
+          <p className="field__hint provider-limits">
+            <Shuffle size={12} aria-hidden /> When its quota runs out, tasks switch to {fallback.name}
           </p>
         )}
       </div>

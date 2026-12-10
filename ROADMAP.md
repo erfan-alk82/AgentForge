@@ -49,7 +49,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Capability-aware model selection. [#13](https://github.com/erfan-alk82/AgentForge/issues/13)
 - [ ] Provider health checks, timeouts, retries, and fallback. [#14](https://github.com/erfan-alk82/AgentForge/issues/14)
 - [x] Per-provider budget and rate-limit configuration. [#15](https://github.com/erfan-alk82/AgentForge/issues/15)
-- [ ] No assumption that free-tier endpoints are unlimited or permanent. [#16](https://github.com/erfan-alk82/AgentForge/issues/16)
+- [x] No assumption that free-tier endpoints are unlimited or permanent. [#16](https://github.com/erfan-alk82/AgentForge/issues/16)
 
 ## v0.4.0 — Tools, memory, and security
 

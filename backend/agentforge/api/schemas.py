@@ -69,6 +69,8 @@ class ProviderCreate(BaseModel):
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
     # Budgets and request rate; empty means no limits.
     limits: ProviderLimits = Field(default_factory=ProviderLimits)
+    # Another provider to switch to when this one's quota, credit or budget runs out.
+    fallback_provider_id: Annotated[str, StringConstraints(max_length=64)] | None = None
 
     @model_validator(mode="after")
     def _check_base_url(self) -> ProviderCreate:
@@ -88,6 +90,7 @@ class ProviderCreate(BaseModel):
             self.api_key,
             self.capabilities,
             self.limits,
+            self.fallback_provider_id or None,
         )
 
 
@@ -137,6 +140,7 @@ class ProviderOut(BaseModel):
     overrides: ModelCapabilities
     capabilities: CapabilitiesOut
     limits: ProviderLimits
+    fallback_provider_id: str | None
 
     @classmethod
     def from_record(cls, record: ProviderRecord) -> ProviderOut:
@@ -154,6 +158,7 @@ class ProviderOut(BaseModel):
             overrides=record.capabilities,
             capabilities=CapabilitiesOut.of(ProviderService.capabilities(record)),
             limits=record.limits,
+            fallback_provider_id=record.fallback_provider_id,
         )
 
 

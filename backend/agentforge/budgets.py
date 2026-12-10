@@ -161,6 +161,7 @@ def _check(record: ProviderRecord, label: str, used: float, limit: float | None,
         f"{record.name}'s {label} is used up ({_amount(used)} of {_amount(limit)} {unit}). "
         f"The task stopped before the next model call. Raise the budget on the AI providers "
         f"page, or continue {when}.",
+        quota=label,
     )
 
 

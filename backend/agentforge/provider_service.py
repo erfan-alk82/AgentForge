@@ -20,6 +20,7 @@ from agentforge.models import (
 )
 from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
+from agentforge.quota import FallbackProvider, OnSwitch
 from agentforge.storage import Storage
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -37,6 +38,7 @@ class ProviderInput:
     # The user's own capability values (unknown fields stay None).
     capabilities: ModelCapabilities = field(default_factory=ModelCapabilities)
     limits: ProviderLimits = field(default_factory=ProviderLimits)
+    fallback_provider_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class ProviderService:
 
     async def create(self, data: ProviderInput) -> ProviderRecord:
         _check_cost_budget(data)
+        await self._check_fallback(data.fallback_provider_id, None)
         record = ProviderRecord(
             id=uuid.uuid4().hex,
             name=data.name,
@@ -82,6 +85,7 @@ class ProviderService:
             created_at=utcnow(),
             capabilities=data.capabilities,
             limits=data.limits,
+            fallback_provider_id=data.fallback_provider_id,
         )
         return await self._storage.add_provider(record)
 
@@ -90,6 +94,7 @@ class ProviderService:
     ) -> ProviderRecord:
         current = await self.get(provider_id)
         _check_cost_budget(data)
+        await self._check_fallback(data.fallback_provider_id, provider_id)
         api_key = None if clear_api_key else (data.api_key or current.api_key)
         updated = current.model_copy(
             update={
@@ -100,9 +105,18 @@ class ProviderService:
                 "api_key": api_key,
                 "capabilities": data.capabilities,
                 "limits": data.limits,
+                "fallback_provider_id": data.fallback_provider_id,
             }
         )
         return await self._storage.update_provider(updated)
+
+    async def _check_fallback(self, fallback_id: str | None, provider_id: str | None) -> None:
+        if fallback_id is None:
+            return
+        if fallback_id == provider_id:
+            raise AppError("invalid_fallback", "A provider can't fall back to itself.")
+        if await self._storage.get_provider(fallback_id) is None:
+            raise AppError("invalid_fallback", "The fallback provider doesn't exist.")
 
     async def delete(self, provider_id: str) -> None:
         await self.get(provider_id)
@@ -116,6 +130,17 @@ class ProviderService:
     def chat_provider(self, record: ProviderRecord, run: RunSpend | None = None) -> ChatProvider:
         """A chat client that respects the provider's budgets and rate (budgets.py)."""
         return GuardedProvider(self._raw_provider(record), record, self.guard, run)
+
+    def run_provider(
+        self, record: ProviderRecord, run: RunSpend, on_switch: OnSwitch | None = None
+    ) -> ChatProvider:
+        """Like chat_provider, but moves to the provider's fallback when a quota runs out."""
+        return FallbackProvider(
+            record,
+            lambda current: self.chat_provider(current, run),
+            self._storage.get_provider,
+            on_switch,
+        )
 
     def _raw_provider(self, record: ProviderRecord) -> ChatProvider:
         return build_provider(record, self._client, timeout_s=self._timeout_s)

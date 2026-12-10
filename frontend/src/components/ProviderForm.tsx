@@ -28,6 +28,8 @@ type Props = {
   inContainer: boolean;
   /** Whether the server has the optional LiteLLM adapter installed. */
   litellmAvailable?: boolean;
+  /** Other providers, offered as the fallback when this one's quota runs out. */
+  others?: Provider[];
   onSubmit: (input: ProviderInput) => Promise<void>;
   onCancel?: () => void;
 };
@@ -119,7 +121,7 @@ function useResolvedCapabilities(kind: ProviderKind, baseUrl: string, model: str
   return model.trim() ? resolved : null;
 }
 
-export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel, litellmAvailable = true }: Props) {
+export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel, litellmAvailable = true, others = [] }: Props) {
   const id = useId();
   const first = presets[0];
   const [presetKey, setPresetKey] = useState(editing ? CUSTOM_KEY : (first?.key ?? CUSTOM_KEY));
@@ -131,6 +133,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
   const [apiKey, setApiKey] = useState("");
   const [draft, setDraft] = useState<CapabilityDraft>(() => toDraft(editing?.overrides));
   const [limitsDraft, setLimitsDraft] = useState<LimitsDraft>(() => toLimitsDraft(editing?.limits));
+  const [fallbackId, setFallbackId] = useState(editing?.fallback_provider_id ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [isSaving, setSaving] = useState(false);
   const resolved = useResolvedCapabilities(kind, baseUrl, model);
@@ -158,7 +161,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
     if (Object.keys(found).length || typeof parsed === "string" || typeof limits === "string") return;
     setSaving(true);
     try {
-      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed, limits });
+      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed, limits, fallback_provider_id: fallbackId || null });
     } catch (err) {
       setErrors({ form: errorMessage(err) });
     } finally {
@@ -283,6 +286,23 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
         error={errors.limits}
         isPriced={Boolean(shown && shown.input_price !== null && shown.output_price !== null)}
       />
+
+      {others.length > 0 && (
+        <Field
+          id={`${id}-fallback`}
+          label="When its quota runs out, switch to"
+          hint="For tasks: used after a quota, credit or rate-limit error, or a used-up budget. Free tiers can change or end at any time."
+        >
+          <select id={`${id}-fallback`} className="input" value={fallbackId} onChange={(e) => setFallbackId(e.target.value)}>
+            <option value="">Nothing (the task stops)</option>
+            {others.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.model}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <div className="form-actions">
         <button type="submit" className="btn btn--primary" disabled={isSaving}>

@@ -81,6 +81,28 @@ A few things to know:
 Every model call is recorded per provider per day, with or without limits. **Monitoring → Budgets
 today** shows today's calls, tokens and cost against each daily budget.
 
+## Free tiers, quotas and fallbacks
+
+Free tiers, trial credit and rate limits are set by each provider and can change or end at any
+time. AgentForge never assumes they are unlimited or permanent:
+
+| Provider answer | What AgentForge does |
+| --- | --- |
+| 429 for a short limit (requests or tokens per minute) | Waits (using `Retry-After` when given) and retries up to twice. |
+| 429 for a lasting quota (daily caps, `insufficient_quota`, or a wait over a minute) | Doesn't retry; the error says which quota ran out and when it resets, if the provider says. |
+| 402 (no credit or billing) | Doesn't retry. |
+
+The quota's name comes from the provider: rate-limit headers (`x-ratelimit-remaining-*`,
+`anthropic-ratelimit-*`) or the error body (for example Gemini's
+`GenerateRequestsPerDayPerProjectPerModel-FreeTier`).
+
+**Fallback.** In the provider's form, set **When its quota runs out, switch to**. When a task's
+model call fails with a used-up quota, no credit, a rate limit that outlasted the retries, or a
+used-up budget (see above), the agent carries on with the fallback for the rest of the task.
+The timeline shows the switch and which quota ran out. Fallbacks can chain (free tier, then
+paid, then local), and each provider is tried once per agent. Chats stay on the model you picked
+and show the error instead. Deleting a provider clears it as anyone's fallback.
+
 ## Prices change
 
 Prices are list prices with an "as of" date and a link to the vendor's pricing page. They are
@@ -97,6 +119,7 @@ page before relying on them, or enter your own prices on the provider.
   `prices_as_of`).
 - Providers also accept and return `limits`: `requests_per_minute`, `tokens_per_day`,
   `cost_per_day`, `tokens_per_run` and `cost_per_run`.
+- Providers also accept and return `fallback_provider_id` (another provider's id, or null).
 - `GET /api/v1/monitoring/budgets`: today's usage per provider with its `limits` (UTC `day`).
 
 ## Updating the registry

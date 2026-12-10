@@ -25,6 +25,7 @@ export type TimelineEntry =
   | { kind: "message"; key: string; text: string; agent: string | null }
   | { kind: "phase"; key: string; agent: string; title: string }
   | { kind: "model"; key: string; agentName: string; model: string; reason: string }
+  | { kind: "fallback"; key: string; agentName: string; from: string; model: string; reason: string; message: string }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
   | { kind: "end"; key: string; status: EndStatus; text: string };
@@ -73,6 +74,16 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         agentName: str(data.agent_name),
         model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
         reason: str(data.reason),
+      });
+    } else if (type === "provider.fallback") {
+      entries.push({
+        kind: "fallback",
+        key,
+        agentName: str(data.agent_name),
+        from: str(data.from_provider),
+        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        reason: str(data.reason),
+        message: str(data.message),
       });
     } else if (type === "agent.started") {
       entries.push({ kind: "phase", key, agent: str(data.agent), title: str(data.title) });

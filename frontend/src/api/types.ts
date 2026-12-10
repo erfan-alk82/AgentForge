@@ -40,6 +40,8 @@ export interface Provider {
   /** The user's values, then the registry; null = unknown. */
   capabilities: ProviderCapabilities;
   limits: ProviderLimits;
+  /** Used for tasks when this provider's quota, credit or budget runs out. */
+  fallback_provider_id: string | null;
 }
 
 /** Budgets and request rate for one provider; null = no limit. Days are UTC; costs USD. */
@@ -125,6 +127,7 @@ export interface ProviderInput {
   /** Your own values; they win over the registry. Omitted fields stay unknown. */
   capabilities?: Partial<ModelCapabilities>;
   limits?: Partial<ProviderLimits>;
+  fallback_provider_id?: string | null;
 }
 
 export interface ConnectionTest {

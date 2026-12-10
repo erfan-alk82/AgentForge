@@ -191,6 +191,7 @@ COLUMN_MIGRATIONS = (
     ("skills", "license", "TEXT"),
     ("providers", "capabilities", "TEXT NOT NULL DEFAULT '{}'"),
     ("providers", "limits", "TEXT NOT NULL DEFAULT '{}'"),
+    ("providers", "fallback_provider_id", "TEXT"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 
@@ -235,7 +236,7 @@ class Storage:
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
             "INSERT INTO providers (id, name, kind, base_url, model, api_key, created_at,"
-            " capabilities, limits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " capabilities, limits, fallback_provider_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 provider.id,
                 provider.name,
@@ -246,6 +247,7 @@ class Storage:
                 provider.created_at.isoformat(),
                 provider.capabilities.model_dump_json(exclude_none=True),
                 provider.limits.model_dump_json(exclude_none=True),
+                provider.fallback_provider_id,
             ),
         )
         return provider
@@ -253,7 +255,7 @@ class Storage:
     async def update_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
             "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=?, capabilities=?,"
-            " limits=? WHERE id=?",
+            " limits=?, fallback_provider_id=? WHERE id=?",
             (
                 provider.name,
                 provider.kind.value,
@@ -262,6 +264,7 @@ class Storage:
                 provider.api_key,
                 provider.capabilities.model_dump_json(exclude_none=True),
                 provider.limits.model_dump_json(exclude_none=True),
+                provider.fallback_provider_id,
                 provider.id,
             ),
         )
@@ -304,6 +307,11 @@ class Storage:
 
     async def delete_provider(self, provider_id: str) -> None:
         await self._run("DELETE FROM providers WHERE id=?", (provider_id,))
+        # Providers that fell back to this one now have no fallback.
+        await self._run(
+            "UPDATE providers SET fallback_provider_id=NULL WHERE fallback_provider_id=?",
+            (provider_id,),
+        )
 
     # -- runs --------------------------------------------------------------
 

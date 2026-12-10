@@ -28,6 +28,7 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     Permissions,
+    ProviderRecord,
     RunEvent,
     RunMode,
     RunRecord,
@@ -37,6 +38,7 @@ from agentforge.models import (
 )
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
+from agentforge.quota import switch_reason
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage import Storage
 
@@ -119,13 +121,15 @@ class RunManager:
         extra = toolkit.tools if toolkit else ()
         # Shared by every agent of this run, for per-task budgets (budgets.py).
         spend = RunSpend()
+        run_id = uuid.uuid4().hex
         members = {
-            a.key: await self._member(a, connected, permissions, extra, spend) for a in assignments
+            a.key: await self._member(a, connected, permissions, extra, spend, run_id)
+            for a in assignments
         }
         context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
         now = utcnow()
         run = RunRecord(
-            id=uuid.uuid4().hex,
+            id=run_id,
             task=task,
             # The task's chosen model; individual agents may run on others (see `agents`).
             provider_id=provider_id or assignments[0].provider.id,
@@ -192,9 +196,29 @@ class RunManager:
         permissions: Permissions,
         mcp_tools: tuple[Tool, ...] = (),
         spend: RunSpend | None = None,
+        run_id: str = "",
     ) -> Member:
+        agent_name = assignment.snapshot().name
+
+        async def on_switch(old: ProviderRecord, new: ProviderRecord, exc: ProviderError) -> None:
+            # Tell the user which quota ran out and what the agent uses now (quota.py).
+            await self.emit(
+                run_id,
+                "provider.fallback",
+                {
+                    "agent_name": agent_name,
+                    "from_provider": old.name,
+                    "provider_name": new.name,
+                    "model": new.model,
+                    "reason": switch_reason(exc),
+                    "message": exc.message,
+                },
+            )
+
         try:
-            provider = self._providers.chat_provider(assignment.provider, spend)
+            provider = self._providers.run_provider(
+                assignment.provider, spend or RunSpend(), on_switch
+            )
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc
         agent = assignment.agent

@@ -110,6 +110,8 @@ class ProviderRecord(BaseModel):
     # The user's own values; they win over the registry (provider_registry.py).
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
     limits: ProviderLimits = Field(default_factory=ProviderLimits)
+    # Used instead when this provider's quota, credit or budget runs out (quota.py).
+    fallback_provider_id: str | None = None
 
 
 class RunRecord(BaseModel):
