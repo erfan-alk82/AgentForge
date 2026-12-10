@@ -13,6 +13,7 @@ const SECTION: Record<Route["name"], string> = {
   skills: "Skills",
   chat: "Chat",
   settings: "Settings",
+  approvals: "Approvals",
   providers: "AI providers",
   integrations: "Integrations",
   monitoring: "Monitoring",
@@ -61,7 +62,7 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
       </nav>
       <div className="topbar__status" aria-live="polite">
         {waiting.length > 0 && (
-          <a className="status-pill status-pill--gate" href={routeHref.run(waiting[0].id)}>
+          <a className="status-pill status-pill--gate" href={routeHref.approvals}>
             <ShieldAlert size={14} aria-hidden />
             {waiting.length === 1 ? "1 task needs approval" : `${waiting.length} tasks need approval`}
           </a>

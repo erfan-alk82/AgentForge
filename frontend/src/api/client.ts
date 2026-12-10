@@ -6,6 +6,8 @@ import type {
   Permissions,
   AgentInput,
   Approval,
+  BatchResult,
+  InboxItem,
   ConnectionTest,
   Provider,
   ProviderInput,
@@ -191,6 +193,12 @@ export const api = {
   setPermissions: (value: Permissions) =>
     request<Permissions>("/api/v1/settings/permissions", json("PUT", value)),
 
+  approvalInbox: () => request<InboxItem[]>("/api/v1/approvals/inbox"),
+  decideApprovals: (ids: string[], decision: "approve" | "reject", reason?: string) =>
+    request<BatchResult[]>(
+      "/api/v1/approvals/batch",
+      json("POST", { approval_ids: ids, decision, reason: reason || null }),
+    ),
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
 };

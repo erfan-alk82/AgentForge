@@ -105,6 +105,24 @@ export interface Approval {
   decided_at: string | null;
 }
 
+/** A pending approval with what is needed to decide it (GET /approvals/inbox). */
+export interface InboxItem extends Approval {
+  run_task: string;
+  workspace: string;
+  run_status: RunStatus;
+  agent: string | null;
+  node: string | null;
+  /** Diff for file changes, when the tool has one. */
+  preview: string | null;
+}
+
+export interface BatchResult {
+  approval_id: string;
+  ok: boolean;
+  status: ApprovalStatus | null;
+  error: string | null;
+}
+
 export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set(["running", "awaiting_approval"]);
 
 export interface Workspace {
