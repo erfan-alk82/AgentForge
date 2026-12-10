@@ -23,7 +23,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 ## v0.2.0 — Multi-agent workflows
 
 - [x] Supervisor and planner (deterministic supervisor, LLM planner; see ADR 0008).
-- [ ] Developer, researcher, and reviewer agent templates (executor and reviewer done; researcher pending). [#8](https://github.com/erfan-alk82/AgentForge/issues/8)
+- [x] Agent templates: researcher, full-stack developer, test writer, docs writer, security reviewer. [#8](https://github.com/erfan-alk82/AgentForge/issues/8)
 - [x] Workflow with explicit state and bounded iterations (plain Python instead of LangGraph; ADR 0008).
 - [ ] Run history and basic checkpoint persistence (history done; resume after restart pending). [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
 - [x] Workflow trace and error reporting (agent-tagged events, plan and review in the UI).
@@ -67,7 +67,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Task creation and run status.
 - [ ] Agent and model configuration views (agents done; model parameters pending). [#21](https://github.com/erfan-alk82/AgentForge/issues/21)
 - [x] Workflow event timeline.
-- [ ] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
+- [x] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
 - [x] Accessible responsive layout.
 
 ## v0.6.0 — Rust performance core
@@ -94,7 +94,7 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 ## Planned epics
 
 - [ ] Memory graph engine: shared, sourced knowledge for agents. [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
-- [ ] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
+- [x] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
 - [ ] Full CLI for AgentForge. [#4](https://github.com/erfan-alk82/AgentForge/issues/4)
 - [ ] Desktop app for AgentForge. [#5](https://github.com/erfan-alk82/AgentForge/issues/5)
 

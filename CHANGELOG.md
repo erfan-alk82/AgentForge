@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Free-tier quotas: a 429 for a used-up quota (daily caps, no credit, long waits) is no longer retried and names the quota and reset time; short rate limits are still retried. Providers can name a fallback that tasks switch to when a quota, credit or budget runs out, shown in the timeline (#16).
 - Per-provider budgets and rate limits: tokens and cost per day (UTC) and per task, plus requests per minute. Tasks stop with a clear message before the next model call once a budget is used up; rate limits wait for a free slot. Monitoring shows today's usage against each budget (#15).
 - Capability-aware model selection: an agent can pick its model by requirements (tool calling, minimum context, maximum input price, local only). Runs keep the task's model when it qualifies, otherwise use the cheapest provider that does, and explain the choice in the timeline (#13).
+- Agent templates, added in one click: Researcher (read-only), Full-stack developer, Test writer, Docs writer and Security reviewer, each with instructions, tools, a turn limit and suggested skills. Suggested skills that are installed are attached; missing ones are listed (#8).
 - Initial project documentation baseline.
 - Initial architecture direction: React frontend, Python orchestration/API, optional Rust performance core.
 - Initial security, contribution, and roadmap policies.
@@ -54,7 +55,9 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - MCP servers (stdio): configure, discover tools, and set each tool to off / ask / auto; tools start off, only executors get them, and environment values are write-only and scrubbed from errors (#18).
 - Optional LiteLLM adapter for providers without a native adapter (`uv sync --group litellm`).
 - Skill marketplace: GitHub, local folder and JSON registry sources next to ECC; search across sources; author, licence and trust warnings in the preview; installs pinned to a commit or version, with update checks (part of #30).
+- Approval inbox: every pending approval across tasks with its diff, command or file content, agent and task; keyboard shortcuts; batch approve (with confirmation) and reject of selected requests. The header badge and a sidebar entry open it (#20).
 - Provider registry: known providers and models with tool calling, vision, context window and dated list prices; presets come from it, provider rows and the form show what a model can do and warn about missing tool calling or small context; your own values per provider win (#11).
+- Skill marketplace, completing #30: pin GitHub skills to a tag or commit, version history with rollback (last 10), sort by update date or popularity and filter by tag (registry metadata), and publish your own skills to a GitHub repository.
 
 ### Fixed
 - The page no longer scrolls twice (gap under the sidebar).

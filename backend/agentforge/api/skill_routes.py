@@ -1,4 +1,4 @@
-"""HTTP routes for skills: installed and custom skills, sources, the catalogue, updates."""
+"""HTTP routes for skills: installed and custom skills, sources, catalogue, versions, publish."""
 
 from __future__ import annotations
 
@@ -10,12 +10,20 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord
 from agentforge.services import Services, get_services
-from agentforge.skills_service import ECC_SOURCE, SkillInput, SourceInput, SourceStatus
+from agentforge.skill_publish import PublishTarget
+from agentforge.skills_service import (
+    ECC_SOURCE,
+    CatalogSort,
+    SkillInput,
+    SourceInput,
+    SourceStatus,
+)
 
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 SourceId = Annotated[str, Query(min_length=1, max_length=64)]
+Ref = Annotated[str | None, Query(min_length=1, max_length=100)]
 
 
 class SkillIn(BaseModel):
@@ -37,6 +45,7 @@ class SkillOut(BaseModel):
     source_ref: str | None
     author: str | None
     license: str | None
+    pinned: bool
     installed_at: datetime
 
     @classmethod
@@ -88,6 +97,8 @@ class CatalogEntryOut(BaseModel):
     author: str | None
     license: str | None
     tags: list[str]
+    updated_at: str | None
+    popularity: int | None
     installed: bool
 
 
@@ -117,6 +128,34 @@ class SkillPreviewOut(BaseModel):
 class InstallIn(BaseModel):
     name: str = Field(min_length=1, max_length=81)
     source: str = Field(default=ECC_SOURCE, min_length=1, max_length=64)
+    # A tag or commit to pin to (GitHub sources); omitted = the source's branch, unpinned.
+    ref: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class SkillVersionOut(BaseModel):
+    id: int
+    saved_at: str
+    source: str
+    source_ref: str | None
+    description: str
+    body: str
+
+
+class RollbackIn(BaseModel):
+    version_id: int
+
+
+class PublishIn(BaseModel):
+    repo: str = Field(min_length=3, max_length=200)
+    branch: str = Field(default="main", max_length=100)
+    path: str = Field(default="skills", max_length=200)
+    message: str = Field(default="", max_length=200)
+
+
+class PublishOut(BaseModel):
+    url: str
+    commit: str | None
+    created: bool
 
 
 class SkillUpdateOut(BaseModel):
@@ -180,9 +219,13 @@ async def skill_catalog(
     refresh: Annotated[bool, Query()] = False,
     q: Annotated[str, Query(max_length=200)] = "",
     source: Annotated[str | None, Query(max_length=64)] = None,
+    tag: Annotated[str, Query(max_length=30)] = "",
+    sort: Annotated[CatalogSort, Query()] = "name",
 ) -> CatalogOut:
     installed = {(s.source, s.id) for s in await services.skills.list()}
-    statuses, entries = await services.skills.catalog(source_id=source, query=q, refresh=refresh)
+    statuses, entries = await services.skills.catalog(
+        source_id=source, query=q, tag=tag, sort=sort, refresh=refresh
+    )
     return CatalogOut(
         **services.skills.source,
         sources=[SourceOut.of(s.source, s.url, s) for s in statuses],
@@ -195,6 +238,8 @@ async def skill_catalog(
                 author=e.author,
                 license=e.license,
                 tags=list(e.tags),
+                updated_at=e.updated_at,
+                popularity=e.popularity,
                 installed=(e.source, e.name) in installed,
             )
             for e in entries
@@ -204,9 +249,9 @@ async def skill_catalog(
 
 @router.get("/api/v1/skills/catalog/{name}", response_model=SkillPreviewOut)
 async def preview_skill(
-    name: str, services: ServicesDep, source: SourceId = ECC_SOURCE
+    name: str, services: ServicesDep, source: SourceId = ECC_SOURCE, ref: Ref = None
 ) -> SkillPreviewOut:
-    preview = await services.skills.preview(name, source)
+    preview = await services.skills.preview(name, source, ref)
     installed = {(s.source, s.id) for s in await services.skills.list()}
     return SkillPreviewOut(
         source=preview.source,
@@ -225,7 +270,8 @@ async def preview_skill(
 
 @router.post("/api/v1/skills/install", response_model=SkillOut, status_code=201)
 async def install_skill(body: InstallIn, services: ServicesDep) -> SkillOut:
-    return SkillOut.from_record(await services.skills.install(body.name.strip(), body.source))
+    skill = await services.skills.install(body.name.strip(), body.source, body.ref)
+    return SkillOut.from_record(skill)
 
 
 @router.get("/api/v1/skills/updates", response_model=list[SkillUpdateOut])
@@ -236,3 +282,32 @@ async def skill_updates(services: ServicesDep) -> list[SkillUpdateOut]:
 @router.post("/api/v1/skills/{skill_id}/update", response_model=SkillOut)
 async def update_from_source(skill_id: str, services: ServicesDep) -> SkillOut:
     return SkillOut.from_record(await services.skills.update_skill(skill_id))
+
+
+# -- versions and publishing ------------------------------------------------------------
+
+
+@router.get("/api/v1/skills/{skill_id}/versions", response_model=list[SkillVersionOut])
+async def skill_versions(skill_id: str, services: ServicesDep) -> list[SkillVersionOut]:
+    return [
+        SkillVersionOut(
+            id=v.id,
+            saved_at=v.saved_at,
+            source=v.skill.source,
+            source_ref=v.skill.source_ref,
+            description=v.skill.description,
+            body=v.skill.body,
+        )
+        for v in await services.skills.versions(skill_id)
+    ]
+
+
+@router.post("/api/v1/skills/{skill_id}/rollback", response_model=SkillOut)
+async def rollback_skill(skill_id: str, body: RollbackIn, services: ServicesDep) -> SkillOut:
+    return SkillOut.from_record(await services.skills.rollback(skill_id, body.version_id))
+
+
+@router.post("/api/v1/skills/{skill_id}/publish", response_model=PublishOut)
+async def publish_skill(skill_id: str, body: PublishIn, services: ServicesDep) -> PublishOut:
+    target = PublishTarget(body.repo, body.branch, body.path, body.message)
+    return PublishOut(**vars(await services.skills.publish(skill_id, target)))

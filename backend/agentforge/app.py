@@ -19,6 +19,7 @@ from agentforge.api import (
     registry_routes,
     routes,
     skill_routes,
+    template_routes,
     workflow_routes,
     workspace_routes,
 )
@@ -72,6 +73,8 @@ def create_app(
         ]
         return _error_response(422, "validation_error", "; ".join(problems) or "Invalid request.")
 
+    # Before routes.router so /agents/templates isn't read as an agent id.
+    app.include_router(template_routes.router)
     # Before routes.router: /providers/registry must not be read as a provider id.
     app.include_router(registry_routes.router)
     app.include_router(routes.router)

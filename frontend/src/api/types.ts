@@ -191,6 +191,24 @@ export interface Approval {
   decided_at: string | null;
 }
 
+/** A pending approval with what is needed to decide it (GET /approvals/inbox). */
+export interface InboxItem extends Approval {
+  run_task: string;
+  workspace: string;
+  run_status: RunStatus;
+  agent: string | null;
+  node: string | null;
+  /** Diff for file changes, when the tool has one. */
+  preview: string | null;
+}
+
+export interface BatchResult {
+  approval_id: string;
+  ok: boolean;
+  status: ApprovalStatus | null;
+  error: string | null;
+}
+
 export const ACTIVE_STATUSES: ReadonlySet<RunStatus> = new Set(["running", "awaiting_approval"]);
 
 export interface Workspace {
@@ -275,6 +293,25 @@ export interface ModelRequirements {
 
 export type AgentInput = Omit<Agent, "id" | "created_at">;
 
+/** A ready-made agent the user can add in one click. */
+export interface AgentTemplate {
+  key: string;
+  name: string;
+  role: AgentRole;
+  description: string;
+  instructions: string;
+  tools: string[];
+  max_steps: number;
+  suggested_skills: string[];
+  read_only: boolean;
+}
+
+export interface AddedTemplate {
+  agent: Agent;
+  attached_skills: string[];
+  missing_skills: string[];
+}
+
 export interface WorkflowNode {
   id: string;
   agent_id: string;
@@ -314,7 +351,32 @@ export interface Skill {
   source_ref: string | null;
   author: string | null;
   license: string | null;
+  /** Installed at a tag or commit the user chose; update checks skip it. */
+  pinned: boolean;
   installed_at: string;
+}
+
+/** An earlier version of an installed skill, kept for rollback. */
+export interface SkillVersion {
+  id: number;
+  saved_at: string;
+  source: string;
+  source_ref: string | null;
+  description: string;
+  body: string;
+}
+
+export interface PublishInput {
+  repo: string;
+  branch?: string;
+  path?: string;
+  message?: string;
+}
+
+export interface PublishResult {
+  url: string;
+  commit: string | null;
+  created: boolean;
 }
 
 export type SkillSourceKind = "github" | "folder" | "registry";
@@ -349,6 +411,9 @@ export interface CatalogSkill {
   author: string | null;
   license: string | null;
   tags: string[];
+  /** Only registries report these. */
+  updated_at: string | null;
+  popularity: number | null;
   installed: boolean;
 }
 

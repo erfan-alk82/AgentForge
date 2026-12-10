@@ -1,4 +1,5 @@
 import type {
+  AddedTemplate,
   Budgets,
   Agent,
   Chat,
@@ -6,7 +7,10 @@ import type {
   ChatMessage,
   Permissions,
   AgentInput,
+  AgentTemplate,
   Approval,
+  BatchResult,
+  InboxItem,
   ConnectionTest,
   Provider,
   ProviderCapabilities,
@@ -32,6 +36,9 @@ import type {
   SkillSource,
   SkillSourceInput,
   SkillUpdate,
+  SkillVersion,
+  PublishInput,
+  PublishResult,
   Status,
   Team,
   ToolInfo,
@@ -126,6 +133,9 @@ export const api = {
 
   listTools: () => request<ToolInfo[]>("/api/v1/tools"),
   listAgents: () => request<Agent[]>("/api/v1/agents"),
+  agentTemplates: () => request<AgentTemplate[]>("/api/v1/agents/templates"),
+  addAgentTemplate: (key: string) =>
+    request<AddedTemplate>(`/api/v1/agents/templates/${encodeURIComponent(key)}`, json("POST")),
   createAgent: (input: AgentInput) => request<Agent>("/api/v1/agents", json("POST", input)),
   updateAgent: (id: string, input: AgentInput) =>
     request<Agent>(`/api/v1/agents/${id}`, json("PUT", input)),
@@ -148,12 +158,22 @@ export const api = {
   deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, json("DELETE")),
   skillCatalog: (refresh = false) =>
     request<SkillCatalog>(`/api/v1/skills/catalog${refresh ? "?refresh=true" : ""}`),
-  previewSkill: (name: string, source = "ecc") =>
+  previewSkill: (name: string, source = "ecc", ref?: string) =>
     request<SkillPreview>(
-      `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}`,
+      `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}` +
+        (ref ? `&ref=${encodeURIComponent(ref)}` : ""),
     ),
-  installSkill: (name: string, source = "ecc") =>
-    request<Skill>("/api/v1/skills/install", json("POST", { name, source })),
+  installSkill: (name: string, source = "ecc", ref?: string) =>
+    request<Skill>("/api/v1/skills/install", json("POST", { name, source, ref: ref || null })),
+  skillVersions: (id: string) =>
+    request<SkillVersion[]>(`/api/v1/skills/${encodeURIComponent(id)}/versions`),
+  rollbackSkill: (id: string, versionId: number) =>
+    request<Skill>(
+      `/api/v1/skills/${encodeURIComponent(id)}/rollback`,
+      json("POST", { version_id: versionId }),
+    ),
+  publishSkill: (id: string, input: PublishInput) =>
+    request<PublishResult>(`/api/v1/skills/${encodeURIComponent(id)}/publish`, json("POST", input)),
   listSkillSources: () => request<SkillSource[]>("/api/v1/skills/sources"),
   addSkillSource: (input: SkillSourceInput) =>
     request<SkillSource>("/api/v1/skills/sources", json("POST", input)),
@@ -201,6 +221,12 @@ export const api = {
   setPermissions: (value: Permissions) =>
     request<Permissions>("/api/v1/settings/permissions", json("PUT", value)),
 
+  approvalInbox: () => request<InboxItem[]>("/api/v1/approvals/inbox"),
+  decideApprovals: (ids: string[], decision: "approve" | "reject", reason?: string) =>
+    request<BatchResult[]>(
+      "/api/v1/approvals/batch",
+      json("POST", { approval_ids: ids, decision, reason: reason || null }),
+    ),
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
 };

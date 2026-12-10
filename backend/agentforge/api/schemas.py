@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from agentforge.agents_service import AgentInput
+from agentforge.approval_inbox import MAX_BATCH, InboxItem
 from agentforge.models import (
     AgentRecord,
     AgentRole,
@@ -270,6 +271,40 @@ class ApprovalOut(BaseModel):
 class ApprovalDecision(BaseModel):
     decision: Literal["approve", "reject"]
     reason: str | None = Field(default=None, max_length=2000)
+
+
+class InboxItemOut(ApprovalOut):
+    """A pending approval with what the user needs to decide it."""
+
+    run_task: str
+    workspace: str
+    run_status: RunStatus
+    agent: str | None
+    node: str | None
+    preview: str | None = Field(description="Diff or command preview, when the tool has one.")
+
+    @classmethod
+    def from_item(cls, item: InboxItem) -> InboxItemOut:
+        return cls(
+            **item.approval.model_dump(),
+            run_task=item.run_task,
+            workspace=item.workspace,
+            run_status=item.run_status,
+            agent=item.agent,
+            node=item.node,
+            preview=item.preview,
+        )
+
+
+class BatchDecision(ApprovalDecision):
+    approval_ids: list[str] = Field(min_length=1, max_length=MAX_BATCH)
+
+
+class BatchResultOut(BaseModel):
+    approval_id: str
+    ok: bool
+    status: ApprovalStatus | None
+    error: str | None
 
 
 WorkspaceName = Annotated[
