@@ -60,7 +60,7 @@ Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 - Edits and overwrites show a diff in the approval prompt, so you approve the exact change.
 - Watch the run live (Server-Sent Events), approve or reject actions with an optional note, stop a run at any time, and see the tokens each run used.
 
-Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval). Team agents also get `delegate_task`, and agents with skills get `read_skill` (both read-only).
+Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no approval needed); `write_file`, `edit_file`, `run_command` (always need approval). Team agents also get `delegate_task`, agents with skills get `read_skill`, and every agent gets `recall` and `remember` for workspace memory (all without approval).
 
 - **Two modes per task:** _Single agent_ (fast) or _Team_: a planner breaks the task into steps, an executor does each step, and a reviewer checks the result with read-only tools and can send it back for one round of fixes. You see the plan as a live checklist. Approval rules are the same in both modes ([ADR 0008](docs/decisions/0008-team-workflow-without-langgraph.md)).
 - **Agents and workflows:** add, edit and remove agents (role, model, instructions, tools, default skills). Build several **workflows** on a visual canvas: which agents work, each one's job, and who hands off to whom. Every agent sees its teammates and can delegate a subtask to an agent later in the flow ([ADR 0009](docs/decisions/0009-workflow-graphs-and-delegation.md)). Every task shows its agents, their models, status and token use.
@@ -69,6 +69,7 @@ Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no app
 - **Chat:** plain conversations with any connected model, streamed as the model writes (stop any time; nothing is saved from a stopped or failed reply). No tools, nothing on disk changes. Turn any message into a task in one click.
 - **Approvals and access:** in Settings, choose for file changes, shell commands and GitHub actions whether agents must ask (default), may act without asking, or may not do it at all. Any task can override the defaults. Destructive commands (`rm -rf`, `git push --force`, `sudo`, piping downloads into a shell, …) always ask.
 - **Skills:** a marketplace across sources: the built-in [ECC](https://ecc.tools) catalogue plus GitHub repositories, local folders and JSON registries you add. Preview shows source, author, licence and warnings (e.g. shell commands); GitHub installs are pinned to a commit, with update checks ([guide](docs/guides/skills.md)). Or write your own. Attach skills to a task, or give them to an agent by default and it loads them when they fit ([ADR 0010](docs/decisions/0010-skills-from-ecc.md)).
+- **Memory:** each workspace remembers decisions, mistakes and fixes, important files and goals, with their source and confidence. Agents get the relevant items in their brief (with the reason), look up more with `recall`, and record what they learn with `remember`; unsure or conflicting items wait for you on the Memory page. Changing a file that a recorded decision covers always asks for approval and shows the decision ([guide](docs/guides/memory.md)).
 - **Continue and context:** continue a finished task in the same folder, or attach up to 5 earlier tasks as context for a new one.
 - **GitHub:** connect a personal access token (Integrations). Agents can read repos, issues and PRs, clone and push branches, and open issues and pull requests; every change on GitHub needs your approval. The token is never shown to models.
 - **MCP servers:** add local [MCP](https://modelcontextprotocol.io) servers (Integrations), discover their tools and choose for each tool Off (default), Ask or Auto. Only executors get them; environment values (tokens) are never shown to the browser or models ([guide](docs/guides/mcp.md)).
@@ -123,6 +124,7 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_COMMAND_TIMEOUT_S`                     | `120`                   | Shell command timeout                                                  |
 | `AGENTFORGE_ALLOWED_ORIGINS`                       | Vite dev origins        | Browser origins allowed to call the API                                |
 | `AGENTFORGE_SEARCH_ENGINE`                         | `auto`                  | `auto` (Rust if installed), `python` or `rust`; also used for scanning |
+| `AGENTFORGE_MEMORY_ENGINE`                         | `auto`                  | Memory ranking: `auto` (Rust if installed), `python` or `rust`         |
 | `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub                                              |
 
 ### Optional: more providers through LiteLLM
@@ -138,7 +140,7 @@ Then add a provider with the API format **LiteLLM** and a model such as `gemini/
 
 ### Optional: Rust search engine
 
-`search_files`, `find_files` and the workspace overview have an optional Rust implementation (`rust/agentforge-core`): parallel and parity-tested against the Python engine ([search](docs/benchmarks/workspace-search.md) and [scan](docs/benchmarks/workspace-scan.md) benchmarks). Everything works without it.
+`search_files`, `find_files`, the workspace overview and memory ranking have an optional Rust implementation (`rust/agentforge-core`): parallel and parity-tested against the Python engine ([search](docs/benchmarks/workspace-search.md), [scan](docs/benchmarks/workspace-scan.md) and [memory](docs/benchmarks/memory-index.md) benchmarks). Everything works without it.
 
 ```bash
 cd backend

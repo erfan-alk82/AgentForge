@@ -14,6 +14,7 @@ from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
+from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
@@ -39,6 +40,7 @@ class Services:
     insights: WorkspaceInsights
     chats: ChatService
     mcp: McpService
+    memory: MemoryService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -51,12 +53,14 @@ class Services:
         agents = AgentService(storage, providers)
         workspaces = WorkspaceService(storage, settings.default_workspace, settings.workspace_roots)
         mcp = McpService(storage)
+        memory = MemoryService(storage, settings.memory_engine)
         return cls(
             settings=settings,
             storage=storage,
             http=http,
             providers=providers,
-            runs=RunManager(storage, providers, settings, github, mcp),
+            runs=RunManager(storage, providers, settings, github, mcp, memory),
+            memory=memory,
             mcp=mcp,
             github=github,
             agents=agents,

@@ -576,3 +576,88 @@ export interface Resources {
   active_runs: number;
   sampled_at: string;
 }
+
+/* Memory graph (workspace knowledge for agents). */
+export type MemoryKind = "goal" | "decision" | "file" | "experience" | "mistake" | "fact";
+export type MemoryStatus = "active" | "proposed" | "superseded" | "disputed" | "deleted";
+export type MemoryLinkKind =
+  | "depends_on"
+  | "blocks"
+  | "continues"
+  | "decided_by"
+  | "contradicts"
+  | "supersedes"
+  | "relates_to";
+
+export interface MemorySource {
+  type: "user" | "agent" | "run" | "tool" | "file";
+  run_id: string | null;
+  agent: string | null;
+  ref: string | null;
+}
+
+export interface MemoryItem {
+  id: string;
+  workspace: string;
+  kind: MemoryKind;
+  title: string;
+  body: string;
+  paths: string[];
+  source: MemorySource;
+  confidence: number;
+  status: MemoryStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryList {
+  engine: "python" | "rust";
+  items: MemoryItem[];
+  proposed: number;
+}
+
+export interface MemoryChange {
+  id: number;
+  item_id: string;
+  at: string;
+  actor: string;
+  action: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
+export interface MemoryLink {
+  id: string;
+  workspace: string;
+  src: string;
+  dst: string;
+  kind: MemoryLinkKind;
+  source: MemorySource;
+  created_at: string;
+}
+
+export interface MemoryDetail {
+  item: MemoryItem;
+  history: MemoryChange[];
+  links: MemoryLink[];
+}
+
+export interface MemoryInput {
+  kind: MemoryKind;
+  title: string;
+  body: string;
+  paths: string[];
+  confidence: number;
+}
+
+export interface Recalled {
+  item: MemoryItem;
+  score: number;
+  reason: string;
+}
+
+export interface MemoryFilters {
+  kind?: MemoryKind;
+  status?: MemoryStatus;
+  q?: string;
+}

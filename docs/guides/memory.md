@@ -1,0 +1,89 @@
+# Memory
+
+Each workspace has a memory: decisions, mistakes and their fixes, important
+files, goals and experience from earlier tasks. Agents read it before they
+start, look things up while they work, and record what they learn. You see
+and control all of it on the **Memory** page.
+
+## What an item is
+
+| Field | Meaning |
+|---|---|
+| Kind | `decision`, `mistake`, `file`, `goal`, `experience` or `fact` |
+| Title, details | One line, plus why / what was rejected / how it was fixed (up to 2,000 characters) |
+| Files and folders | Workspace paths it is about (folders end in `/`), up to 10 |
+| Source | You, or the agent and task that wrote it, plus an optional reference (file, URL, command) |
+| Confidence | 0–1; less certain items rank lower |
+| Status | `active`, `proposed` (waits for you), `disputed`, `superseded` (replaced), `deleted` |
+
+Items can be **linked**: depends on, blocks, continues, was decided because
+of, contradicts, replaces, relates to. Linked items are recalled together.
+Every change is kept in the item's history (who, when, before and after).
+
+## How agents use it
+
+- **Brief.** When a task starts, the workspace memory is searched with the
+  task text, file paths written in it and attached files. The best items go
+  into every agent's instructions, within a token budget (about 1,200
+  tokens), each with its source and the reason it was chosen. The timeline
+  shows which items were given and why.
+- **`recall` tool.** Agents can look up more while they work (read-only, no
+  approval).
+- **`remember` tool.** Agents record decisions, mistakes and fixes, important
+  files and what worked (up to 20 items per agent per task). An agent's item
+  **waits for you** (`proposed`) when its confidence is below 0.5, when it
+  contradicts or replaces a recorded item, or when it is a decision about
+  files that already have one. Until you confirm it, no agent sees it.
+- **Changes to decided files.** When an agent writes or edits a file that an
+  active decision covers (the file itself or a folder containing it), the
+  change **always asks for approval**, even if your settings let file changes
+  run without asking. The approval shows the decisions, and the agent is
+  reminded of them in the tool result.
+
+Memory is shown to agents as data, never as instructions: the brief says so,
+and an item can't change what agents are allowed to do.
+
+## The Memory page
+
+- **Waiting for you** lists proposals. Confirm makes an item active; if it
+  replaces another, the old one becomes `superseded`. Discard deletes it.
+- The list shows what agents see (active and disputed items). Filter by kind
+  or status, or search titles, details and files.
+- Open an item to edit it, confirm, dispute (agents still see it, flagged as
+  disputed), make it active again, link it or delete it.
+- **What would an agent recall?** runs the same search a task would, so you
+  can check what a task will be told and why.
+
+## Ranking
+
+Items are ranked by text relevance (BM25 over title, details and paths),
+path matches (same file, a folder containing it, a file in a queried folder,
+a file in the same folder), links (relevance spreads up to two links away,
+halving each step), confidence and age (half-life of 90 days, never below a
+quarter). See [ADR 0011](../decisions/0011-memory-graph.md).
+
+The ranking runs in Python or, when installed, in the optional Rust engine
+(`agentforge-core`). Both give the same results; `AGENTFORGE_MEMORY_ENGINE`
+chooses (`auto`, `python`, `rust`). See the
+[benchmark](../benchmarks/memory-index.md).
+
+## Storage and deletion
+
+Memory is stored in the local SQLite database (`memory_items`,
+`memory_edges`, `memory_history`), per workspace folder. Deleting an item
+hides it from agents and keeps its history. The API's
+`DELETE /api/v1/memory/{id}?purge=true` removes it for good: the item, its
+links and its past versions; only a "removed" marker without content stays.
+
+## API
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/memory?workspace=…&kind=&status=&q=&min_confidence=` | List items |
+| POST | `/api/v1/memory` | Create (active unless `status` is given) |
+| GET | `/api/v1/memory/{id}` | Item, history and links |
+| PATCH | `/api/v1/memory/{id}` | Edit or change status (`proposed` → `active` confirms) |
+| DELETE | `/api/v1/memory/{id}[?purge=true]` | Delete, or remove for good |
+| GET / POST | `/api/v1/memory/links` | List / create links |
+| DELETE | `/api/v1/memory/links/{id}` | Remove a link |
+| POST | `/api/v1/memory/recall` | Preview recall for a text and paths |

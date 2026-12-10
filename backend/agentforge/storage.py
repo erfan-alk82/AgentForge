@@ -1,7 +1,8 @@
 """SQLite persistence behind a small async interface.
 
-Calls run in a worker thread so the event loop is never blocked. This is the
-only module that knows about SQL; replace it to change the storage backend.
+Calls run in a worker thread so the event loop is never blocked. This module
+and memory/store.py (which uses `ensure_schema` and `transact`) are the only
+ones that know about SQL; replace them to change the storage backend.
 """
 
 from __future__ import annotations
@@ -10,9 +11,10 @@ import asyncio
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from agentforge.models import (
     AgentRecord,
@@ -175,6 +177,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
 );
 """
 
+T = TypeVar("T")
 RUN_LIST_LIMIT = 100
 # (table, column, definition) added after v0.1; applied to older databases.
 COLUMN_MIGRATIONS = (
@@ -238,6 +241,27 @@ class Storage:
 
     async def _run(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         return await asyncio.to_thread(self._execute, sql, params)
+
+    def ensure_schema(self, script: str) -> None:
+        """Create tables owned by another storage module (CREATE ... IF NOT EXISTS)."""
+        with self._lock:
+            self._conn.executescript(script)
+            self._conn.commit()
+
+    async def transact(self, work: Callable[[sqlite3.Connection], T]) -> T:
+        """Run `work` on the connection as one transaction, in a worker thread."""
+
+        def run() -> T:
+            with self._lock:
+                try:
+                    result = work(self._conn)
+                except BaseException:
+                    self._conn.rollback()
+                    raise
+                self._conn.commit()
+                return result
+
+        return await asyncio.to_thread(run)
 
     # -- providers ---------------------------------------------------------
 

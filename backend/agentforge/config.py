@@ -25,6 +25,8 @@ class Settings:
     max_tool_output_chars: int = 16_000
     # "auto" uses the optional Rust extension when installed, else pure Python.
     search_engine: str = "auto"
+    # Memory index engine: "auto" (Rust when installed), "python" or "rust" (memory/index.py).
+    memory_engine: str = "auto"
     # Set by the Docker image; changes hints such as how to reach host model servers.
     in_container: bool = False
     # When non-empty, every workspace must live under one of these folders.
@@ -65,6 +67,7 @@ class Settings:
                 env.get("AGENTFORGE_COMMAND_TIMEOUT_S", defaults.command_timeout_s)
             ),
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
+            memory_engine=env.get("AGENTFORGE_MEMORY_ENGINE", defaults.memory_engine),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
             github_api=env.get("AGENTFORGE_GITHUB_API", defaults.github_api),
             skills_repo=env.get("AGENTFORGE_SKILLS_REPO", defaults.skills_repo),

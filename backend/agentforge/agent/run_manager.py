@@ -24,6 +24,9 @@ from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService, McpToolkit
+from agentforge.memory import MemoryService, brief
+from agentforge.memory.models import Recalled
+from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
@@ -80,9 +83,11 @@ class RunManager:
         settings: Settings,
         github: GitHubService | None = None,
         mcp: McpService | None = None,
+        memory: MemoryService | None = None,
     ) -> None:
         self._github = github
         self._mcp = mcp
+        self._memory = memory
         # MCP server processes started by each active run; stopped when it ends.
         self._toolkits: dict[str, McpToolkit] = {}
         self._storage = storage
@@ -123,10 +128,14 @@ class RunManager:
         spend = RunSpend()
         run_id = uuid.uuid4().hex
         members = {
-            a.key: await self._member(a, connected, permissions, extra, spend, run_id)
+            a.key: await self._member(a, connected, permissions, extra, spend, run_id, root)
             for a in assignments
         }
-        context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
+        # What the workspace remembers about this task, bounded and explained (memory/).
+        recalled = await self._recall(root, task, files or [])
+        context = "\n\n".join(
+            part for part in (context, task_skills_brief(skills or []), brief(recalled)) if part
+        )
         now = utcnow()
         run = RunRecord(
             id=run_id,
@@ -185,9 +194,19 @@ class RunManager:
                 tools=member.tools,
                 role_prompt=_single_prompt(member.instructions, context),
                 permissions=member.permissions,
+                decisions=member.decisions,
             )
-        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker))
+        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker, recalled))
         return run
+
+    async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
+        if self._memory is None:
+            return []
+        try:
+            return await self._memory.recall(str(root), task, files)
+        except Exception:  # memory is a help, never a reason a task can't start
+            logger.exception("Memory recall failed for %s", root)
+            return []
 
     async def _member(
         self,
@@ -197,6 +216,7 @@ class RunManager:
         mcp_tools: tuple[Tool, ...] = (),
         spend: RunSpend | None = None,
         run_id: str = "",
+        root: Path | None = None,
     ) -> Member:
         agent_name = assignment.snapshot().name
 
@@ -233,6 +253,16 @@ class RunManager:
         skills = await self._storage.get_skills(agent.skills) if agent else []
         if skills:
             tools = (*tools, read_skill_tool(skills))
+        guard = None
+        if self._memory is not None and root is not None:
+            emit_run: Emit = lambda kind, data: self.emit(run_id, kind, data)  # noqa: E731
+            tools = (
+                *tools,
+                *memory_tools(
+                    self._memory, str(root), run_id=run_id, agent=agent_name, emit=emit_run
+                ),
+            )
+            guard = decision_guard(self._memory, str(root))
         instructions = "\n\n".join(
             part
             for part in (agent.instructions if agent else "", agent_skills_prompt(skills))
@@ -244,6 +274,7 @@ class RunManager:
             instructions=instructions,
             tools=tools,
             permissions=permissions,
+            decisions=guard,
             max_steps=min(agent.max_steps, self._settings.max_agent_steps)
             if agent
             else self._settings.max_agent_steps,
@@ -298,8 +329,29 @@ class RunManager:
 
     # -- internals --------------------------------------------------------
 
-    async def _execute(self, run: RunRecord, loop: AgentLoop | GraphWorkflow) -> None:
+    async def _execute(
+        self, run: RunRecord, loop: AgentLoop | GraphWorkflow, recalled: list[Recalled]
+    ) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
+        if recalled:
+            # Which memories went into the agents' brief, and why (memory/service.py).
+            await self.emit(
+                run.id,
+                "memory.recalled",
+                {
+                    "agent_name": None,
+                    "query": None,
+                    "items": [
+                        {
+                            "id": r.item.id,
+                            "title": r.item.title,
+                            "kind": r.item.kind.value,
+                            "reason": r.reason,
+                        }
+                        for r in recalled
+                    ],
+                },
+            )
         for agent in run.agents:
             if agent.selection:
                 # Explain models picked from an agent's requirements (model_selection.py).

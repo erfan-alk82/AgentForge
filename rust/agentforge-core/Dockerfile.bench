@@ -1,5 +1,5 @@
 # Reproducible Linux environment to build agentforge-core and run the
-# Python/Rust parity tests and the search benchmark.
+# Python/Rust parity tests and the search and memory benchmarks.
 #
 #   docker build -f rust/agentforge-core/Dockerfile.bench -t agentforge-bench .
 #   docker run --rm agentforge-bench
@@ -21,4 +21,4 @@ WORKDIR /work/backend
 RUN uv sync --group rust --python 3.12 \
     && cd ../rust/agentforge-core && cargo test --release
 
-CMD ["sh", "-c", "uv run --group rust pytest -q -p no:warnings tests/test_search.py && uv run --group rust python benchmarks/bench_search.py"]
+CMD ["sh", "-c", "uv run --group rust pytest -q -p no:warnings tests/test_search.py tests/test_memory_index.py && uv run --group rust python benchmarks/bench_search.py && uv run --group rust python benchmarks/bench_memory.py --repeat 3"]

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
+  BookMarked,
   Bot,
   Cable,
   FolderTree,
@@ -30,6 +31,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { route: "chat", href: routeHref.chat(), label: "Chat", Icon: MessageSquare },
       { route: "approvals", href: routeHref.approvals, label: "Approvals", Icon: ShieldCheck },
       { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
+      { route: "memory", href: routeHref.memory, label: "Memory", Icon: BookMarked },
     ],
   },
   {

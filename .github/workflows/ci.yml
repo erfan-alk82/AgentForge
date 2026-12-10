@@ -61,7 +61,8 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked --group rust
-          uv run --group rust pytest -q tests/test_search.py tests/test_scan.py
+          uv run --group rust pytest -q tests/test_search.py tests/test_scan.py tests/test_memory_index.py
+          uv run --group rust python -c "from agentforge.memory.index import load_index_engine; assert load_index_engine().name == 'rust'"
           uv run --group rust python -c "from agentforge.agent.search import load_engine; assert load_engine().name == 'rust'"
 
   docker:

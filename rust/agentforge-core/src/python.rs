@@ -1,10 +1,12 @@
-//! PyO3 bindings: `agentforge_core.search`, `workspace_stats` and `find_files`.
+//! PyO3 bindings: `agentforge_core.search`, `workspace_stats`, `find_files` and the
+//! `MemoryIndex` class.
 
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+use crate::memory;
 use crate::scan;
 use crate::search::{search as run_search, Query};
 
@@ -86,11 +88,106 @@ fn find_files(
     py.detach(|| scan::find_files(&root, &pattern, max_results, max_entries))
 }
 
+type PyHit = (
+    String,
+    f64,
+    Vec<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    u32,
+);
+
+/// One workspace's memory index (see `agentforge/memory/index.py`, which this
+/// mirrors). Queries release the GIL.
+#[pyclass(name = "MemoryIndex", module = "agentforge_core")]
+#[derive(Default)]
+struct PyMemoryIndex {
+    inner: memory::MemoryIndex,
+}
+
+#[pymethods]
+impl PyMemoryIndex {
+    #[new]
+    fn new() -> Self {
+        Self::default()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (id, terms, paths, kind, confidence, updated, recallable))]
+    fn upsert(
+        &mut self,
+        id: &str,
+        terms: Vec<String>,
+        paths: Vec<String>,
+        kind: String,
+        confidence: f64,
+        updated: f64,
+        recallable: bool,
+    ) {
+        let entry = memory::Entry {
+            terms,
+            paths,
+            kind,
+            confidence,
+            updated,
+            recallable,
+        };
+        self.inner.upsert(id, entry);
+    }
+
+    fn remove(&mut self, id: &str) {
+        self.inner.remove(id);
+    }
+
+    fn link(&mut self, src: &str, dst: &str, kind: &str) {
+        self.inner.link(src, dst, kind);
+    }
+
+    fn unlink(&mut self, src: &str, dst: &str, kind: &str) {
+        self.inner.unlink(src, dst, kind);
+    }
+
+    /// Ranked hits as `(id, score, terms, path, via, via_kind, hops)`.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (terms, paths, *, now, limit, hops = 2, kinds = None))]
+    fn query(
+        &self,
+        py: Python<'_>,
+        terms: Vec<String>,
+        paths: Vec<String>,
+        now: f64,
+        limit: usize,
+        hops: u32,
+        kinds: Option<Vec<String>>,
+    ) -> Vec<PyHit> {
+        let inner = &self.inner;
+        let hits = py.detach(|| {
+            inner.query(&memory::Query {
+                terms: &terms,
+                paths: &paths,
+                now,
+                limit,
+                hops,
+                kinds: kinds.as_deref(),
+            })
+        });
+        hits.into_iter()
+            .map(|h| (h.id, h.score, h.terms, h.path, h.via, h.via_kind, h.hops))
+            .collect()
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+}
+
 #[pymodule]
 fn agentforge_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_function(wrap_pyfunction!(search, m)?)?;
     m.add_function(wrap_pyfunction!(workspace_stats, m)?)?;
     m.add_function(wrap_pyfunction!(find_files, m)?)?;
+    m.add_class::<PyMemoryIndex>()?;
     Ok(())
 }
