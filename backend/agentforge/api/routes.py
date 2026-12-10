@@ -14,12 +14,15 @@ from agentforge.api.schemas import (
     AgentOut,
     ApprovalDecision,
     ApprovalOut,
+    BatchDecision,
+    BatchResultOut,
     ConnectionTestOut,
     DirectoryEntryOut,
     DirectoryListingOut,
     GitHubConnect,
     GitHubStatus,
     HealthResponse,
+    InboxItemOut,
     ProviderCreate,
     ProviderOut,
     ProviderUpdate,
@@ -34,6 +37,7 @@ from agentforge.api.schemas import (
     WorkspaceRename,
 )
 from agentforge.api.sse import stream_run_events
+from agentforge.approval_inbox import decide_many, pending_items
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
 from agentforge.models import ApprovalStatus, Permissions, RunMode
@@ -194,6 +198,21 @@ async def list_approvals(
     services: ServicesDep, status: ApprovalStatus | None = None
 ) -> list[ApprovalOut]:
     return [ApprovalOut.from_record(a) for a in await services.storage.list_approvals(status)]
+
+
+@router.get("/api/v1/approvals/inbox", response_model=list[InboxItemOut])
+async def approval_inbox(services: ServicesDep) -> list[InboxItemOut]:
+    """Every pending approval across tasks, oldest first, with its preview and agent."""
+    return [InboxItemOut.from_item(i) for i in await pending_items(services.storage)]
+
+
+@router.post("/api/v1/approvals/batch", response_model=list[BatchResultOut])
+async def decide_approvals(body: BatchDecision, services: ServicesDep) -> list[BatchResultOut]:
+    """Decide the listed approvals one by one; each gets its own result."""
+    results = await decide_many(
+        services.runs, body.approval_ids, approve=body.decision == "approve", reason=body.reason
+    )
+    return [BatchResultOut(**vars(r)) for r in results]
 
 
 @router.post("/api/v1/approvals/{approval_id}", response_model=ApprovalOut)

@@ -1,29 +1,28 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
-import { errorMessage } from "../api/client";
-import type { Provider, ProviderInput, ProviderKind } from "../api/types";
+import { api, errorMessage } from "../api/client";
+import type {
+  ModelCapabilities,
+  Provider,
+  ProviderCapabilities,
+  ProviderInput,
+  ProviderKind,
+  ProviderPreset,
+} from "../api/types";
+import { CapabilitySummary, mergeCapabilities } from "./Capabilities";
 
-type Preset = { label: string; kind: ProviderKind; baseUrl: string; model: string; needsKey: boolean };
-
-// Public, documented endpoints. Model names are only placeholders the user can change.
-export const PRESETS: Record<string, Preset> = {
-  openai: { label: "OpenAI", kind: "openai_compatible", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini", needsKey: true },
-  anthropic: { label: "Anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5", needsKey: true },
-  openrouter: { label: "OpenRouter", kind: "openai_compatible", baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-4.1-mini", needsKey: true },
-  groq: { label: "Groq", kind: "openai_compatible", baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", needsKey: true },
-  ollama: { label: "Ollama (local)", kind: "openai_compatible", baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b", needsKey: false },
-  lmstudio: { label: "LM Studio (local)", kind: "openai_compatible", baseUrl: "http://localhost:1234/v1", model: "local-model", needsKey: false },
-  litellm: { label: "LiteLLM (Gemini, Bedrock, Mistral, …)", kind: "litellm", baseUrl: "", model: "gemini/gemini-2.0-flash", needsKey: true },
-  custom: { label: "Custom OpenAI-compatible", kind: "openai_compatible", baseUrl: "", model: "", needsKey: false },
-};
+const RESOLVE_DELAY_MS = 300;
+const CUSTOM_KEY = "custom";
 
 /** Inside Docker, "localhost" is the AgentForge container; host servers are host.docker.internal. */
-export function presetBaseUrl(preset: Preset, inContainer: boolean): string {
-  return inContainer ? preset.baseUrl.replace("//localhost:", "//host.docker.internal:") : preset.baseUrl;
+export function presetBaseUrl(preset: Pick<ProviderPreset, "base_url">, inContainer: boolean): string {
+  return inContainer ? preset.base_url.replace("//localhost:", "//host.docker.internal:") : preset.base_url;
 }
 
 type Props = {
   editing: Provider | null;
+  /** Known providers from the registry (GET /providers/registry). */
+  presets: ProviderPreset[];
   inContainer: boolean;
   /** Whether the server has the optional LiteLLM adapter installed. */
   litellmAvailable?: boolean;
@@ -31,7 +30,62 @@ type Props = {
   onCancel?: () => void;
 };
 
-type Errors = Partial<Record<"name" | "base_url" | "model" | "form", string>>;
+type Errors = Partial<Record<"name" | "base_url" | "model" | "capabilities" | "form", string>>;
+type Flag = "" | "yes" | "no";
+
+/** Form text for the user's own capability values; "" means "use the built-in value". */
+export type CapabilityDraft = {
+  context_window: string;
+  tool_calling: Flag;
+  vision: Flag;
+  input_price: string;
+  output_price: string;
+};
+
+export const EMPTY_DRAFT: CapabilityDraft = {
+  context_window: "",
+  tool_calling: "",
+  vision: "",
+  input_price: "",
+  output_price: "",
+};
+
+export function toDraft(saved: ModelCapabilities | undefined): CapabilityDraft {
+  if (!saved) return EMPTY_DRAFT;
+  const flag = (v: boolean | null): Flag => (v === null ? "" : v ? "yes" : "no");
+  const text = (v: number | null) => (v === null ? "" : String(v));
+  return {
+    context_window: text(saved.context_window),
+    tool_calling: flag(saved.tool_calling),
+    vision: flag(saved.vision),
+    input_price: text(saved.input_price),
+    output_price: text(saved.output_price),
+  };
+}
+
+/** The draft as API values, or an error message. */
+export function parseCapabilities(draft: CapabilityDraft): Partial<ModelCapabilities> | string {
+  const flag = (v: Flag) => (v === "" ? null : v === "yes");
+  const number = (v: string) => (v.trim() === "" ? null : Number(v));
+  const context = number(draft.context_window);
+  const input = number(draft.input_price);
+  const output = number(draft.output_price);
+  if (context !== null && (!Number.isInteger(context) || context < 1)) {
+    return "Context window is a whole number of tokens.";
+  }
+  for (const price of [input, output]) {
+    if (price !== null && (!Number.isFinite(price) || price < 0)) {
+      return "Prices are dollars per million tokens, 0 or more.";
+    }
+  }
+  return {
+    context_window: context,
+    tool_calling: flag(draft.tool_calling),
+    vision: flag(draft.vision),
+    input_price: input,
+    output_price: output,
+  };
+}
 
 export function validate(name: string, baseUrl: string, model: string, kind: ProviderKind): Errors {
   const errors: Errors = {};
@@ -43,35 +97,63 @@ export function validate(name: string, baseUrl: string, model: string, kind: Pro
   return errors;
 }
 
-export function ProviderForm({ editing, inContainer, onSubmit, onCancel, litellmAvailable = true }: Props) {
+/** What the registry knows about this kind/URL/model, asked again shortly after typing stops. */
+function useResolvedCapabilities(kind: ProviderKind, baseUrl: string, model: string) {
+  const [resolved, setResolved] = useState<ProviderCapabilities | null>(null);
+  useEffect(() => {
+    if (!model.trim()) return;
+    let isCurrent = true;
+    const timer = window.setTimeout(() => {
+      api
+        .resolveCapabilities(kind, baseUrl.trim(), model.trim())
+        .then((caps) => isCurrent && setResolved(caps))
+        .catch(() => isCurrent && setResolved(null));
+    }, RESOLVE_DELAY_MS);
+    return () => {
+      isCurrent = false;
+      window.clearTimeout(timer);
+    };
+  }, [kind, baseUrl, model]);
+  return model.trim() ? resolved : null;
+}
+
+export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel, litellmAvailable = true }: Props) {
   const id = useId();
-  const [presetKey, setPresetKey] = useState(editing ? "custom" : "openai");
-  const preset = PRESETS[presetKey];
-  const [name, setName] = useState(editing?.name ?? preset.label);
-  const [kind, setKind] = useState<ProviderKind>(editing?.kind ?? preset.kind);
-  const [baseUrl, setBaseUrl] = useState(editing?.base_url ?? presetBaseUrl(preset, inContainer));
-  const [model, setModel] = useState(editing?.model ?? preset.model);
+  const first = presets[0];
+  const [presetKey, setPresetKey] = useState(editing ? CUSTOM_KEY : (first?.key ?? CUSTOM_KEY));
+  const preset = presets.find((p) => p.key === presetKey);
+  const [name, setName] = useState(editing?.name ?? first?.label ?? "");
+  const [kind, setKind] = useState<ProviderKind>(editing?.kind ?? first?.kind ?? "openai_compatible");
+  const [baseUrl, setBaseUrl] = useState(editing?.base_url ?? (first ? presetBaseUrl(first, inContainer) : ""));
+  const [model, setModel] = useState(editing?.model ?? first?.default_model ?? "");
   const [apiKey, setApiKey] = useState("");
+  const [draft, setDraft] = useState<CapabilityDraft>(() => toDraft(editing?.overrides));
   const [errors, setErrors] = useState<Errors>({});
   const [isSaving, setSaving] = useState(false);
+  const resolved = useResolvedCapabilities(kind, baseUrl, model);
+  const parsed = parseCapabilities(draft);
+  const shown = resolved && typeof parsed !== "string" ? mergeCapabilities(resolved, parsed) : resolved;
+  const hasOwnValues = Object.values(draft).some(Boolean);
 
   const applyPreset = (key: string) => {
-    const next = PRESETS[key];
+    const next = presets.find((p) => p.key === key);
+    if (!next) return;
     setPresetKey(key);
     setName(next.label);
     setKind(next.kind);
     setBaseUrl(presetBaseUrl(next, inContainer));
-    setModel(next.model);
+    setModel(next.default_model);
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const found = validate(name, baseUrl, model, kind);
+    if (typeof parsed === "string") found.capabilities = parsed;
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length || typeof parsed === "string") return;
     setSaving(true);
     try {
-      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null });
+      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed });
     } catch (err) {
       setErrors({ form: errorMessage(err) });
     } finally {
@@ -81,9 +163,14 @@ export function ProviderForm({ editing, inContainer, onSubmit, onCancel, litellm
 
   const keyHint = editing?.has_api_key
     ? `A key ending ${editing.api_key_hint ?? "…"} is saved. Leave empty to keep it.`
-    : preset.needsKey
+    : preset?.needs_key
       ? "Stored only in your local AgentForge database. Never sent to the browser again."
       : "Optional for local servers.";
+
+  const setFlag = (key: "tool_calling" | "vision", value: string) =>
+    setDraft((d) => ({ ...d, [key]: value as Flag }));
+  const setText = (key: "context_window" | "input_price" | "output_price", value: string) =>
+    setDraft((d) => ({ ...d, [key]: value }));
 
   return (
     <form className="panel stack" onSubmit={handleSubmit} noValidate aria-labelledby={`${id}-title`}>
@@ -96,11 +183,11 @@ export function ProviderForm({ editing, inContainer, onSubmit, onCancel, litellm
         </div>
       )}
       <div className="form-grid">
-        {!editing && (
+        {!editing && presets.length > 0 && (
           <Field id={`${id}-preset`} label="Provider" className="form-grid__full">
             <select id={`${id}-preset`} className="select" value={presetKey} onChange={(e) => applyPreset(e.target.value)}>
-              {Object.entries(PRESETS).map(([key, p]) => (
-                <option key={key} value={key}>{p.label}</option>
+              {presets.map((p) => (
+                <option key={p.key} value={p.key}>{p.label}</option>
               ))}
             </select>
           </Field>
@@ -142,6 +229,49 @@ export function ProviderForm({ editing, inContainer, onSubmit, onCancel, litellm
           <input id={`${id}-key`} className="input mono" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-key-hint`} />
         </Field>
       </div>
+
+      <section className="caps-panel" aria-labelledby={`${id}-caps`}>
+        <h3 className="caps-panel__title" id={`${id}-caps`}>What this model can do</h3>
+        {shown ? (
+          <CapabilitySummary caps={shown} />
+        ) : (
+          <p className="field__hint">Enter a model to see what AgentForge knows about it.</p>
+        )}
+        <details className="caps-panel__edit" open={hasOwnValues || undefined}>
+          <summary>Set your own values</summary>
+          <p className="field__hint">
+            Leave a field empty to use the built-in value. Useful for local or new models the
+            registry doesn't know. Prices are dollars per million tokens.
+          </p>
+          {errors.capabilities && <p className="field__error" role="alert">{errors.capabilities}</p>}
+          <div className="form-grid">
+            <Field id={`${id}-tools`} label="Tool calling">
+              <select id={`${id}-tools`} className="select" value={draft.tool_calling} onChange={(e) => setFlag("tool_calling", e.target.value)}>
+                <option value="">Built-in / unknown</option>
+                <option value="yes">Supported</option>
+                <option value="no">Not supported</option>
+              </select>
+            </Field>
+            <Field id={`${id}-vision`} label="Images (vision)">
+              <select id={`${id}-vision`} className="select" value={draft.vision} onChange={(e) => setFlag("vision", e.target.value)}>
+                <option value="">Built-in / unknown</option>
+                <option value="yes">Supported</option>
+                <option value="no">Not supported</option>
+              </select>
+            </Field>
+            <Field id={`${id}-ctx`} label="Context window (tokens)">
+              <input id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
+            </Field>
+            <Field id={`${id}-in`} label="Input price ($ / 1M tokens)">
+              <input id={`${id}-in`} className="input mono" inputMode="decimal" value={draft.input_price} onChange={(e) => setText("input_price", e.target.value)} />
+            </Field>
+            <Field id={`${id}-out`} label="Output price ($ / 1M tokens)">
+              <input id={`${id}-out`} className="input mono" inputMode="decimal" value={draft.output_price} onChange={(e) => setText("output_price", e.target.value)} />
+            </Field>
+          </div>
+        </details>
+      </section>
+
       <div className="form-actions">
         <button type="submit" className="btn btn--primary" disabled={isSaving}>
           {isSaving ? "Saving…" : editing ? "Save changes" : "Save provider"}

@@ -6,6 +6,7 @@ import { Topbar } from "./components/Topbar";
 import { useHashRoute } from "./hooks/useHashRoute";
 import { useResource } from "./hooks/useResource";
 import { NewTaskView } from "./views/NewTaskView";
+import { ApprovalsView } from "./views/ApprovalsView";
 import { ProvidersView } from "./views/ProvidersView";
 import { RunView } from "./views/RunView";
 import { WorkspacesView } from "./views/WorkspacesView";
@@ -82,6 +83,7 @@ export function App() {
         {route.name === "integrations" && <IntegrationsView />}
         {route.name === "skills" && <SkillsView />}
         {route.name === "settings" && <SettingsView />}
+        {route.name === "approvals" && <ApprovalsView />}
         {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
         {route.name === "workspaces" && (
           <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />

@@ -1,0 +1,33 @@
+{
+  "note": "Known providers and models. Values are what the vendor documents; null means unknown. Prices are list prices in USD per million tokens on the vendor's own API, as of the vendor's date below. Prices change: check the vendor's pricing page. Override any value per provider in AgentForge.",
+  "vendors": {
+    "anthropic": {"label": "Anthropic", "pricing_url": "https://www.anthropic.com/pricing#api", "prices_as_of": "2026-11-03"},
+    "openai": {"label": "OpenAI", "pricing_url": "https://openai.com/api/pricing/", "prices_as_of": "2025-06-01"},
+    "groq": {"label": "Groq", "pricing_url": "https://groq.com/pricing", "prices_as_of": "2025-06-01"},
+    "google": {"label": "Google", "pricing_url": "https://ai.google.dev/gemini-api/docs/pricing", "prices_as_of": "2025-06-01"}
+  },
+  "presets": [
+    {"key": "openai", "label": "OpenAI", "kind": "openai_compatible", "base_url": "https://api.openai.com/v1", "default_model": "gpt-4.1-mini", "needs_key": true, "local": false, "vendor": "openai", "docs_url": "https://platform.openai.com/docs/models"},
+    {"key": "anthropic", "label": "Anthropic", "kind": "anthropic", "base_url": "https://api.anthropic.com", "default_model": "claude-sonnet-5-5", "needs_key": true, "local": false, "vendor": "anthropic", "docs_url": "https://docs.claude.com/en/docs/about-claude/models/overview"},
+    {"key": "openrouter", "label": "OpenRouter", "kind": "openai_compatible", "base_url": "https://openrouter.ai/api/v1", "default_model": "openai/gpt-4.1-mini", "needs_key": true, "local": false, "vendor": "openrouter", "docs_url": "https://openrouter.ai/models"},
+    {"key": "groq", "label": "Groq", "kind": "openai_compatible", "base_url": "https://api.groq.com/openai/v1", "default_model": "llama-3.3-70b-versatile", "needs_key": true, "local": false, "vendor": "groq", "docs_url": "https://console.groq.com/docs/models"},
+    {"key": "ollama", "label": "Ollama (local)", "kind": "openai_compatible", "base_url": "http://localhost:11434/v1", "default_model": "qwen2.5-coder:7b", "needs_key": false, "local": true, "vendor": null, "docs_url": "https://ollama.com/search?c=tools"},
+    {"key": "lmstudio", "label": "LM Studio (local)", "kind": "openai_compatible", "base_url": "http://localhost:1234/v1", "default_model": "local-model", "needs_key": false, "local": true, "vendor": null, "docs_url": "https://lmstudio.ai/docs/app/api/tools"},
+    {"key": "litellm", "label": "LiteLLM (Gemini, Bedrock, Mistral, …)", "kind": "litellm", "base_url": "", "default_model": "gemini/gemini-2.0-flash", "needs_key": true, "local": false, "vendor": null, "docs_url": "https://docs.litellm.ai/docs/providers"},
+    {"key": "custom", "label": "Custom OpenAI-compatible", "kind": "openai_compatible", "base_url": "", "default_model": "", "needs_key": false, "local": false, "vendor": null, "docs_url": null}
+  ],
+  "models": [
+    {"id": "claude-fable-5-2", "vendor": "anthropic", "context_window": 1000000, "max_output_tokens": 128000, "tool_calling": true, "vision": true, "streaming": true, "input_price": 8.0, "output_price": 40.0},
+    {"id": "claude-opus-5-5", "vendor": "anthropic", "context_window": 1000000, "max_output_tokens": 128000, "tool_calling": true, "vision": true, "streaming": true, "input_price": 4.0, "output_price": 20.0},
+    {"id": "claude-sonnet-5-5", "vendor": "anthropic", "context_window": 1000000, "max_output_tokens": 128000, "tool_calling": true, "vision": true, "streaming": true, "input_price": 2.0, "output_price": 10.0},
+    {"id": "claude-haiku-5-5", "vendor": "anthropic", "context_window": 1000000, "max_output_tokens": 128000, "tool_calling": true, "vision": true, "streaming": true, "input_price": 0.1, "output_price": 0.5, "note": "Prices for prompts up to 100K tokens; higher above."},
+    {"id": "gpt-4.1", "vendor": "openai", "context_window": 1047576, "max_output_tokens": 32768, "tool_calling": true, "vision": true, "streaming": true, "input_price": 2.0, "output_price": 8.0},
+    {"id": "gpt-4.1-mini", "vendor": "openai", "context_window": 1047576, "max_output_tokens": 32768, "tool_calling": true, "vision": true, "streaming": true, "input_price": 0.4, "output_price": 1.6},
+    {"id": "gpt-4.1-nano", "vendor": "openai", "context_window": 1047576, "max_output_tokens": 32768, "tool_calling": true, "vision": true, "streaming": true, "input_price": 0.1, "output_price": 0.4},
+    {"id": "gpt-4o", "vendor": "openai", "context_window": 128000, "max_output_tokens": 16384, "tool_calling": true, "vision": true, "streaming": true, "input_price": 2.5, "output_price": 10.0},
+    {"id": "gpt-4o-mini", "vendor": "openai", "context_window": 128000, "max_output_tokens": 16384, "tool_calling": true, "vision": true, "streaming": true, "input_price": 0.15, "output_price": 0.6},
+    {"id": "llama-3.3-70b-versatile", "vendor": "groq", "context_window": 131072, "max_output_tokens": 32768, "tool_calling": true, "vision": false, "streaming": true, "input_price": 0.59, "output_price": 0.79},
+    {"id": "gemini-2.0-flash", "vendor": "google", "context_window": 1048576, "max_output_tokens": 8192, "tool_calling": true, "vision": true, "streaming": true, "input_price": 0.1, "output_price": 0.4},
+    {"id": "gemini-2.5-pro", "vendor": "google", "context_window": 1048576, "max_output_tokens": 65536, "tool_calling": true, "vision": true, "streaming": true, "input_price": null, "output_price": null, "note": "Tiered pricing by prompt size."}
+  ]
+}

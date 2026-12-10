@@ -44,7 +44,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 ## v0.3.0 — Model routing
 
-- [ ] Provider abstraction and provider registry. [#11](https://github.com/erfan-alk82/AgentForge/issues/11)
+- [x] Provider abstraction and provider registry. [#11](https://github.com/erfan-alk82/AgentForge/issues/11)
 - [ ] Optional LiteLLM adapter. [#12](https://github.com/erfan-alk82/AgentForge/issues/12)
 - [ ] Capability-aware model selection. [#13](https://github.com/erfan-alk82/AgentForge/issues/13)
 - [ ] Provider health checks, timeouts, retries, and fallback. [#14](https://github.com/erfan-alk82/AgentForge/issues/14)
@@ -67,7 +67,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Task creation and run status.
 - [ ] Agent and model configuration views (agents done; model parameters pending). [#21](https://github.com/erfan-alk82/AgentForge/issues/21)
 - [x] Workflow event timeline.
-- [ ] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
+- [x] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
 - [x] Accessible responsive layout.
 
 ## v0.6.0 — Rust performance core
@@ -94,7 +94,7 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 ## Planned epics
 
 - [ ] Memory graph engine: shared, sourced knowledge for agents. [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
-- [ ] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
+- [x] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
 - [ ] Full CLI for AgentForge. [#4](https://github.com/erfan-alk82/AgentForge/issues/4)
 - [ ] Desktop app for AgentForge. [#5](https://github.com/erfan-alk82/AgentForge/issues/5)
 

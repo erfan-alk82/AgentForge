@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 import httpx
 
 from agentforge.errors import NotFoundError
-from agentforge.models import ProviderKind, ProviderRecord, utcnow
+from agentforge.models import ModelCapabilities, ProviderKind, ProviderRecord, utcnow
+from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, build_provider
 from agentforge.storage import Storage
 
@@ -26,6 +27,8 @@ class ProviderInput:
     base_url: str
     model: str
     api_key: str | None
+    # The user's own capability values (unknown fields stay None).
+    capabilities: ModelCapabilities = field(default_factory=ModelCapabilities)
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,7 @@ class ProviderService:
             model=data.model,
             api_key=data.api_key or None,
             created_at=utcnow(),
+            capabilities=data.capabilities,
         )
         return await self._storage.add_provider(record)
 
@@ -82,6 +86,7 @@ class ProviderService:
                 "base_url": data.base_url.rstrip("/"),
                 "model": data.model,
                 "api_key": api_key,
+                "capabilities": data.capabilities,
             }
         )
         return await self._storage.update_provider(updated)
@@ -89,6 +94,11 @@ class ProviderService:
     async def delete(self, provider_id: str) -> None:
         await self.get(provider_id)
         await self._storage.delete_provider(provider_id)
+
+    @staticmethod
+    def capabilities(record: ProviderRecord) -> ResolvedCapabilities:
+        """What the provider's model can do: the user's values, then the registry."""
+        return registry().resolve(record.kind, record.base_url, record.model, record.capabilities)
 
     def chat_provider(self, record: ProviderRecord) -> ChatProvider:
         return build_provider(record, self._client, timeout_s=self._timeout_s)

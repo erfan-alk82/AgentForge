@@ -15,6 +15,7 @@ from agentforge import __version__
 from agentforge.api import (
     chat_routes,
     mcp_routes,
+    registry_routes,
     routes,
     skill_routes,
     template_routes,
@@ -73,6 +74,8 @@ def create_app(
 
     # Before routes.router so /agents/templates isn't read as an agent id.
     app.include_router(template_routes.router)
+    # Before routes.router: /providers/registry must not be read as a provider id.
+    app.include_router(registry_routes.router)
     app.include_router(routes.router)
     app.include_router(workflow_routes.router)
     app.include_router(workspace_routes.router)

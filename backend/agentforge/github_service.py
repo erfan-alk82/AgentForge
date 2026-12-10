@@ -28,6 +28,10 @@ REPO_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 class GitHubError(Exception):
     """A GitHub failure that is safe to show to the model and the user."""
 
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 def check_repo(repo: str) -> str:
     if not REPO_PATTERN.match(repo):
@@ -59,7 +63,7 @@ class GitHubClient:
         except httpx.HTTPError as exc:
             raise GitHubError(f"Could not reach GitHub ({type(exc).__name__}).") from exc
         if response.status_code >= 400:
-            raise GitHubError(self.scrub(_error_text(response)))
+            raise GitHubError(self.scrub(_error_text(response)), response.status_code)
         return response.json() if response.content else None
 
     def git_env(self) -> dict[str, str]:
