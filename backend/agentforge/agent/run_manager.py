@@ -19,6 +19,7 @@ from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
 from agentforge.agents_service import Assignment, Lineup
+from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
@@ -116,7 +117,11 @@ class RunManager:
         permissions = permissions or Permissions()
         toolkit = await self._mcp.toolkit() if self._mcp else None
         extra = toolkit.tools if toolkit else ()
-        members = {a.key: await self._member(a, connected, permissions, extra) for a in assignments}
+        # Shared by every agent of this run, for per-task budgets (budgets.py).
+        spend = RunSpend()
+        members = {
+            a.key: await self._member(a, connected, permissions, extra, spend) for a in assignments
+        }
         context = "\n\n".join(part for part in (context, task_skills_brief(skills or [])) if part)
         now = utcnow()
         run = RunRecord(
@@ -186,9 +191,10 @@ class RunManager:
         connected: frozenset[str],
         permissions: Permissions,
         mcp_tools: tuple[Tool, ...] = (),
+        spend: RunSpend | None = None,
     ) -> Member:
         try:
-            provider = self._providers.chat_provider(assignment.provider)
+            provider = self._providers.chat_provider(assignment.provider, spend)
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc
         agent = assignment.agent

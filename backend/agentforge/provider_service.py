@@ -9,10 +9,17 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from agentforge.errors import NotFoundError
-from agentforge.models import ModelCapabilities, ProviderKind, ProviderRecord, utcnow
+from agentforge.budgets import BudgetGuard, GuardedProvider, RunSpend
+from agentforge.errors import AppError, NotFoundError
+from agentforge.models import (
+    ModelCapabilities,
+    ProviderKind,
+    ProviderLimits,
+    ProviderRecord,
+    utcnow,
+)
 from agentforge.provider_registry import ResolvedCapabilities, registry
-from agentforge.providers import ChatProvider, Message, ProviderError, build_provider
+from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
 from agentforge.storage import Storage
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -29,6 +36,7 @@ class ProviderInput:
     api_key: str | None
     # The user's own capability values (unknown fields stay None).
     capabilities: ModelCapabilities = field(default_factory=ModelCapabilities)
+    limits: ProviderLimits = field(default_factory=ProviderLimits)
 
 
 @dataclass(frozen=True)
@@ -51,6 +59,7 @@ class ProviderService:
         self._client = client
         self._timeout_s = timeout_s
         self._in_container = in_container
+        self.guard = BudgetGuard(storage, _cost_of)
 
     async def list(self) -> list[ProviderRecord]:
         return await self._storage.list_providers()
@@ -62,6 +71,7 @@ class ProviderService:
         return record
 
     async def create(self, data: ProviderInput) -> ProviderRecord:
+        _check_cost_budget(data)
         record = ProviderRecord(
             id=uuid.uuid4().hex,
             name=data.name,
@@ -71,6 +81,7 @@ class ProviderService:
             api_key=data.api_key or None,
             created_at=utcnow(),
             capabilities=data.capabilities,
+            limits=data.limits,
         )
         return await self._storage.add_provider(record)
 
@@ -78,6 +89,7 @@ class ProviderService:
         self, provider_id: str, data: ProviderInput, *, clear_api_key: bool = False
     ) -> ProviderRecord:
         current = await self.get(provider_id)
+        _check_cost_budget(data)
         api_key = None if clear_api_key else (data.api_key or current.api_key)
         updated = current.model_copy(
             update={
@@ -87,6 +99,7 @@ class ProviderService:
                 "model": data.model,
                 "api_key": api_key,
                 "capabilities": data.capabilities,
+                "limits": data.limits,
             }
         )
         return await self._storage.update_provider(updated)
@@ -100,14 +113,19 @@ class ProviderService:
         """What the provider's model can do: the user's values, then the registry."""
         return registry().resolve(record.kind, record.base_url, record.model, record.capabilities)
 
-    def chat_provider(self, record: ProviderRecord) -> ChatProvider:
+    def chat_provider(self, record: ProviderRecord, run: RunSpend | None = None) -> ChatProvider:
+        """A chat client that respects the provider's budgets and rate (budgets.py)."""
+        return GuardedProvider(self._raw_provider(record), record, self.guard, run)
+
+    def _raw_provider(self, record: ProviderRecord) -> ChatProvider:
         return build_provider(record, self._client, timeout_s=self._timeout_s)
 
     async def test(self, provider_id: str) -> ConnectionTestResult:
         record = await self.get(provider_id)
         started = time.perf_counter()
         try:
-            turn = await self.chat_provider(record).chat(
+            # Connection tests skip budgets: checking a provider must always work.
+            turn = await self._raw_provider(record).chat(
                 [Message(role="user", content=TEST_PROMPT)], tools=[]
             )
         except ProviderError as exc:
@@ -129,3 +147,21 @@ class ProviderService:
 
 def _elapsed_ms(started: float) -> int:
     return round((time.perf_counter() - started) * 1000)
+
+
+def _cost_of(record: ProviderRecord, usage: Usage) -> float | None:
+    resolved = ProviderService.capabilities(record)
+    return resolved.estimate_cost(usage.input_tokens, usage.output_tokens)
+
+
+def _check_cost_budget(data: ProviderInput) -> None:
+    """A cost budget needs known prices, or it could never be enforced."""
+    if not data.limits.has_cost_budget:
+        return
+    caps = registry().resolve(data.kind, data.base_url, data.model, data.capabilities)
+    if caps.capabilities.input_price is None or caps.capabilities.output_price is None:
+        raise AppError(
+            "price_unknown",
+            "A cost budget needs this model's prices. Set the input and output price under "
+            "Set your own values, or use a token budget instead.",
+        )

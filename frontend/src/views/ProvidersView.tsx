@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { CheckCircle2, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
+import { CheckCircle2, Gauge, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ConnectionTest, Provider, ProviderInput } from "../api/types";
 import { CapabilitySummary } from "../components/Capabilities";
 import { ProviderForm } from "../components/ProviderForm";
 import { useResource, type Resource } from "../hooks/useResource";
+import { limitsSummary } from "../lib/limits";
 
 type Props = {
   providers: Resource<Provider[]>;
@@ -136,6 +137,11 @@ function ProviderRow({ provider, onEdit, onDeleted }: RowProps) {
           </span>
         </div>
         {provider.capabilities && <CapabilitySummary caps={provider.capabilities} />}
+        {limitsSummary(provider.limits) && (
+          <p className="field__hint provider-limits">
+            <Gauge size={12} aria-hidden /> Limits: {limitsSummary(provider.limits)}
+          </p>
+        )}
       </div>
       <div className="provider-row__actions">
         <button type="button" className="btn" onClick={runTest} disabled={isTesting}>

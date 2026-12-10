@@ -9,7 +9,9 @@ import type {
   ProviderKind,
   ProviderPreset,
 } from "../api/types";
+import { parseLimits, toLimitsDraft, type LimitsDraft } from "../lib/limits";
 import { CapabilitySummary, mergeCapabilities } from "./Capabilities";
+import { ProviderLimitsFields } from "./ProviderLimitsFields";
 
 const RESOLVE_DELAY_MS = 300;
 const CUSTOM_KEY = "custom";
@@ -30,7 +32,7 @@ type Props = {
   onCancel?: () => void;
 };
 
-type Errors = Partial<Record<"name" | "base_url" | "model" | "capabilities" | "form", string>>;
+type Errors = Partial<Record<"name" | "base_url" | "model" | "capabilities" | "limits" | "form", string>>;
 type Flag = "" | "yes" | "no";
 
 /** Form text for the user's own capability values; "" means "use the built-in value". */
@@ -128,6 +130,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
   const [model, setModel] = useState(editing?.model ?? first?.default_model ?? "");
   const [apiKey, setApiKey] = useState("");
   const [draft, setDraft] = useState<CapabilityDraft>(() => toDraft(editing?.overrides));
+  const [limitsDraft, setLimitsDraft] = useState<LimitsDraft>(() => toLimitsDraft(editing?.limits));
   const [errors, setErrors] = useState<Errors>({});
   const [isSaving, setSaving] = useState(false);
   const resolved = useResolvedCapabilities(kind, baseUrl, model);
@@ -149,11 +152,13 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
     event.preventDefault();
     const found = validate(name, baseUrl, model, kind);
     if (typeof parsed === "string") found.capabilities = parsed;
+    const limits = parseLimits(limitsDraft);
+    if (typeof limits === "string") found.limits = limits;
     setErrors(found);
-    if (Object.keys(found).length || typeof parsed === "string") return;
+    if (Object.keys(found).length || typeof parsed === "string" || typeof limits === "string") return;
     setSaving(true);
     try {
-      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed });
+      await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed, limits });
     } catch (err) {
       setErrors({ form: errorMessage(err) });
     } finally {
@@ -271,6 +276,13 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           </div>
         </details>
       </section>
+
+      <ProviderLimitsFields
+        draft={limitsDraft}
+        onChange={setLimitsDraft}
+        error={errors.limits}
+        isPriced={Boolean(shown && shown.input_price !== null && shown.output_price !== null)}
+      />
 
       <div className="form-actions">
         <button type="submit" className="btn btn--primary" disabled={isSaving}>
