@@ -1,18 +1,23 @@
 import { useId, useState } from "react";
 import {
   ArrowUpCircle,
+  History,
   Library,
+  Pin,
   Pencil,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
+  UploadCloud,
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Skill, SkillInput, SkillPreview, SkillUpdate } from "../api/types";
 import { Drawer } from "../components/Drawer";
+import { SkillHistory } from "../components/SkillHistory";
 import { MarketplacePanel, PreviewDrawer, shortRef } from "../components/SkillMarketplace";
+import { SkillPublish } from "../components/SkillPublish";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 
@@ -30,6 +35,9 @@ export function SkillsView() {
   const [error, setError] = useState<string | null>(null);
   const [updates, setUpdates] = useState<SkillUpdate[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [history, setHistory] = useState<Skill | null>(null);
+  const [publishing, setPublishing] = useState<Skill | null>(null);
+  const sourceKinds = Object.fromEntries((sources.data ?? []).map((s) => [s.id, s.kind]));
   const list = installed.data ?? [];
   const sourceNames: Record<string, string> = {
     custom: "Custom",
@@ -181,6 +189,11 @@ export function SkillsView() {
                       <span className={skill.source === "custom" ? "tag" : "tag tag--accent"}>
                         {sourceName(skill.source)}
                       </span>
+                      {skill.pinned && (
+                        <span className="tag" title="Pinned: update checks skip it">
+                          <Pin size={11} aria-hidden /> Pinned
+                        </span>
+                      )}
                       {update && <span className="tag tag--update">Update available</span>}
                     </div>
                     <p className="skill-row__desc">{skill.description}</p>
@@ -210,6 +223,26 @@ export function SkillsView() {
                         {busy === skill.id ? "Updating…" : "Update"}
                       </button>
                     )}
+                    {skill.source === "custom" && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Publish ${skill.name} to GitHub`}
+                        title="Publish to GitHub"
+                        onClick={() => setPublishing(skill)}
+                      >
+                        <UploadCloud size={16} aria-hidden />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={`History of ${skill.name}`}
+                      title="History and rollback"
+                      onClick={() => setHistory(skill)}
+                    >
+                      <History size={16} aria-hidden />
+                    </button>
                     <button
                       type="button"
                       className="icon-btn"
@@ -245,6 +278,7 @@ export function SkillsView() {
 
       {tab === "catalog" && (
         <MarketplacePanel
+          installed={list}
           onPreview={async (skill) => {
             setError(null);
             try {
@@ -259,12 +293,23 @@ export function SkillsView() {
       <PreviewDrawer
         preview={preview}
         sourceName={preview ? sourceName(preview.source) : ""}
+        canPin={preview ? sourceKinds[preview.source] === "github" : false}
         onClose={() => setPreview(null)}
         onInstalled={async () => {
           await installed.reload();
           setPreview((p) => (p ? { ...p, installed: true } : p));
         }}
       />
+      <SkillHistory
+        skill={history}
+        sourceName={sourceName}
+        onClose={() => setHistory(null)}
+        onRestored={async () => {
+          setUpdates(null);
+          await installed.reload();
+        }}
+      />
+      <SkillPublish skill={publishing} onClose={() => setPublishing(null)} />
       <SkillEditor
         editing={editing}
         onClose={() => setEditing(null)}

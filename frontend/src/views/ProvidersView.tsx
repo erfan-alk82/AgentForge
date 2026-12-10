@@ -2,8 +2,9 @@ import { useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ConnectionTest, Provider, ProviderInput } from "../api/types";
+import { CapabilitySummary } from "../components/Capabilities";
 import { ProviderForm } from "../components/ProviderForm";
-import type { Resource } from "../hooks/useResource";
+import { useResource, type Resource } from "../hooks/useResource";
 
 type Props = {
   providers: Resource<Provider[]>;
@@ -17,6 +18,7 @@ type FormState = { mode: "closed" } | { mode: "create" } | { mode: "edit"; provi
 export function ProvidersView({ providers, inContainer, litellmAvailable = false, onChange }: Props) {
   const list = providers.data ?? [];
   const [form, setForm] = useState<FormState>({ mode: "closed" });
+  const registry = useResource(api.providerRegistry);
   const isFormOpen = form.mode !== "closed" || (providers.data !== undefined && list.length === 0);
 
   const save = async (input: ProviderInput) => {
@@ -41,10 +43,18 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
         )}
       </header>
 
-      {isFormOpen && (
+      {isFormOpen && registry.error && !registry.data && (
+        <div className="notice notice--error" role="alert">
+          <XCircle size={16} aria-hidden /> Couldn't load the list of known providers: {registry.error}. You can
+          still enter one by hand.
+        </div>
+      )}
+      {isFormOpen && registry.loading && !registry.data && <p className="working">Loading known providers…</p>}
+      {isFormOpen && (registry.data || registry.error) && (
         <ProviderForm
           key={form.mode === "edit" ? form.provider.id : "new"}
           editing={form.mode === "edit" ? form.provider : null}
+          presets={registry.data?.presets ?? []}
           inContainer={inContainer}
           litellmAvailable={litellmAvailable}
           onSubmit={save}
@@ -125,6 +135,7 @@ function ProviderRow({ provider, onEdit, onDeleted }: RowProps) {
             {provider.has_api_key ? `key ${provider.api_key_hint ?? "saved"}` : "no key"}
           </span>
         </div>
+        {provider.capabilities && <CapabilitySummary caps={provider.capabilities} />}
       </div>
       <div className="provider-row__actions">
         <button type="button" className="btn" onClick={runTest} disabled={isTesting}>

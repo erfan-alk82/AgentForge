@@ -35,6 +35,52 @@ export interface Provider {
   has_api_key: boolean;
   api_key_hint: string | null;
   created_at: string;
+  /** The user's own values, as saved. */
+  overrides: ModelCapabilities;
+  /** The user's values, then the registry; null = unknown. */
+  capabilities: ProviderCapabilities;
+}
+
+/** What a model can do; null = unknown. Prices are USD per million tokens. */
+export interface ModelCapabilities {
+  context_window: number | null;
+  max_output_tokens: number | null;
+  tool_calling: boolean | null;
+  vision: boolean | null;
+  streaming: boolean | null;
+  input_price: number | null;
+  output_price: number | null;
+}
+
+export interface ProviderCapabilities extends ModelCapabilities {
+  local: boolean;
+  preset: string | null;
+  known_model: string | null;
+  /** Where each known value came from: "override", "registry" or "local". */
+  sources: Record<string, string>;
+  prices_as_of: string | null;
+  pricing_url: string | null;
+  note: string | null;
+  warnings: string[];
+}
+
+export interface ProviderPreset {
+  key: string;
+  label: string;
+  kind: ProviderKind;
+  base_url: string;
+  default_model: string;
+  needs_key: boolean;
+  local: boolean;
+  vendor: string | null;
+  docs_url: string | null;
+}
+
+export interface ProviderRegistry {
+  note: string;
+  vendors: { id: string; label: string; pricing_url: string; prices_as_of: string }[];
+  presets: ProviderPreset[];
+  models: (ModelCapabilities & { id: string; vendor: string; note: string | null })[];
 }
 
 export interface ProviderInput {
@@ -44,6 +90,8 @@ export interface ProviderInput {
   model: string;
   api_key?: string | null;
   clear_api_key?: boolean;
+  /** Your own values; they win over the registry. Omitted fields stay unknown. */
+  capabilities?: Partial<ModelCapabilities>;
 }
 
 export interface ConnectionTest {
@@ -236,7 +284,32 @@ export interface Skill {
   source_ref: string | null;
   author: string | null;
   license: string | null;
+  /** Installed at a tag or commit the user chose; update checks skip it. */
+  pinned: boolean;
   installed_at: string;
+}
+
+/** An earlier version of an installed skill, kept for rollback. */
+export interface SkillVersion {
+  id: number;
+  saved_at: string;
+  source: string;
+  source_ref: string | null;
+  description: string;
+  body: string;
+}
+
+export interface PublishInput {
+  repo: string;
+  branch?: string;
+  path?: string;
+  message?: string;
+}
+
+export interface PublishResult {
+  url: string;
+  commit: string | null;
+  created: boolean;
 }
 
 export type SkillSourceKind = "github" | "folder" | "registry";
@@ -271,6 +344,9 @@ export interface CatalogSkill {
   author: string | null;
   license: string | null;
   tags: string[];
+  /** Only registries report these. */
+  updated_at: string | null;
+  popularity: number | null;
   installed: boolean;
 }
 

@@ -8,7 +8,8 @@ text; skill content is never executed. Three kinds:
 - folder: a local folder with <name>/SKILL.md (or skills/<name>/SKILL.md).
 - registry: a URL to a JSON index:
   {"skills": [{"name", "url", "description"?, "author"?, "license"?,
-               "tags"?: [...], "version"?}]}
+               "tags"?: [...], "version"?, "updated"?: ISO date,
+               "popularity"?: integer (stars, installs; the registry decides)}]}
   where "url" points at the raw SKILL.md.
 """
 
@@ -47,6 +48,9 @@ class CatalogEntry:
     author: str | None = None
     license: str | None = None
     tags: tuple[str, ...] = ()
+    # Only registries report these; other sources leave them empty.
+    updated_at: str | None = None
+    popularity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -99,11 +103,11 @@ class SourceReader:
             return await asyncio.to_thread(_folder_list, source)
         return await self._registry_list(source)
 
-    async def resolve(self, source: SkillSourceRecord) -> str | None:
-        """The commit a GitHub source's ref points at now (None when unknown)."""
+    async def resolve(self, source: SkillSourceRecord, ref: str | None = None) -> str | None:
+        """The commit a GitHub ref (the source's, or a tag/commit) points at now."""
         if source.kind != "github":
             return None
-        url = f"{self._api_base}/repos/{source.location}/commits/{source.ref}"
+        url = f"{self._api_base}/repos/{source.location}/commits/{ref or source.ref}"
         try:
             data = await self._get(url, api=True)
         except NotFoundError:
@@ -192,6 +196,8 @@ class SourceReader:
                 _text(item.get("author"), 100) or None,
                 _text(item.get("license"), 60) or None,
                 _tags(item.get("tags")),
+                _text(item.get("updated"), 40) or None,
+                _count(item.get("popularity")),
             )
             for item in await self._registry_index(source)
         ]
@@ -298,6 +304,13 @@ def _is_http(value: object) -> bool:
 
 def _text(value: object, limit: int) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def _count(value: object) -> int | None:
+    # bool is an int in Python; a registry flag must not read as a count.
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
 
 
 def _tags(value: object) -> tuple[str, ...]:

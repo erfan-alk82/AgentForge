@@ -52,6 +52,8 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Optional LiteLLM adapter for providers without a native adapter (`uv sync --group litellm`).
 - Skill marketplace: GitHub, local folder and JSON registry sources next to ECC; search across sources; author, licence and trust warnings in the preview; installs pinned to a commit or version, with update checks (part of #30).
 - Approval inbox: every pending approval across tasks with its diff, command or file content, agent and task; keyboard shortcuts; batch approve (with confirmation) and reject of selected requests. The header badge and a sidebar entry open it (#20).
+- Provider registry: known providers and models with tool calling, vision, context window and dated list prices; presets come from it, provider rows and the form show what a model can do and warn about missing tool calling or small context; your own values per provider win (#11).
+- Skill marketplace, completing #30: pin GitHub skills to a tag or commit, version history with rollback (last 10), sort by update date or popularity and filter by tag (registry metadata), and publish your own skills to a GitHub repository.
 
 ### Fixed
 - The page no longer scrolls twice (gap under the sidebar).
