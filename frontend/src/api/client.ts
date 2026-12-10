@@ -1,10 +1,12 @@
 import type {
+  AddedTemplate,
   Agent,
   Chat,
   ChatDetail,
   ChatMessage,
   Permissions,
   AgentInput,
+  AgentTemplate,
   Approval,
   ConnectionTest,
   Provider,
@@ -117,6 +119,9 @@ export const api = {
 
   listTools: () => request<ToolInfo[]>("/api/v1/tools"),
   listAgents: () => request<Agent[]>("/api/v1/agents"),
+  agentTemplates: () => request<AgentTemplate[]>("/api/v1/agents/templates"),
+  addAgentTemplate: (key: string) =>
+    request<AddedTemplate>(`/api/v1/agents/templates/${encodeURIComponent(key)}`, json("POST")),
   createAgent: (input: AgentInput) => request<Agent>("/api/v1/agents", json("POST", input)),
   updateAgent: (id: string, input: AgentInput) =>
     request<Agent>(`/api/v1/agents/${id}`, json("PUT", input)),
