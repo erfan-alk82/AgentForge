@@ -15,6 +15,14 @@ const provider: Provider = {
   api_key_hint: null,
   created_at: "2026-12-05T10:00:00+00:00",
   overrides: { context_window: null, max_output_tokens: null, tool_calling: null, vision: null, streaming: null, input_price: null, output_price: null },
+  fallback_provider_id: null,
+  limits: {
+    requests_per_minute: null,
+    tokens_per_day: null,
+    cost_per_day: null,
+    tokens_per_run: null,
+    cost_per_run: null,
+  },
   capabilities: {
     context_window: null, max_output_tokens: null, tool_calling: null, vision: null, streaming: null,
     input_price: 0, output_price: 0, local: true, preset: "ollama", known_model: null,

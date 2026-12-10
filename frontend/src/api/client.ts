@@ -1,5 +1,6 @@
 import type {
   AddedTemplate,
+  Budgets,
   Agent,
   Chat,
   ChatDetail,
@@ -201,6 +202,7 @@ export const api = {
 
   monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
   resources: () => request<Resources>("/api/v1/monitoring/resources"),
+  providerBudgets: () => request<Budgets>("/api/v1/monitoring/budgets"),
 
   listChats: () => request<Chat[]>("/api/v1/chats"),
   createChat: (providerId: string) =>

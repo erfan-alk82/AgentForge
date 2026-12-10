@@ -24,6 +24,7 @@ from agentforge.providers.base import (
     Message,
     ProviderError,
     ToolSpec,
+    is_lasting_quota,
 )
 from agentforge.providers.openai_compat import (
     _parse_turn,
@@ -151,6 +152,8 @@ def map_error(exc: Exception, *, secret: str | None = None) -> ProviderError:
             "provider_billing", "The provider account has no credit or billing is not set up (402)."
         )
     if status == 429 or "RateLimit" in name:
+        if is_lasting_quota(detail):
+            return error("provider_quota", "Quota used up (429).")
         return error("provider_rate_limited", "Rate limited (429).", retryable=True)
     if "ContextWindowExceeded" in name:
         return error("provider_context", "The conversation is too long for this model.")

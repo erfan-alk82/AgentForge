@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AddedTemplate, AgentTemplate } from "../api/types";
+import { NO_REQUIREMENTS } from "../lib/requirements";
 import { addedMessage, AgentTemplates } from "./AgentTemplates";
 
 const json = (body: unknown, status = 200) =>
@@ -31,6 +32,7 @@ const ADDED: AddedTemplate = {
     created_at: "2026-12-10T10:00:00+00:00",
     description: "Reads and reports.",
     skills: ["s1"],
+    requirements: NO_REQUIREMENTS,
   },
   attached_skills: ["deep-research"],
   missing_skills: ["search-first"],

@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentforge import __version__
 from agentforge.api import (
+    budget_routes,
     chat_routes,
     mcp_routes,
     registry_routes,
@@ -82,6 +83,7 @@ def create_app(
     app.include_router(chat_routes.router)
     app.include_router(skill_routes.router)
     app.include_router(mcp_routes.router)
+    app.include_router(budget_routes.router)
     return app
 
 

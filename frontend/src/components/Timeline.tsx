@@ -1,6 +1,7 @@
 import {
   Ban,
   CheckCircle2,
+  Cpu,
   FilePen,
   FileText,
   FolderOpen,
@@ -9,6 +10,7 @@ import {
   Play,
   Search,
   ShieldAlert,
+  Shuffle,
   ShieldCheck,
   SquareTerminal,
   Wrench,
@@ -76,6 +78,36 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
         <li className="tl-phase">
           <AgentBadge agent={entry.agent} /> <span>{entry.title}</span>
         </li>
+      );
+    case "model":
+      return (
+        <Row
+          icon={Cpu}
+          label={
+            <>
+              <strong>{entry.agentName}</strong> uses <span className="mono">{entry.model}</span>
+            </>
+          }
+        >
+          <p className="tl-message">{entry.reason}</p>
+        </Row>
+      );
+    case "fallback":
+      return (
+        <Row
+          icon={Shuffle}
+          tone="gate"
+          label={
+            <>
+              <strong>{entry.agentName}</strong> switched from {entry.from} to <span className="mono">{entry.model}</span>
+            </>
+          }
+        >
+          <p className="tl-message">
+            {entry.from}: {entry.reason}.
+          </p>
+          {entry.message && <p className="field__hint">{entry.message}</p>}
+        </Row>
       );
     case "review":
       return (

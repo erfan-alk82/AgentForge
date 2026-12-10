@@ -22,6 +22,7 @@ from agentforge.models import (
     ChatRecord,
     McpServerRecord,
     ProviderRecord,
+    ProviderUsage,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -41,6 +42,15 @@ CREATE TABLE IF NOT EXISTS providers (
     model TEXT NOT NULL,
     api_key TEXT,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_usage (
+    provider_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (provider_id, day)
 );
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
@@ -182,10 +192,13 @@ COLUMN_MIGRATIONS = (
     ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
     ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
     ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("agents", "requirements", "TEXT NOT NULL DEFAULT '{}'"),
     ("skills", "source_ref", "TEXT"),
     ("skills", "author", "TEXT"),
     ("skills", "license", "TEXT"),
     ("providers", "capabilities", "TEXT NOT NULL DEFAULT '{}'"),
+    ("providers", "limits", "TEXT NOT NULL DEFAULT '{}'"),
+    ("providers", "fallback_provider_id", "TEXT"),
     ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
@@ -231,7 +244,7 @@ class Storage:
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
             "INSERT INTO providers (id, name, kind, base_url, model, api_key, created_at,"
-            " capabilities) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " capabilities, limits, fallback_provider_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 provider.id,
                 provider.name,
@@ -241,14 +254,16 @@ class Storage:
                 provider.api_key,
                 provider.created_at.isoformat(),
                 provider.capabilities.model_dump_json(exclude_none=True),
+                provider.limits.model_dump_json(exclude_none=True),
+                provider.fallback_provider_id,
             ),
         )
         return provider
 
     async def update_provider(self, provider: ProviderRecord) -> ProviderRecord:
         await self._run(
-            "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=?, capabilities=?"
-            " WHERE id=?",
+            "UPDATE providers SET name=?, kind=?, base_url=?, model=?, api_key=?, capabilities=?,"
+            " limits=?, fallback_provider_id=? WHERE id=?",
             (
                 provider.name,
                 provider.kind.value,
@@ -256,10 +271,39 @@ class Storage:
                 provider.model,
                 provider.api_key,
                 provider.capabilities.model_dump_json(exclude_none=True),
+                provider.limits.model_dump_json(exclude_none=True),
+                provider.fallback_provider_id,
                 provider.id,
             ),
         )
         return provider
+
+    async def add_provider_usage(
+        self, provider_id: str, day: str, input_tokens: int, output_tokens: int, cost: float
+    ) -> None:
+        """Count one model call against the provider's usage for `day` (UTC, YYYY-MM-DD)."""
+        await self._run(
+            "INSERT INTO provider_usage (provider_id, day, requests, input_tokens,"
+            " output_tokens, cost) VALUES (?, ?, 1, ?, ?, ?)"
+            " ON CONFLICT (provider_id, day) DO UPDATE SET requests = requests + 1,"
+            " input_tokens = input_tokens + excluded.input_tokens,"
+            " output_tokens = output_tokens + excluded.output_tokens,"
+            " cost = cost + excluded.cost",
+            (provider_id, day, input_tokens, output_tokens, cost),
+        )
+
+    async def provider_usage(self, day: str) -> dict[str, ProviderUsage]:
+        """Usage per provider id on `day`."""
+        rows = await self._run("SELECT * FROM provider_usage WHERE day=?", (day,))
+        return {
+            row["provider_id"]: ProviderUsage(
+                requests=row["requests"],
+                input_tokens=row["input_tokens"],
+                output_tokens=row["output_tokens"],
+                cost=row["cost"],
+            )
+            for row in rows
+        }
 
     async def get_provider(self, provider_id: str) -> ProviderRecord | None:
         rows = await self._run("SELECT * FROM providers WHERE id=?", (provider_id,))
@@ -271,6 +315,11 @@ class Storage:
 
     async def delete_provider(self, provider_id: str) -> None:
         await self._run("DELETE FROM providers WHERE id=?", (provider_id,))
+        # Providers that fell back to this one now have no fallback.
+        await self._run(
+            "UPDATE providers SET fallback_provider_id=NULL WHERE fallback_provider_id=?",
+            (provider_id,),
+        )
 
     # -- runs --------------------------------------------------------------
 
@@ -475,7 +524,8 @@ class Storage:
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
         await self._run(
             "INSERT OR REPLACE INTO agents (id, name, role, provider_id, instructions, tools,"
-            " max_steps, created_at, description, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " max_steps, created_at, description, skills, requirements)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.name,
@@ -487,6 +537,7 @@ class Storage:
                 agent.created_at.isoformat(),
                 agent.description,
                 json.dumps(agent.skills),
+                agent.requirements.model_dump_json(),
             ),
         )
         return agent
@@ -772,6 +823,7 @@ def _approval(row: sqlite3.Row) -> ApprovalRecord:
 def _provider_record(row: sqlite3.Row) -> ProviderRecord:
     data = dict(row)
     data["capabilities"] = json.loads(data.get("capabilities") or "{}")
+    data["limits"] = json.loads(data.get("limits") or "{}")
     return ProviderRecord(**data)
 
 
@@ -806,4 +858,5 @@ def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data = dict(row)
     data["tools"] = json.loads(data["tools"])
     data["skills"] = json.loads(data.get("skills") or "[]")
+    data["requirements"] = json.loads(data.get("requirements") or "{}")
     return AgentRecord(**data)

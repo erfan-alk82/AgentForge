@@ -39,6 +39,40 @@ export interface Provider {
   overrides: ModelCapabilities;
   /** The user's values, then the registry; null = unknown. */
   capabilities: ProviderCapabilities;
+  limits: ProviderLimits;
+  /** Used for tasks when this provider's quota, credit or budget runs out. */
+  fallback_provider_id: string | null;
+}
+
+/** Budgets and request rate for one provider; null = no limit. Days are UTC; costs USD. */
+export interface ProviderLimits {
+  requests_per_minute: number | null;
+  tokens_per_day: number | null;
+  cost_per_day: number | null;
+  tokens_per_run: number | null;
+  cost_per_run: number | null;
+}
+
+export interface ProviderUsage {
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost: number;
+}
+
+export interface ProviderBudget {
+  provider_id: string;
+  name: string;
+  model: string;
+  limits: ProviderLimits;
+  today: ProviderUsage;
+  /** Whether costs can be counted (the model's prices are known). */
+  priced: boolean;
+}
+
+export interface Budgets {
+  day: string;
+  providers: ProviderBudget[];
 }
 
 /** What a model can do; null = unknown. Prices are USD per million tokens. */
@@ -92,6 +126,8 @@ export interface ProviderInput {
   clear_api_key?: boolean;
   /** Your own values; they win over the registry. Omitted fields stay unknown. */
   capabilities?: Partial<ModelCapabilities>;
+  limits?: Partial<ProviderLimits>;
+  fallback_provider_id?: string | null;
 }
 
 export interface ConnectionTest {
@@ -134,6 +170,8 @@ export interface RunAgent {
   model: string;
   node_id: string | null;
   job: string;
+  /** Why this provider was picked from the agent's requirements, if it was. */
+  selection?: string | null;
 }
 
 export interface RunEvent {
@@ -241,6 +279,16 @@ export interface Agent {
   created_at: string;
   description: string;
   skills: string[];
+  requirements: ModelRequirements;
+}
+
+/** What an agent needs from its model; used to pick a provider when none is fixed. */
+export interface ModelRequirements {
+  tool_calling: boolean;
+  min_context: number | null;
+  /** USD per 1M input tokens. */
+  max_input_price: number | null;
+  local_only: boolean;
 }
 
 export type AgentInput = Omit<Agent, "id" | "created_at">;

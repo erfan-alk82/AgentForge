@@ -67,6 +67,38 @@ class ModelCapabilities(BaseModel):
     output_price: float | None = Field(default=None, ge=0)
 
 
+class ProviderLimits(BaseModel):
+    """Budgets and a request rate for one provider; None means no limit.
+
+    Days are UTC. Budgets are checked before each model call, so one call can go
+    past a budget; the next one stops the run (see budgets.py).
+    """
+
+    requests_per_minute: int | None = Field(default=None, ge=1, le=10_000)
+    tokens_per_day: int | None = Field(default=None, ge=1)
+    cost_per_day: float | None = Field(default=None, gt=0, le=100_000)
+    tokens_per_run: int | None = Field(default=None, ge=1)
+    cost_per_run: float | None = Field(default=None, gt=0, le=100_000)
+
+    @property
+    def has_cost_budget(self) -> bool:
+        return self.cost_per_day is not None or self.cost_per_run is not None
+
+
+class ProviderUsage(BaseModel):
+    """Model calls made through one provider on one UTC day."""
+
+    requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    # USD, from the provider's known prices; 0 when prices are unknown.
+    cost: float = 0.0
+
+    @property
+    def tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+
 class ProviderRecord(BaseModel):
     id: str
     name: str
@@ -77,6 +109,9 @@ class ProviderRecord(BaseModel):
     created_at: datetime
     # The user's own values; they win over the registry (provider_registry.py).
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
+    limits: ProviderLimits = Field(default_factory=ProviderLimits)
+    # Used instead when this provider's quota, credit or budget runs out (quota.py).
+    fallback_provider_id: str | None = None
 
 
 class RunRecord(BaseModel):
@@ -120,6 +155,23 @@ class AgentRole(StrEnum):
     REVIEWER = "reviewer"
 
 
+class ModelRequirements(BaseModel):
+    """What an agent needs from its model; used to pick a provider when none is fixed.
+
+    Unknown capabilities don't count as met: set them on the provider to qualify it.
+    """
+
+    tool_calling: bool = False
+    min_context: int | None = Field(default=None, ge=1024, le=10_000_000)
+    # USD per 1M input tokens.
+    max_input_price: float | None = Field(default=None, ge=0, le=1000)
+    local_only: bool = False
+
+    @property
+    def is_empty(self) -> bool:
+        return self == ModelRequirements()
+
+
 class AgentRecord(BaseModel):
     id: str
     name: str
@@ -131,6 +183,7 @@ class AgentRecord(BaseModel):
     created_at: datetime
     description: str = ""
     skills: list[str] = Field(default_factory=list)
+    requirements: ModelRequirements = Field(default_factory=ModelRequirements)
 
 
 class RunAgent(BaseModel):
@@ -145,6 +198,8 @@ class RunAgent(BaseModel):
     # Workflow node this agent filled, and its job there (team runs).
     node_id: str | None = None
     job: str = ""
+    # Why this provider was chosen, when it was picked from the agent's requirements.
+    selection: str | None = None
 
 
 class WorkflowNode(BaseModel):

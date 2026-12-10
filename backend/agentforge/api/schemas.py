@@ -15,8 +15,10 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     ModelCapabilities,
+    ModelRequirements,
     Permissions,
     ProviderKind,
+    ProviderLimits,
     ProviderRecord,
     RunAgent,
     RunMode,
@@ -66,6 +68,10 @@ class ProviderCreate(BaseModel):
     api_key: ApiKey | None = None
     # Your own values for this provider; they win over the built-in registry.
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
+    # Budgets and request rate; empty means no limits.
+    limits: ProviderLimits = Field(default_factory=ProviderLimits)
+    # Another provider to switch to when this one's quota, credit or budget runs out.
+    fallback_provider_id: Annotated[str, StringConstraints(max_length=64)] | None = None
 
     @model_validator(mode="after")
     def _check_base_url(self) -> ProviderCreate:
@@ -78,7 +84,14 @@ class ProviderCreate(BaseModel):
 
     def to_input(self) -> ProviderInput:
         return ProviderInput(
-            self.name, self.kind, self.base_url, self.model, self.api_key, self.capabilities
+            self.name,
+            self.kind,
+            self.base_url,
+            self.model,
+            self.api_key,
+            self.capabilities,
+            self.limits,
+            self.fallback_provider_id or None,
         )
 
 
@@ -127,6 +140,8 @@ class ProviderOut(BaseModel):
     # The user's own values, as saved.
     overrides: ModelCapabilities
     capabilities: CapabilitiesOut
+    limits: ProviderLimits
+    fallback_provider_id: str | None
 
     @classmethod
     def from_record(cls, record: ProviderRecord) -> ProviderOut:
@@ -143,6 +158,8 @@ class ProviderOut(BaseModel):
             created_at=record.created_at,
             overrides=record.capabilities,
             capabilities=CapabilitiesOut.of(ProviderService.capabilities(record)),
+            limits=record.limits,
+            fallback_provider_id=record.fallback_provider_id,
         )
 
 
@@ -340,6 +357,7 @@ class AgentIn(BaseModel):
     max_steps: int = Field(default=25, ge=1, le=100)
     description: str = Field(default="", max_length=300)
     skills: list[str] = Field(default_factory=list, max_length=12)
+    requirements: ModelRequirements = Field(default_factory=ModelRequirements)
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -351,6 +369,7 @@ class AgentIn(BaseModel):
             self.max_steps,
             self.description,
             self.skills,
+            self.requirements,
         )
 
 
@@ -365,6 +384,7 @@ class AgentOut(BaseModel):
     created_at: datetime
     description: str
     skills: list[str]
+    requirements: ModelRequirements
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:
