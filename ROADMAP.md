@@ -67,7 +67,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Task creation and run status.
 - [ ] Agent and model configuration views (agents done; model parameters pending). [#21](https://github.com/erfan-alk82/AgentForge/issues/21)
 - [x] Workflow event timeline.
-- [ ] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
+- [x] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
 - [x] Accessible responsive layout.
 
 ## v0.6.0 — Rust performance core

@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
@@ -27,6 +28,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Work",
     items: [
       { route: "chat", href: routeHref.chat(), label: "Chat", Icon: MessageSquare },
+      { route: "approvals", href: routeHref.approvals, label: "Approvals", Icon: ShieldCheck },
       { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
     ],
   },
@@ -56,6 +58,7 @@ type Props = {
 };
 
 export function Sidebar({ route, runs, isOpen, onClose }: Props) {
+  const waiting = (runs.data ?? []).filter((r) => r.status === "awaiting_approval").length;
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -95,6 +98,12 @@ export function Sidebar({ route, runs, isOpen, onClose }: Props) {
                 aria-current={route.name === name ? "page" : undefined}
               >
                 <Icon size={16} aria-hidden /> {label}
+                {name === "approvals" && waiting > 0 && (
+                  <span className="nav-item__count">
+                    {waiting}
+                    <span className="visually-hidden"> tasks waiting</span>
+                  </span>
+                )}
               </a>
             ))}
           </div>
