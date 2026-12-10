@@ -55,6 +55,32 @@ qualifies, the run doesn't start; the error lists every provider and what it lac
 "OpenAI: not local; DeepSeek: tool calling unknown". Set the missing value under the provider's
 **Set your own values**, or relax the requirements.
 
+## Budgets and rate limits
+
+Each provider can have limits (**AI providers → edit → Budgets and rate limit**). An empty field
+means no limit.
+
+| Limit | What happens |
+| --- | --- |
+| Requests per minute | Calls wait for a free slot in a one-minute window, shared by all tasks and chats. |
+| Tokens per day, cost per day | Once today's usage reaches the budget, the task stops before its next model call. Days are UTC. |
+| Tokens per task, cost per task | The same, counted for one task only. |
+
+The task stops with a message that names the provider, the budget and how far it went, for
+example "OpenAI's daily token budget is used up (5,100 of 4,000 tokens today)". Its result so
+far is kept, so you can raise the budget and continue the task.
+
+A few things to know:
+
+- Budgets are checked **before** each call because a reply's size is unknown until it arrives,
+  so one call can go past a budget.
+- Cost budgets need the model's prices, either from the registry or set under **Set your own
+  values**. Otherwise saving is refused; use a token budget instead.
+- Connection tests ignore budgets, so you can always check a provider.
+
+Every model call is recorded per provider per day, with or without limits. **Monitoring → Budgets
+today** shows today's calls, tokens and cost against each daily budget.
+
 ## Prices change
 
 Prices are list prices with an "as of" date and a link to the vendor's pricing page. They are
@@ -69,6 +95,9 @@ page before relying on them, or enter your own prices on the provider.
 - Providers (`GET/POST/PUT /api/v1/providers`) accept `capabilities` (your own values) and
   return `overrides` (as saved) and `capabilities` (resolved, with `sources`, `warnings`,
   `prices_as_of`).
+- Providers also accept and return `limits`: `requests_per_minute`, `tokens_per_day`,
+  `cost_per_day`, `tokens_per_run` and `cost_per_run`.
+- `GET /api/v1/monitoring/budgets`: today's usage per provider with its `limits` (UTC `day`).
 
 ## Updating the registry
 

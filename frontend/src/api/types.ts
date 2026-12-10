@@ -39,6 +39,38 @@ export interface Provider {
   overrides: ModelCapabilities;
   /** The user's values, then the registry; null = unknown. */
   capabilities: ProviderCapabilities;
+  limits: ProviderLimits;
+}
+
+/** Budgets and request rate for one provider; null = no limit. Days are UTC; costs USD. */
+export interface ProviderLimits {
+  requests_per_minute: number | null;
+  tokens_per_day: number | null;
+  cost_per_day: number | null;
+  tokens_per_run: number | null;
+  cost_per_run: number | null;
+}
+
+export interface ProviderUsage {
+  requests: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost: number;
+}
+
+export interface ProviderBudget {
+  provider_id: string;
+  name: string;
+  model: string;
+  limits: ProviderLimits;
+  today: ProviderUsage;
+  /** Whether costs can be counted (the model's prices are known). */
+  priced: boolean;
+}
+
+export interface Budgets {
+  day: string;
+  providers: ProviderBudget[];
 }
 
 /** What a model can do; null = unknown. Prices are USD per million tokens. */
@@ -92,6 +124,7 @@ export interface ProviderInput {
   clear_api_key?: boolean;
   /** Your own values; they win over the registry. Omitted fields stay unknown. */
   capabilities?: Partial<ModelCapabilities>;
+  limits?: Partial<ProviderLimits>;
 }
 
 export interface ConnectionTest {

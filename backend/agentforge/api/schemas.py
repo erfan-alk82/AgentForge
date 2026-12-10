@@ -17,6 +17,7 @@ from agentforge.models import (
     ModelRequirements,
     Permissions,
     ProviderKind,
+    ProviderLimits,
     ProviderRecord,
     RunAgent,
     RunMode,
@@ -66,6 +67,8 @@ class ProviderCreate(BaseModel):
     api_key: ApiKey | None = None
     # Your own values for this provider; they win over the built-in registry.
     capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
+    # Budgets and request rate; empty means no limits.
+    limits: ProviderLimits = Field(default_factory=ProviderLimits)
 
     @model_validator(mode="after")
     def _check_base_url(self) -> ProviderCreate:
@@ -78,7 +81,13 @@ class ProviderCreate(BaseModel):
 
     def to_input(self) -> ProviderInput:
         return ProviderInput(
-            self.name, self.kind, self.base_url, self.model, self.api_key, self.capabilities
+            self.name,
+            self.kind,
+            self.base_url,
+            self.model,
+            self.api_key,
+            self.capabilities,
+            self.limits,
         )
 
 
@@ -127,6 +136,7 @@ class ProviderOut(BaseModel):
     # The user's own values, as saved.
     overrides: ModelCapabilities
     capabilities: CapabilitiesOut
+    limits: ProviderLimits
 
     @classmethod
     def from_record(cls, record: ProviderRecord) -> ProviderOut:
@@ -143,6 +153,7 @@ class ProviderOut(BaseModel):
             created_at=record.created_at,
             overrides=record.capabilities,
             capabilities=CapabilitiesOut.of(ProviderService.capabilities(record)),
+            limits=record.limits,
         )
 
 

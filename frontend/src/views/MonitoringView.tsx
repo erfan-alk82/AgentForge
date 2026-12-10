@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, Cpu, HardDrive, MemoryStick, XCircle } from "lucide-react";
 import { api } from "../api/client";
 import type { MonitoringSummary, Resources } from "../api/types";
+import { BudgetsPanel } from "../components/BudgetsPanel";
 import { useResource } from "../hooks/useResource";
 import { routeHref } from "../hooks/useHashRoute";
 import { firstLine, formatBytes, formatDuration, formatTokens, relativeTime } from "../lib/format";
@@ -14,6 +15,7 @@ const CRITICAL_PERCENT = 90;
 export function MonitoringView() {
   const summary = useResource(api.monitoringSummary, SUMMARY_POLL_MS);
   const resources = useResource(api.resources, RESOURCE_POLL_MS);
+  const budgets = useResource(api.providerBudgets, SUMMARY_POLL_MS);
 
   return (
     <div className="page page--wide">
@@ -29,6 +31,7 @@ export function MonitoringView() {
         </div>
       )}
       {summary.data && <SummaryPanel data={summary.data} />}
+      {budgets.data && <BudgetsPanel data={budgets.data} />}
       <h2 className="section-title">Resources</h2>
       {resources.error && !resources.data && (
         <div className="notice notice--error" role="alert">
