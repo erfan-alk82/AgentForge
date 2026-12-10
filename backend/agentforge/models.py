@@ -55,6 +55,18 @@ class ApprovalStatus(StrEnum):
     EXPIRED = "expired"
 
 
+class ModelCapabilities(BaseModel):
+    """What a model can do; None means unknown. Prices: USD per million tokens."""
+
+    context_window: int | None = Field(default=None, ge=1)
+    max_output_tokens: int | None = Field(default=None, ge=1)
+    tool_calling: bool | None = None
+    vision: bool | None = None
+    streaming: bool | None = None
+    input_price: float | None = Field(default=None, ge=0)
+    output_price: float | None = Field(default=None, ge=0)
+
+
 class ProviderRecord(BaseModel):
     id: str
     name: str
@@ -63,6 +75,8 @@ class ProviderRecord(BaseModel):
     model: str
     api_key: str | None = Field(default=None, repr=False)
     created_at: datetime
+    # The user's own values; they win over the registry (provider_registry.py).
+    capabilities: ModelCapabilities = Field(default_factory=ModelCapabilities)
 
 
 class RunRecord(BaseModel):
