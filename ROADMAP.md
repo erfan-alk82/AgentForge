@@ -23,7 +23,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 ## v0.2.0 — Multi-agent workflows
 
 - [x] Supervisor and planner (deterministic supervisor, LLM planner; see ADR 0008).
-- [ ] Developer, researcher, and reviewer agent templates (executor and reviewer done; researcher pending). [#8](https://github.com/erfan-alk82/AgentForge/issues/8)
+- [x] Agent templates: researcher, full-stack developer, test writer, docs writer, security reviewer. [#8](https://github.com/erfan-alk82/AgentForge/issues/8)
 - [x] Workflow with explicit state and bounded iterations (plain Python instead of LangGraph; ADR 0008).
 - [ ] Run history and basic checkpoint persistence (history done; resume after restart pending). [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
 - [x] Workflow trace and error reporting (agent-tagged events, plan and review in the UI).

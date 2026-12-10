@@ -3,6 +3,7 @@ import { Bot, GitFork, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "luc
 import { api, errorMessage } from "../api/client";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
+import { AgentTemplates } from "../components/AgentTemplates";
 import { useResource, type Resource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
@@ -39,6 +40,7 @@ export function AgentsView({ providers }: Props) {
   const workflows = useResource(api.listWorkflows);
   const tools = useResource(api.listTools);
   const skills = useResource(api.listSkills);
+  const templates = useResource(api.agentTemplates);
   const [tab, setTab] = useKeptState<Tab>("agents.tab", "workflows");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
@@ -267,6 +269,9 @@ export function AgentsView({ providers }: Props) {
               );
             })}
           </ul>
+          {templates.data && templates.data.length > 0 && (
+            <AgentTemplates templates={templates.data} onAdded={() => agents.reload()} />
+          )}
         </div>
       )}
 

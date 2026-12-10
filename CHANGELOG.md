@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Added
+- Agent templates, added in one click: Researcher (read-only), Full-stack developer, Test writer, Docs writer and Security reviewer, each with instructions, tools, a turn limit and suggested skills. Suggested skills that are installed are attached; missing ones are listed (#8).
 - Initial project documentation baseline.
 - Initial architecture direction: React frontend, Python orchestration/API, optional Rust performance core.
 - Initial security, contribution, and roadmap policies.

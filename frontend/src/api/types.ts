@@ -245,6 +245,25 @@ export interface Agent {
 
 export type AgentInput = Omit<Agent, "id" | "created_at">;
 
+/** A ready-made agent the user can add in one click. */
+export interface AgentTemplate {
+  key: string;
+  name: string;
+  role: AgentRole;
+  description: string;
+  instructions: string;
+  tools: string[];
+  max_steps: number;
+  suggested_skills: string[];
+  read_only: boolean;
+}
+
+export interface AddedTemplate {
+  agent: Agent;
+  attached_skills: string[];
+  missing_skills: string[];
+}
+
 export interface WorkflowNode {
   id: string;
   agent_id: string;
