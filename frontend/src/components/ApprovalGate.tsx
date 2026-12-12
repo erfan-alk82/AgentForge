@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ShieldAlert, X } from "lucide-react";
+import { BookMarked, Check, ShieldAlert, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import type { Decision } from "../lib/timeline";
 
 type Props = {
   approvalId: string;
   tool: string;
+  /** Recorded decisions about the file being changed (workspace memory). */
+  decisions?: readonly Decision[];
 };
 
 const PROMPTS: Record<string, string> = {
@@ -21,7 +24,7 @@ const PROMPTS: Record<string, string> = {
  * scrolled into view and announced instead; the A / R shortcuts only work once
  * the user has deliberately moved focus into the gate.
  */
-export function ApprovalGate({ approvalId, tool }: Props) {
+export function ApprovalGate({ approvalId, tool, decisions = [] }: Props) {
   const id = useId();
   const gateRef = useRef<HTMLDivElement>(null);
   const [reason, setReason] = useState("");
@@ -74,6 +77,22 @@ export function ApprovalGate({ approvalId, tool }: Props) {
       <p className="gate__hint" id={`${id}-hint`}>
         {prompt} Review it above, then decide.
       </p>
+      {decisions.length > 0 && (
+        <div className="gate__decisions">
+          <p className="gate__decisions-title">
+            <BookMarked size={14} aria-hidden /> Recorded decisions about this file — check the
+            change doesn’t go against them
+          </p>
+          <ul>
+            {decisions.map((d) => (
+              <li key={d.id}>
+                <strong>{d.title}</strong>
+                {d.body && <span> — {d.body}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {error && (
         <p className="field__error" role="alert">
           {error}

@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 Handler = Callable[["Workspace", dict[str, Any]], Awaitable[str]]
 Preview = Callable[["Workspace", dict[str, Any]], Awaitable[str | None]]
+# Recorded decisions about a workspace path: [{"id", "title", "body"}] (memory/tools.py).
+DecisionLookup = Callable[[str], Awaitable[list[dict[str, str]]]]
 
 
 @dataclass(frozen=True)

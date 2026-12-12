@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import platform
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -9,12 +10,16 @@ from typing import Any
 
 from agentforge.agent.permissions import needs_approval
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
+from agentforge.agent.tool_base import DecisionLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.models import Permissions
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
+logger = logging.getLogger(__name__)
+# Tools that change a file; recorded decisions about it are shown with the change.
+FILE_CHANGE_TOOLS = frozenset({"write_file", "edit_file"})
 # Corrections sent when a reply looks like a tool call but cannot be executed.
 MAX_TOOL_NUDGES = 2
 
@@ -79,6 +84,7 @@ class AgentLoop:
         node: str | None = None,
         meter: UsageMeter | None = None,
         permissions: Permissions | None = None,
+        decisions: DecisionLookup | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -91,6 +97,7 @@ class AgentLoop:
         self._tag = {"agent": agent, **({"node": node} if node else {})} if agent else {}
         self._meter = meter or UsageMeter()
         self._permissions = permissions
+        self._decisions = decisions
 
     @property
     def usage(self) -> Usage:
@@ -150,7 +157,11 @@ class AgentLoop:
     async def _handle_call(self, call: ToolCall) -> str:
         tool = self._tools.get(call.name)
         preview, preview_error = await self._preview(tool, call)
-        must_ask = bool(tool and needs_approval(tool, call.arguments, self._permissions))
+        decisions = await self._decisions_about(tool, call)
+        # A change to a file with recorded decisions always asks, even if permissions allow it.
+        must_ask = bool(tool and needs_approval(tool, call.arguments, self._permissions)) or bool(
+            decisions
+        )
         await self._emit(
             "tool.call",
             {
@@ -161,6 +172,7 @@ class AgentLoop:
                 # Allowed by the task's permissions without asking.
                 "auto_approved": bool(tool and tool.requires_approval and not must_ask),
                 "preview": preview,
+                **({"decisions": decisions} if decisions else {}),
             },
         )
         if tool is None:
@@ -178,7 +190,19 @@ class AgentLoop:
                 return await self._result(
                     call, False, f"The user rejected this action.{reason}", rejected=True
                 )
-        return await self._invoke(tool, call)
+        return await self._invoke(tool, call, _decisions_note(call, decisions))
+
+    async def _decisions_about(self, tool: Tool | None, call: ToolCall) -> list[dict[str, str]]:
+        path = call.arguments.get("path")
+        if self._decisions is None or tool is None or tool.name not in FILE_CHANGE_TOOLS:
+            return []
+        if not isinstance(path, str):
+            return []
+        try:
+            return await self._decisions(path)
+        except Exception:  # fail closed: if memory can't be checked, the change still asks
+            logger.exception("Could not look up recorded decisions for %s", path)
+            return [UNCHECKED_DECISIONS]
 
     async def _preview(self, tool: Tool | None, call: ToolCall) -> tuple[str | None, str | None]:
         """Return (preview, error). Previews only read; failures mean the call would fail."""
@@ -191,9 +215,9 @@ class AgentLoop:
         except OSError as exc:
             return None, exc.strerror or str(exc)
 
-    async def _invoke(self, tool: Tool, call: ToolCall) -> str:
+    async def _invoke(self, tool: Tool, call: ToolCall, note: str = "") -> str:
         try:
-            output = await tool.handler(self._workspace, call.arguments)
+            output = await tool.handler(self._workspace, call.arguments) + note
         except WorkspaceError as exc:
             return await self._result(call, False, f"Error: {exc}")
         except OSError as exc:
@@ -214,3 +238,22 @@ class AgentLoop:
             },
         )
         return output
+
+
+UNCHECKED_DECISIONS = {
+    "id": "unchecked",
+    "title": "Recorded decisions could not be checked",
+    "body": "Memory was unavailable, so this change asks for approval to be safe.",
+}
+
+
+def _decisions_note(call: ToolCall, decisions: list[dict[str, str]]) -> str:
+    """Tells the agent which recorded decisions the file it just changed is under."""
+    if not decisions:
+        return ""
+    lines = "\n".join(f"- {d['title']} (id {d['id']}): {d['body']}".rstrip(": ") for d in decisions)
+    return (
+        f"\n\nRecorded decisions about {call.arguments.get('path')}:\n{lines}\n"
+        "If this change goes against one, say so in your summary and record it with "
+        "remember(contradicts=[id])."
+    )

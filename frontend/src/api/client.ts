@@ -1,5 +1,14 @@
 import type {
   AddedTemplate,
+  MemoryDetail,
+  MemoryFilters,
+  MemoryInput,
+  MemoryItem,
+  MemoryLink,
+  MemoryLinkKind,
+  MemoryList,
+  MemoryStatus,
+  Recalled,
   Budgets,
   Agent,
   Chat,
@@ -103,6 +112,23 @@ export const api = {
     ),
   testProvider: (id: string) =>
     request<ConnectionTest>(`/api/v1/providers/${id}/test`, json("POST")),
+
+  listMemory: (workspace: string, filters: MemoryFilters = {}) => {
+    const params = new URLSearchParams({ workspace });
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+    return request<MemoryList>(`/api/v1/memory?${params}`);
+  },
+  getMemory: (id: string) => request<MemoryDetail>(`/api/v1/memory/${id}`),
+  createMemory: (workspace: string, input: MemoryInput) =>
+    request<MemoryItem>("/api/v1/memory", json("POST", { workspace, ...input })),
+  updateMemory: (id: string, input: Partial<MemoryInput> & { status?: MemoryStatus }) =>
+    request<MemoryItem>(`/api/v1/memory/${id}`, json("PATCH", input)),
+  deleteMemory: (id: string) => request<void>(`/api/v1/memory/${id}`, json("DELETE")),
+  linkMemory: (workspace: string, src: string, dst: string, kind: MemoryLinkKind) =>
+    request<MemoryLink>("/api/v1/memory/links", json("POST", { workspace, src, dst, kind })),
+  unlinkMemory: (id: string) => request<void>(`/api/v1/memory/links/${id}`, json("DELETE")),
+  previewRecall: (workspace: string, text: string, paths: string[]) =>
+    request<Recalled[]>("/api/v1/memory/recall", json("POST", { workspace, text, paths })),
 
   listRuns: () => request<Run[]>("/api/v1/runs"),
   getRun: (id: string) => request<Run>(`/api/v1/runs/${id}`),

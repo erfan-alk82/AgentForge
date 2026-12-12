@@ -359,6 +359,7 @@ class GraphWorkflow:
             node=stage.id,
             meter=self._meter,
             permissions=member.permissions,
+            decisions=member.decisions,
         )
         try:
             return await loop.run(brief)

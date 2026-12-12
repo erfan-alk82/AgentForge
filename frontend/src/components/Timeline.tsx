@@ -1,5 +1,7 @@
 import {
   Ban,
+  BookMarked,
+  BookPlus,
   CheckCircle2,
   Cpu,
   FilePen,
@@ -17,7 +19,8 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { TimelineEntry, ToolEntry } from "../lib/timeline";
+import type { MemoryEntry, TimelineEntry, ToolEntry } from "../lib/timeline";
+import { routeHref } from "../hooks/useHashRoute";
 import { ApprovalGate } from "./ApprovalGate";
 import { DiffView } from "./DiffView";
 import { ROLE_LABEL, type AgentRole } from "../lib/plan";
@@ -130,9 +133,71 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
       );
     case "tool":
       return <ToolRow entry={entry} />;
+    case "memory":
+      return <MemoryRow entry={entry} />;
     case "end":
       return <EndRow status={entry.status} text={entry.text} />;
   }
+}
+
+function MemoryRow({ entry }: { entry: MemoryEntry }) {
+  const who = entry.agentName ? <strong>{entry.agentName}</strong> : null;
+  if (entry.action === "failed") {
+    return (
+      <Row icon={BookPlus} tone="error" label={<>{who} could not use memory</>}>
+        <p className="tl-message">{entry.message}</p>
+      </Row>
+    );
+  }
+  if (entry.action === "written") {
+    const waits = entry.item.status === "proposed";
+    return (
+      <Row
+        icon={BookPlus}
+        tone={waits ? "gate" : undefined}
+        label={
+          <>
+            {who} {waits ? "proposed a memory" : "remembered"} <span className="memory-kind">{entry.item.kind}</span>{" "}
+            “{entry.item.title}”
+          </>
+        }
+      >
+        {waits && (
+          <p className="field__hint">
+            Waits for you on the <a href={routeHref.memory}>Memory page</a>: {entry.reasons.join("; ")}.
+          </p>
+        )}
+      </Row>
+    );
+  }
+  const count = entry.items.length;
+  const label = entry.agentName ? (
+    <>
+      {who} recalled {count} {count === 1 ? "memory" : "memories"}
+      {entry.query && <> for “{entry.query}”</>}
+    </>
+  ) : (
+    <>
+      <strong>Brief</strong> includes {count} {count === 1 ? "memory" : "memories"} from this workspace
+    </>
+  );
+  return (
+    <Row icon={BookMarked} label={label}>
+      {count > 0 && (
+        <details className="output">
+          <summary>What and why</summary>
+          <ul className="tl-memories">
+            {entry.items.map((item) => (
+              <li key={item.id}>
+                <span className="memory-kind">{item.kind}</span> {item.title}
+                <span className="field__hint"> — {item.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Row>
+  );
 }
 
 function ToolRow({ entry }: { entry: ToolEntry }) {
@@ -168,7 +233,14 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
       }
     >
       <ToolDetail entry={entry} />
-      {isPending && entry.approval && <ApprovalGate approvalId={entry.approval.id} tool={entry.tool} />}
+      {isPending && entry.approval && (
+        <ApprovalGate approvalId={entry.approval.id} tool={entry.tool} decisions={entry.decisions} />
+      )}
+      {!isPending && entry.decisions.length > 0 && (
+        <p className="field__hint">
+          Recorded decisions about this file: {entry.decisions.map((d) => `“${d.title}”`).join(", ")}
+        </p>
+      )}
       {entry.result && !entry.result.rejected && <ToolOutput entry={entry} />}
     </Row>
   );

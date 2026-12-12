@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from agentforge.agent.tool_base import DecisionLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.models import Permissions
 from agentforge.providers import ChatProvider
@@ -70,6 +71,8 @@ class Member:
     info: dict[str, Any] = field(default_factory=dict)
     # None means every change asks (the safe default).
     permissions: Permissions | None = None
+    # Recorded decisions about a file, shown with changes to it (memory/tools.py).
+    decisions: DecisionLookup | None = None
 
     def tools_for(self, role: str) -> tuple[Tool, ...]:
         if role in READ_ONLY_ROLES:

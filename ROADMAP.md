@@ -56,7 +56,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Workspace-scoped filesystem tool.
 - [x] Human approval service.
 - [ ] Audited command execution with explicit policy. [#17](https://github.com/erfan-alk82/AgentForge/issues/17)
-- [ ] SQLite-backed run metadata and memory (now the memory graph engine). [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
+- [x] SQLite-backed run metadata and memory (now the memory graph engine). [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
 - [x] MCP integration behind explicit permissions (stdio servers). [#18](https://github.com/erfan-alk82/AgentForge/issues/18)
 - [ ] Tool execution isolation design and threat model. [#19](https://github.com/erfan-alk82/AgentForge/issues/19)
 
@@ -93,7 +93,7 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 
 ## Planned epics
 
-- [ ] Memory graph engine: shared, sourced knowledge for agents. [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
+- [x] Memory graph engine: shared, sourced knowledge for agents. [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
 - [x] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
 - [ ] Full CLI for AgentForge. [#4](https://github.com/erfan-alk82/AgentForge/issues/4)
 - [ ] Desktop app for AgentForge. [#5](https://github.com/erfan-alk82/AgentForge/issues/5)

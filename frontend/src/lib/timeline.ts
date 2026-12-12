@@ -14,11 +14,42 @@ export interface ToolEntry {
   autoApproved: boolean;
   /** Unified diff the server computed before asking for approval, if any. */
   preview: string | null;
+  /** Recorded decisions about the file this call changes (it always asks then). */
+  decisions: Decision[];
   approval: { id: string; state: ApprovalState; reason: string | null } | null;
   result: { ok: boolean; rejected: boolean; output: string } | null;
 }
 
+export interface Decision {
+  id: string;
+  title: string;
+  body: string;
+}
+
 export type EndStatus = "completed" | "failed" | "cancelled";
+
+export interface MemoryRef {
+  id: string;
+  title: string;
+  kind: string;
+  reason: string;
+}
+
+/** Memory the agents were given (recall) or recorded (write); see backend memory/. */
+export type MemoryEntry =
+  | { kind: "memory"; key: string; action: "recalled"; agentName: string | null; query: string | null; items: MemoryRef[] }
+  | {
+      kind: "memory";
+      key: string;
+      action: "written";
+      agentName: string | null;
+      item: MemoryRef & { status: string };
+      reasons: string[];
+    }
+  | { kind: "memory"; key: string; action: "failed"; agentName: string | null; message: string };
+
+/** Agent tools whose activity the memory entries already show. */
+const MEMORY_TOOLS = new Set(["remember", "recall"]);
 
 export type TimelineEntry =
   | { kind: "start"; key: string; workspace: string }
@@ -28,9 +59,26 @@ export type TimelineEntry =
   | { kind: "fallback"; key: string; agentName: string; from: string; model: string; reason: string; message: string }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
+  | MemoryEntry
   | { kind: "end"; key: string; status: EndStatus; text: string };
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
+
+function decisionsOf(value: unknown): Decision[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    return { id: str(item.id), title: str(item.title), body: str(item.body) };
+  });
+}
+
+function memoryRefs(value: unknown): MemoryRef[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((raw) => {
+    const item = (raw ?? {}) as Record<string, unknown>;
+    return { id: str(item.id), title: str(item.title), kind: str(item.kind), reason: str(item.reason) };
+  });
+}
 
 const END_EVENTS: Record<string, EndStatus> = {
   "run.completed": "completed",
@@ -50,6 +98,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   const toolIndex = new Map<string, number>();
   const approvalToCall = new Map<string, string>();
+  const memoryCalls = new Map<string, string | null>();
 
   const updateTool = (callId: string, patch: Partial<ToolEntry>) => {
     const index = toolIndex.get(callId);
@@ -95,6 +144,33 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         summary: str(data.summary),
         issues: Array.isArray(data.issues) ? data.issues.map(str).filter(Boolean) : [],
       });
+    } else if (type === "memory.recalled") {
+      entries.push({
+        kind: "memory",
+        key,
+        action: "recalled",
+        agentName: str(data.agent_name) || null,
+        query: str(data.query) || null,
+        items: memoryRefs(data.items),
+      });
+    } else if (type === "memory.written") {
+      const [item] = memoryRefs([data]);
+      entries.push({
+        kind: "memory",
+        key,
+        action: "written",
+        agentName: str(data.agent_name) || null,
+        item: { ...item, status: str(data.status) },
+        reasons: Array.isArray(data.reasons) ? data.reasons.map(str).filter(Boolean) : [],
+      });
+    } else if (type === "tool.call" && MEMORY_TOOLS.has(str(data.tool))) {
+      // Shown by the memory.* events; only a failure needs its own entry.
+      memoryCalls.set(str(data.call_id), str(data.agent) || null);
+    } else if (type === "tool.result" && memoryCalls.has(str(data.call_id))) {
+      if (!data.ok) {
+        const agentName = memoryCalls.get(str(data.call_id)) ?? null;
+        entries.push({ kind: "memory", key, action: "failed", agentName, message: str(data.output) });
+      }
     } else if (type === "tool.call") {
       const callId = str(data.call_id);
       toolIndex.set(callId, entries.length);
@@ -108,6 +184,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         requiresApproval: Boolean(data.requires_approval),
         autoApproved: Boolean(data.auto_approved),
         preview: str(data.preview) || null,
+        decisions: decisionsOf(data.decisions),
         approval: null,
         result: null,
       });
