@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Added
+- Team tasks survive a restart: they save a checkpoint after every finished agent and plan step, and an interrupted task shows **Resume**, which continues after the last finished step (approvals that were waiting are asked again). `POST /api/v1/runs/{id}/resume` (#9, ADR 0013).
 - Independent workflow branches run at the same time (up to `AGENTFORGE_MAX_PARALLEL_AGENTS`, default 3). Their approvals are queued and name the asking agent (#10, ADR 0012).
 - Budgets also stop a task before a model call whose input alone would pass a token or cost budget (estimated from length, ~0.3 ms per request; no tokenizer needed) (#15).
 - Memory graph engine: per-workspace decisions, mistakes and fixes, important files, goals and experience, each with source, confidence, status, links and full history. Agents get relevant items in their brief with the reason, and use `recall` / `remember` tools (listed under Memory tools in the agent editor); low-confidence or conflicting writes wait for the user. After a completed task, one model call suggests up to 5 memories as proposals (`AGENTFORGE_MEMORY_EXTRACT`). Changes to files covered by a recorded decision always ask for approval and show the decision. New Memory page with review, filters, links, history and a recall preview. Ranking has a Python reference and an optional, parity-tested Rust engine (`AGENTFORGE_MEMORY_ENGINE`) (#3).

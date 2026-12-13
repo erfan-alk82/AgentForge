@@ -18,7 +18,7 @@ from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
-from agentforge.storage import Storage
+from agentforge.storage import INTERRUPTED, Storage
 from agentforge.workflow_service import WorkflowService
 from agentforge.workspace_insights import WorkspaceInsights
 from agentforge.workspace_service import WorkspaceService
@@ -94,7 +94,9 @@ class Services:
         )
 
     async def startup(self) -> None:
-        await self.storage.fail_interrupted_runs()
+        for run_id in await self.storage.fail_interrupted_runs():
+            # A terminal event ends open event streams; team runs can still resume (ADR 0013).
+            await self.storage.add_event(run_id, "run.failed", {"error": INTERRUPTED})
         await self.workspaces.ensure_default()
         await self.agents.ensure_defaults()
         await self.workflows.ensure_default()

@@ -7,6 +7,7 @@ import {
   Link2,
   Loader2,
   Paperclip,
+  Play,
   ShieldCheck,
   RotateCcw,
   Sparkles,
@@ -41,7 +42,10 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCancelling, setCancelling] = useState(false);
-  const { events, state } = useRunEvents(runId);
+  const [isResuming, setResuming] = useState(false);
+  // Bumped after a resume, to follow the run's live events again.
+  const [stream, setStream] = useState(0);
+  const { events, state } = useRunEvents(runId, stream);
   const entries = useMemo(() => buildTimeline(events), [events]);
   const plan = useMemo(() => buildPlan(events), [events]);
   const lastEvent = events.at(-1);
@@ -111,6 +115,19 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     }
   };
 
+  const resume = async () => {
+    setResuming(true);
+    setActionError(null);
+    try {
+      setRun(await api.resumeRun(run.id));
+      setStream((n) => n + 1);
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setResuming(false);
+    }
+  };
+
   return (
     <div className="page">
       <header className="run-head">
@@ -119,6 +136,16 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           {isActive ? (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
               <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
+            </button>
+          ) : run.resumable ? (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={resume}
+              disabled={isResuming}
+              aria-describedby="resume-note"
+            >
+              <Play size={14} aria-hidden /> {isResuming ? "Resuming…" : "Resume"}
             </button>
           ) : (
             <button type="button" className="btn" onClick={runAgain}>
@@ -153,6 +180,16 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             </span>
           )}
         </div>
+        {run.resumable && !isActive && (
+          <p className="notice" id="resume-note">
+            <Play size={16} aria-hidden />
+            <span>
+              A restart stopped this task. <strong>Resume</strong> picks it up after the last finished
+              step; the agent that was working starts its turn again, and any approval it was
+              waiting for is asked again.
+            </span>
+          </p>
+        )}
         {actionError && (
           <div className="notice notice--error" role="alert">
             <AlertCircle size={16} aria-hidden /> {actionError}

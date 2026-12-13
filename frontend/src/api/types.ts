@@ -159,6 +159,8 @@ export interface Run {
   permissions: Permissions;
   /** Workflow hand-offs as the run used them: [source node, target node]. */
   edges: [string, string][];
+  /** Interrupted by a restart with a checkpoint; POST .../resume continues it. */
+  resumable?: boolean;
 }
 
 export interface RunAgent {

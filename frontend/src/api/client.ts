@@ -134,6 +134,7 @@ export const api = {
   getRun: (id: string) => request<Run>(`/api/v1/runs/${id}`),
   createRun: (input: RunInput) => request<Run>("/api/v1/runs", json("POST", input)),
   cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
+  resumeRun: (id: string) => request<Run>(`/api/v1/runs/${id}/resume`, json("POST")),
   runEventsUrl: (id: string) => `/api/v1/runs/${id}/events`,
 
   listWorkspaces: () => request<Workspace[]>("/api/v1/workspaces"),

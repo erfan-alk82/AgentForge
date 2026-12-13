@@ -14,6 +14,10 @@ node does with its turn:
 - reviewer: checks all work so far and can send it back once to the executor
   before it in the flow.
 
+Team runs save a checkpoint after every finished node and plan step, so a run
+interrupted by a restart can resume where it was (ADR 0013): finished nodes
+and steps are kept, the node that was working starts its turn again.
+
 Every agent sees the whole team. When delegation is on, an agent may hand a
 subtask to an agent downstream of it in the flow (`delegate_task`); delegated
 agents cannot delegate further, and the number of delegations per run is
@@ -24,7 +28,7 @@ every write or command still needs the user's approval.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -58,6 +62,9 @@ STAGE_EXECUTOR_PROMPT = """Role: EXECUTOR. Do your part of the goal, as describe
 in the team. Results from earlier agents are in the brief; do not redo their work.
 Verify your work. Finish with a short summary of what you changed and how you checked it."""
 
+CHECKPOINT_VERSION = 1
+Checkpoint = Callable[[dict[str, Any]], Awaitable[None]]
+
 DELEGATED_PROMPT = """Role: {role}. Your teammate {by} handed you a subtask. Do only that
 subtask{read_only}, check the result, and reply with a short summary. Do not reply with JSON."""
 
@@ -84,6 +91,47 @@ class _RunState:
     last_executor: Stage | None = None
     delegated: dict[str, list[str]] = field(default_factory=dict)
     delegations: int = 0
+    # Finished plan steps of executors still working through their plan.
+    steps: dict[str, list[StepResult]] = field(default_factory=dict)
+
+    def dump(self) -> dict[str, Any]:
+        """JSON-ready copy for a checkpoint (later changes to the state do not leak in)."""
+        return {
+            "version": CHECKPOINT_VERSION,
+            "outputs": dict(self.outputs),
+            "results": [[r.title, r.summary] for r in self.results],
+            "plan": self.plan.model_dump() if self.plan else None,
+            "plans": {node: plan.model_dump() for node, plan in self.plans.items()},
+            "review": self.review.model_dump() if self.review else None,
+            "last_executor": self.last_executor.id if self.last_executor else None,
+            "delegated": {node: list(done) for node, done in self.delegated.items()},
+            "delegations": self.delegations,
+            "steps": {
+                node: [[r.title, r.summary] for r in done] for node, done in self.steps.items()
+            },
+        }
+
+    @classmethod
+    def load(cls, data: dict[str, Any], stages: dict[str, Stage]) -> _RunState:
+        """Rebuild from `dump`; unknown or missing parts start empty."""
+        if data.get("version") != CHECKPOINT_VERSION:
+            return cls()
+
+        def results(rows: list[list[str]]) -> list[StepResult]:
+            return [StepResult(title, summary) for title, summary in rows]
+
+        last = data.get("last_executor")
+        return cls(
+            outputs={k: v for k, v in data.get("outputs", {}).items() if k in stages},
+            results=results(data.get("results", [])),
+            plan=Plan.model_validate(data["plan"]) if data.get("plan") else None,
+            plans={k: Plan.model_validate(v) for k, v in data.get("plans", {}).items()},
+            review=Review.model_validate(data["review"]) if data.get("review") else None,
+            last_executor=stages.get(last) if last else None,
+            delegated=data.get("delegated", {}),
+            delegations=int(data.get("delegations", 0)),
+            steps={k: results(v) for k, v in data.get("steps", {}).items()},
+        )
 
 
 def topological_order(node_ids: Sequence[str], edges: Sequence[tuple[str, str]]) -> list[str]:
@@ -140,6 +188,8 @@ class GraphWorkflow:
         context: str = "",
         delegation: bool = True,
         max_parallel: int = 1,
+        checkpoint: Checkpoint | None = None,
+        start_usage: Usage | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -157,33 +207,51 @@ class GraphWorkflow:
             stage.id: self._owner_of_plan(stage.id) for stage in stages if stage.role == "planner"
         }
         self._meter = UsageMeter()
+        if start_usage is not None:  # tokens used before a resume
+            self._meter.total = start_usage
+        self._checkpoint = checkpoint
+        self._saving = asyncio.Lock()
         self._state = _RunState()
 
     @property
     def usage(self) -> Usage:
         return self._meter.total
 
-    async def run(self, task: str) -> str:
+    async def run(self, task: str, resume: dict[str, Any] | None = None) -> str:
+        """Run the workflow; `resume` is a saved checkpoint to continue from."""
         goal = f"{self._context}\n\nCurrent task: {task}" if self._context else task
-        self._state = _RunState()
+        self._state = _RunState.load(resume, self._stages) if resume else _RunState()
         running: dict[str, asyncio.Task[str]] = {}
         try:
             while len(self._state.outputs) < len(self._order):
                 for node in self._ready(running):
-                    running[node] = asyncio.create_task(self._run_stage(self._stages[node], goal))
+                    running[node] = asyncio.create_task(self._run_node(self._stages[node], goal))
                 finished, _ = await asyncio.wait(
                     running.values(), return_when=asyncio.FIRST_COMPLETED
                 )
                 for node, job in list(running.items()):
                     if job in finished:
                         del running[node]
-                        # Raises the branch's error; `finally` stops the other branches.
-                        self._state.outputs[node] = job.result()
+                        job.result()  # raises the branch's error; `finally` stops the others
         finally:
             for job in running.values():
                 job.cancel()
             await asyncio.gather(*running.values(), return_exceptions=True)
         return self._report()
+
+    async def _run_node(self, stage: Stage, goal: str) -> str:
+        output = await self._run_stage(stage, goal)
+        # Recorded with no await after the stage's own bookkeeping, so a checkpoint
+        # never sees a finished plan without its node's output.
+        self._state.outputs[stage.id] = output
+        await self._save()
+        return output
+
+    async def _save(self) -> None:
+        if self._checkpoint is None:
+            return
+        async with self._saving:  # parallel branches finish in any order; keep writes in order
+            await self._checkpoint(self._state.dump())
 
     def _ready(self, running: dict[str, asyncio.Task[str]]) -> list[str]:
         """Nodes whose inputs are all done, in flow order, within the parallel limit."""
@@ -214,9 +282,12 @@ class GraphWorkflow:
             return await self._plan(stage, goal)
         if stage.role == "reviewer":
             return await self._review_loop(stage, goal)
-        plan = self._state.plans.pop(stage.id, None)
+        plan = self._state.plans.get(stage.id)
         if plan is not None:
             output = await self._execute_plan(stage, goal, plan)
+            # Kept until the plan is done, so a resume finds it.
+            self._state.plans.pop(stage.id, None)
+            self._state.steps.pop(stage.id, None)
             self._state.last_executor = stage
             return output
         brief = f"Goal: {goal}{self._handoff(stage)}"
@@ -240,8 +311,10 @@ class GraphWorkflow:
         return plan_text(plan)
 
     async def _execute_plan(self, stage: Stage, goal: str, plan: Plan) -> str:
-        done: list[StepResult] = []
+        done = list(self._state.steps.get(stage.id, []))  # steps finished before a resume
         for index, step in enumerate(plan.steps):
+            if index < len(done):
+                continue
             await self._emit("plan.step_started", {"index": index})
             brief = (
                 f"Goal: {goal}\n\nPlan:\n{plan_text(plan, current=index)}\n\n"
@@ -252,6 +325,8 @@ class GraphWorkflow:
             summary = clip(await self._agent(stage, title, EXECUTOR_PROMPT, brief))
             await self._emit("plan.step_completed", {"index": index, "summary": summary})
             done.append(StepResult(step.title, summary))
+            self._state.steps[stage.id] = list(done)
+            await self._save()
         self._state.results.extend(done)
         return results_text(done)
 

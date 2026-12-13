@@ -108,7 +108,8 @@ async def test_provider(provider_id: str, services: ServicesDep) -> ConnectionTe
 
 @router.get("/api/v1/runs", response_model=list[RunOut])
 async def list_runs(services: ServicesDep) -> list[RunOut]:
-    return [RunOut.from_record(r) for r in await services.storage.list_runs()]
+    saved = await services.storage.checkpointed_run_ids()
+    return [RunOut.from_record(r, r.id in saved) for r in await services.storage.list_runs()]
 
 
 @router.post("/api/v1/runs", response_model=RunOut, status_code=201)
@@ -159,7 +160,22 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
 
 @router.get("/api/v1/runs/{run_id}", response_model=RunOut)
 async def get_run(run_id: str, services: ServicesDep) -> RunOut:
-    return RunOut.from_record(await services.runs.get(run_id))
+    run = await services.runs.get(run_id)
+    return RunOut.from_record(run, await services.storage.get_checkpoint(run_id) is not None)
+
+
+@router.post("/api/v1/runs/{run_id}/resume", response_model=RunOut)
+async def resume_run(run_id: str, services: ServicesDep) -> RunOut:
+    """Continue a team task interrupted by a restart from its last finished step."""
+    run = await services.runs.get(run_id)
+    saved = await services.storage.get_checkpoint(run_id)
+    if saved is None:
+        raise ConflictError("run_not_resumable", "Only interrupted team tasks can resume.")
+    setup, _ = saved
+    lineup = await services.agents.restore(
+        run.agents, run.edges, bool(setup.get("delegation", False))
+    )
+    return RunOut.from_record(await services.runs.resume(run_id, lineup))
 
 
 @router.post("/api/v1/runs/{run_id}/cancel", response_model=RunOut)

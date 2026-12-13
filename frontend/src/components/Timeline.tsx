@@ -67,6 +67,18 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
       return (
         <Row icon={Play} label={<><strong>Started</strong> in <span className="mono">{entry.workspace}</span></>} />
       );
+    case "resumed":
+      return (
+        <Row
+          icon={Play}
+          label={
+            <>
+              <strong>Resumed</strong> after a restart
+              {entry.kept > 0 && ` · kept ${entry.kept} finished ${entry.kept === 1 ? "agent" : "agents"}`}
+            </>
+          }
+        />
+      );
     case "message":
       return (
         <Row
