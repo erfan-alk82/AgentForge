@@ -197,6 +197,8 @@ export interface InboxItem extends Approval {
   workspace: string;
   run_status: RunStatus;
   agent: string | null;
+  /** The asking agent's name (parallel workflow branches can share a role). */
+  agent_name?: string | null;
   node: string | null;
   /** Diff for file changes, when the tool has one. */
   preview: string | null;

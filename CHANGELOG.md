@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Added
+- Independent workflow branches run at the same time (up to `AGENTFORGE_MAX_PARALLEL_AGENTS`, default 3). Their approvals are queued and name the asking agent (#10, ADR 0012).
 - Budgets also stop a task before a model call whose input alone would pass a token or cost budget (estimated from length, ~0.3 ms per request; no tokenizer needed) (#15).
 - Memory graph engine: per-workspace decisions, mistakes and fixes, important files, goals and experience, each with source, confidence, status, links and full history. Agents get relevant items in their brief with the reason, and use `recall` / `remember` tools (listed under Memory tools in the agent editor); low-confidence or conflicting writes wait for the user. After a completed task, one model call suggests up to 5 memories as proposals (`AGENTFORGE_MEMORY_EXTRACT`). Changes to files covered by a recorded decision always ask for approval and show the decision. New Memory page with review, filters, links, history and a recall preview. Ranking has a Python reference and an optional, parity-tested Rust engine (`AGENTFORGE_MEMORY_ENGINE`) (#3).
 - Free-tier quotas: a 429 for a used-up quota (daily caps, no credit, long waits) is no longer retried and names the quota and reset time; short rate limits are still retried. Providers can name a fallback that tasks switch to when a quota, credit or budget runs out, shown in the timeline (#16).

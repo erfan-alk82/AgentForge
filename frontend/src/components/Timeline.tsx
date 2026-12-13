@@ -25,11 +25,11 @@ import { ApprovalGate } from "./ApprovalGate";
 import { DiffView } from "./DiffView";
 import { ROLE_LABEL, type AgentRole } from "../lib/plan";
 
-function AgentBadge({ agent }: { agent: string }) {
-  const label = ROLE_LABEL[agent as AgentRole] ?? agent;
+function AgentBadge({ agent, name }: { agent: string; name?: string | null }) {
+  const role = ROLE_LABEL[agent as AgentRole] ?? agent;
   return (
-    <span className="agent-badge" data-agent={agent}>
-      {label}
+    <span className="agent-badge" data-agent={agent} title={name ? role : undefined}>
+      {name || role}
     </span>
   );
 }
@@ -214,7 +214,7 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
       tone={tone}
       label={
         <>
-          {entry.agent && <AgentBadge agent={entry.agent} />}
+          {entry.agent && <AgentBadge agent={entry.agent} name={entry.agentName} />}
           <strong>{meta.verb}</strong>
           {target && <span className="mono">{target}</span>}
           {entry.autoApproved && (

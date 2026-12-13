@@ -280,6 +280,7 @@ class InboxItemOut(ApprovalOut):
     workspace: str
     run_status: RunStatus
     agent: str | None
+    agent_name: str | None = None
     node: str | None
     preview: str | None = Field(description="Diff or command preview, when the tool has one.")
 
@@ -291,6 +292,7 @@ class InboxItemOut(ApprovalOut):
             workspace=item.workspace,
             run_status=item.run_status,
             agent=item.agent,
+            agent_name=item.agent_name,
             node=item.node,
             preview=item.preview,
         )

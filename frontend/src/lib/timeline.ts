@@ -5,6 +5,8 @@ export type ApprovalState = "pending" | "approved" | "rejected" | "expired";
 export interface ToolEntry {
   kind: "tool";
   agent: string | null;
+  /** The acting agent's name; parallel workflow branches interleave their calls. */
+  agentName: string | null;
   key: string;
   callId: string;
   tool: string;
@@ -180,6 +182,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         callId,
         tool: str(data.tool),
         agent: str(data.agent) || null,
+        agentName: str(data.agent_name) || null,
         args: (data.arguments as Record<string, unknown> | undefined) ?? {},
         requiresApproval: Boolean(data.requires_approval),
         autoApproved: Boolean(data.auto_approved),

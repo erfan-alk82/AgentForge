@@ -26,6 +26,7 @@ class InboxItem:
     agent: str | None
     node: str | None
     preview: str | None
+    agent_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ async def pending_items(storage: Storage) -> list[InboxItem]:
                     agent=call.get("agent"),
                     node=call.get("node"),
                     preview=call.get("preview"),
+                    agent_name=call.get("agent_name"),
                 )
             )
     items.sort(key=lambda item: item.approval.created_at)

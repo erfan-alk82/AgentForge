@@ -20,6 +20,8 @@ class Settings:
     allowed_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
     allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1")
     max_agent_steps: int = 25
+    # Workflow branches that may run at the same time in one task (1 = one after another).
+    max_parallel_agents: int = 3
     provider_timeout_s: float = 120.0
     command_timeout_s: float = 120.0
     max_tool_output_chars: int = 16_000
@@ -62,6 +64,9 @@ class Settings:
             if "AGENTFORGE_ALLOWED_HOSTS" in env
             else defaults.allowed_hosts,
             max_agent_steps=int(env.get("AGENTFORGE_MAX_AGENT_STEPS", defaults.max_agent_steps)),
+            max_parallel_agents=max(
+                1, int(env.get("AGENTFORGE_MAX_PARALLEL_AGENTS", defaults.max_parallel_agents))
+            ),
             provider_timeout_s=float(
                 env.get("AGENTFORGE_PROVIDER_TIMEOUT_S", defaults.provider_timeout_s)
             ),

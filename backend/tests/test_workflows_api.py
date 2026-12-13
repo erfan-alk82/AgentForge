@@ -263,3 +263,67 @@ def test_runs_use_task_skills_and_agent_skills(
     assert "release-notes: How to write notes" in world.prompts[-1]
     assert "Be brief." not in world.prompts[-1], "agent skills load on demand"
     assert "read_skill" in world.tools[-1]
+
+
+def test_parallel_branches_queue_their_approvals(settings: Settings, tmp_path: Path) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        messages = json.loads(request.content)["messages"]
+        if any(m["role"] == "tool" for m in messages):
+            return _reply("done")
+        name = "a.txt" if "Your job in this team: Build A" in messages[0]["content"] else "b.txt"
+        call = {
+            "id": name,
+            "type": "function",
+            "function": {
+                "name": "write_file",
+                "arguments": json.dumps({"path": name, "content": "x"}),
+            },
+        }
+        message = {"content": "", "tool_calls": [call]}
+        return httpx.Response(200, json={"choices": [{"message": message}]})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    with TestClient(create_app(settings, http)) as api:
+        coder = _agents(api)["executor"]["id"]
+        flow = api.post(
+            "/api/v1/workflows",
+            json={
+                "name": "Side by side",
+                "nodes": [
+                    {"id": "a", "agent_id": coder, "job": "Build A"},
+                    {"id": "b", "agent_id": coder, "job": "Build B"},
+                ],
+                "edges": [],
+            },
+        ).json()
+        run = api.post(
+            "/api/v1/runs",
+            json={
+                "task": "t",
+                "provider_id": _provider(api),
+                "mode": "team",
+                "workflow_id": flow["id"],
+                "workspace": str(tmp_path),
+            },
+        ).json()
+
+        deadline = time.monotonic() + POLL_S
+        pending: list[dict[str, Any]] = []
+        while len(pending) < 2 and time.monotonic() < deadline:
+            pending = api.get("/api/v1/approvals", params={"status": "pending"}).json()
+            time.sleep(0.02)
+        assert len(pending) == 2, "both branches asked while running at the same time"
+        inbox = api.get("/api/v1/approvals/inbox").json()
+        assert sorted(i["agent_name"] for i in inbox) == ["Coder", "Coder 2"]
+
+        api.post(f"/api/v1/approvals/{pending[0]['id']}", json={"decision": "approve"})
+        time.sleep(0.2)
+        status = api.get(f"/api/v1/runs/{run['id']}").json()["status"]
+        assert status == "awaiting_approval", "one approval is still open"
+        api.post(f"/api/v1/approvals/{pending[1]['id']}", json={"decision": "approve"})
+        assert _wait(api, run["id"])["status"] == "completed"
+
+        events = api.get(f"/api/v1/runs/{run['id']}/events.json").json()
+        askers = {e["data"]["agent_name"] for e in events if e["type"] == "approval.requested"}
+        assert askers == {"Coder", "Coder 2"}
+        assert (tmp_path / "a.txt").exists() and (tmp_path / "b.txt").exists()

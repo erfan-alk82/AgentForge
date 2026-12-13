@@ -19,7 +19,9 @@ said to revisit LangGraph when workflows need branching.
   one is the default for team tasks.
 - The runner is `GraphWorkflow` (`agent/graph.py`), plain Python:
   - Nodes run **one at a time** in topological order (stable by node order), so
-    approvals never overlap and runs stay easy to follow.
+    approvals never overlap and runs stay easy to follow. *Amended by
+    [ADR 0012](0012-parallel-workflow-branches.md): independent branches now
+    run at the same time.*
   - Each node gets the results of the nodes with an edge into it.
   - The node's agent role decides its turn: a **planner** writes a JSON plan
     that the next executor runs step by step; an **executor** does its job; a

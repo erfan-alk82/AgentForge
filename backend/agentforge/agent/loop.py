@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import platform
 from collections.abc import Awaitable, Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,6 +32,10 @@ class Decision:
 
 
 RequestApproval = Callable[[ToolCall], Awaitable[Decision]]
+
+# Who is acting right now (role, node, name), for events raised outside the loop such as
+# approval requests. Each asyncio task has its own value, so parallel branches don't mix.
+acting_agent: ContextVar[tuple[tuple[str, str], ...]] = ContextVar("acting_agent", default=())
 
 
 class StepLimitError(Exception):
@@ -82,6 +87,7 @@ class AgentLoop:
         role_prompt: str = "",
         agent: str | None = None,
         node: str | None = None,
+        agent_name: str | None = None,
         meter: UsageMeter | None = None,
         permissions: Permissions | None = None,
         decisions: DecisionLookup | None = None,
@@ -94,7 +100,8 @@ class AgentLoop:
         self._tools = {tool.name: tool for tool in tools}
         self._role_prompt = role_prompt
         self._agent = agent
-        self._tag = {"agent": agent, **({"node": node} if node else {})} if agent else {}
+        tag = {"agent": agent, "node": node, "agent_name": agent_name} if agent else {}
+        self._tag = {key: value for key, value in tag.items() if value}
         self._meter = meter or UsageMeter()
         self._permissions = permissions
         self._decisions = decisions
@@ -108,6 +115,13 @@ class AgentLoop:
         await self._raw_emit(kind, {**data, **self._tag})
 
     async def run(self, task: str) -> str:
+        token = acting_agent.set(tuple(self._tag.items()))
+        try:
+            return await self._run(task)
+        finally:
+            acting_agent.reset(token)
+
+    async def _run(self, task: str) -> str:
         messages = [
             Message(role="system", content=self._system_prompt()),
             Message(role="user", content=task),
