@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -177,3 +178,134 @@ async def test_reviewer_sends_work_back_to_the_last_executor(tmp_path: Path) -> 
     assert "Approved by reviewer" in report
     checker_tools = {t for who, _, tools in model.seen if who == "Checker" for t in tools}
     assert not checker_tools & {"write_file", "edit_file", "run_command"}
+
+
+# -- parallel branches (ADR 0012) ---------------------------------------------------
+
+
+class GatedModel:
+    """Replies only once `expected` agents are waiting at the same time, then all at once.
+
+    With branches run one after another, the gate never opens and the test times out.
+    """
+
+    def __init__(self, names: list[str], expected: int) -> None:
+        self._names = names
+        self._expected = expected
+        self.waiting = 0
+        self.peak = 0
+        self.order: list[str] = []
+        self._open = asyncio.Event()
+
+    async def chat(self, messages: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
+        who = next(name for name in self._names if f"[{name}]" in messages[0].content)
+        self.order.append(who)
+        self.waiting += 1
+        self.peak = max(self.peak, self.waiting)
+        if self.waiting >= self._expected:
+            self._open.set()
+        await asyncio.wait_for(self._open.wait(), timeout=2)
+        self.waiting -= 1
+        return AssistantTurn(f"{who} done.")
+
+
+@pytest.mark.anyio
+async def test_independent_branches_run_at_the_same_time(tmp_path: Path) -> None:
+    model = GatedModel(["Front", "Back"], expected=2)
+    stages = [
+        _stage("front", "executor", "Front", model),
+        _stage("back", "executor", "Back", model),
+    ]
+
+    report, events = await _run(tmp_path, stages, [], max_parallel=3)
+
+    assert model.peak == 2  # both were waiting on the model at once
+    assert "Front done." in report and "Back done." in report
+    started = [d["agent_name"] for k, d in events if k == "step.started"]
+    assert sorted(started) == ["Back", "Front"]  # events name the agent
+
+
+@pytest.mark.anyio
+async def test_parallel_limit_of_one_keeps_branches_in_order(tmp_path: Path) -> None:
+    model = ScriptedModel({"Front": _says("Front done."), "Back": _says("Back done.")})
+    stages = [
+        _stage("front", "executor", "Front", model),
+        _stage("back", "executor", "Back", model),
+    ]
+
+    await _run(tmp_path, stages, [], max_parallel=1)
+
+    assert [who for who, _, _ in model.seen] == ["Front", "Back"]
+
+
+@pytest.mark.anyio
+async def test_a_join_waits_for_every_branch_and_reviews_go_to_the_upstream_executor(
+    tmp_path: Path,
+) -> None:
+    reviews = iter(
+        [
+            '{"verdict": "revise", "summary": "Fix B", "issues": ["B is wrong"]}',
+            '{"verdict": "approve", "summary": "Good", "issues": []}',
+        ]
+    )
+    model = ScriptedModel(
+        {
+            "A": _says("A built."),
+            "B": _says("B built."),
+            "Rev": lambda _m, _t: AssistantTurn(next(reviews)),
+        }
+    )
+    stages = [
+        _stage("a", "executor", "A", model),
+        _stage("b", "executor", "B", model),
+        _stage("r", "reviewer", "Rev", model),
+    ]
+
+    report, _ = await _run(tmp_path, stages, [("a", "r"), ("b", "r")], max_parallel=3)
+
+    who = [w for w, _, _ in model.seen]
+    assert who.index("Rev") > max(who.index("A"), who.index("B"))  # the join waited
+    first_review = next(brief for w, brief, _ in model.seen if w == "Rev")
+    assert "A built." in first_review and "B built." in first_review
+    # The revision goes to the last executor before the reviewer in the flow (B).
+    assert who[who.index("Rev") + 1] == "B" and "Good" in report
+
+
+@pytest.mark.anyio
+async def test_a_failing_branch_stops_the_others(tmp_path: Path) -> None:
+    gate = asyncio.Event()
+
+    def boom(_m: Any, _t: Any) -> AssistantTurn:
+        raise RuntimeError("model down")
+
+    class SlowThenBoom(ScriptedModel):
+        async def chat(self, messages: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
+            if "[Slow]" in messages[0].content:
+                await gate.wait()  # never set: only cancellation ends it
+            return await super().chat(messages, tools)
+
+    model = SlowThenBoom({"Slow": _says("never"), "Bad": boom})
+    stages = [_stage("slow", "executor", "Slow", model), _stage("bad", "executor", "Bad", model)]
+
+    with pytest.raises(RuntimeError, match="model down"):
+        await asyncio.wait_for(_run(tmp_path, stages, [], max_parallel=2), timeout=2)
+
+
+@pytest.mark.anyio
+async def test_a_plan_goes_to_the_planners_own_executor(tmp_path: Path) -> None:
+    plan = '{"steps": [{"title": "Make API", "detail": "do it"}]}'
+    model = ScriptedModel(
+        {"Plan": _says(plan), "Api": _says("API made."), "Docs": _says("Docs written.")}
+    )
+    stages = [
+        _stage("docs", "executor", "Docs", model),
+        _stage("plan", "planner", "Plan", model),
+        _stage("api", "executor", "Api", model),
+    ]
+
+    await _run(tmp_path, stages, [("plan", "api")], max_parallel=3)
+
+    api_brief = next(brief for w, brief, _ in model.seen if w == "Api")
+    docs_brief = next(brief for w, brief, _ in model.seen if w == "Docs")
+    assert "Current step 1: Make API" in api_brief
+    assert "Current step" not in docs_brief

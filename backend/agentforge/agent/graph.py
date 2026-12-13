@@ -1,13 +1,18 @@
 """Graph workflows: agents connected by hand-offs, with bounded delegation.
 
 A workflow is a small directed acyclic graph. Each node is an agent with a job;
-an edge A -> B means B starts after A and receives A's result. Nodes run one at
-a time in topological order, so approvals never overlap. Role decides what a
+an edge A -> B means B starts after A and receives A's result. A node starts as
+soon as every node with an edge into it has finished, so independent branches
+run at the same time, up to `max_parallel` nodes at once (ADR 0012). With
+`max_parallel=1` nodes run one at a time in topological order. Approvals from
+parallel branches are queued and name the agent that asks. Role decides what a
 node does with its turn:
 
-- planner: writes a plan (JSON). The next executor runs it step by step.
-- executor: does its job (or the pending plan) with its tools.
-- reviewer: checks all work so far and can send it back once to the last executor.
+- planner: writes a plan (JSON). Its first executor downstream runs it step by
+  step (or the next executor in the flow when none is downstream).
+- executor: does its job (or its planner's plan) with its tools.
+- reviewer: checks all work so far and can send it back once to the executor
+  before it in the flow.
 
 Every agent sees the whole team. When delegation is on, an agent may hand a
 subtask to an agent downstream of it in the flow (`delegate_task`); delegated
@@ -18,6 +23,7 @@ every write or command still needs the user's approval.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -72,7 +78,8 @@ class _RunState:
     outputs: dict[str, str] = field(default_factory=dict)
     results: list[StepResult] = field(default_factory=list)
     plan: Plan | None = None
-    plan_pending: bool = False
+    # Plans waiting for their executor, by the executor's node id.
+    plans: dict[str, Plan] = field(default_factory=dict)
     review: Review | None = None
     last_executor: Stage | None = None
     delegated: dict[str, list[str]] = field(default_factory=dict)
@@ -115,6 +122,10 @@ def descendants(node: str, edges: Sequence[tuple[str, str]]) -> set[str]:
     return found
 
 
+def ancestors(node: str, edges: Sequence[tuple[str, str]]) -> set[str]:
+    return descendants(node, [(target, source) for source, target in edges])
+
+
 class GraphWorkflow:
     """Same interface as AgentLoop (`run(task) -> str`, `usage`), so runs can use either."""
 
@@ -128,6 +139,7 @@ class GraphWorkflow:
         request_approval: RequestApproval,
         context: str = "",
         delegation: bool = True,
+        max_parallel: int = 1,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -139,6 +151,11 @@ class GraphWorkflow:
         self._request_approval = request_approval
         self._context = context
         self._delegation = delegation
+        self._max_parallel = max(1, max_parallel)
+        self._before = {node: {s for s, t in self._edges if t == node} for node in self._order}
+        self._plan_owner = {
+            stage.id: self._owner_of_plan(stage.id) for stage in stages if stage.role == "planner"
+        }
         self._meter = UsageMeter()
         self._state = _RunState()
 
@@ -149,10 +166,46 @@ class GraphWorkflow:
     async def run(self, task: str) -> str:
         goal = f"{self._context}\n\nCurrent task: {task}" if self._context else task
         self._state = _RunState()
-        for node in self._order:
-            stage = self._stages[node]
-            self._state.outputs[node] = await self._run_stage(stage, goal)
+        running: dict[str, asyncio.Task[str]] = {}
+        try:
+            while len(self._state.outputs) < len(self._order):
+                for node in self._ready(running):
+                    running[node] = asyncio.create_task(self._run_stage(self._stages[node], goal))
+                finished, _ = await asyncio.wait(
+                    running.values(), return_when=asyncio.FIRST_COMPLETED
+                )
+                for node, job in list(running.items()):
+                    if job in finished:
+                        del running[node]
+                        # Raises the branch's error; `finally` stops the other branches.
+                        self._state.outputs[node] = job.result()
+        finally:
+            for job in running.values():
+                job.cancel()
+            await asyncio.gather(*running.values(), return_exceptions=True)
         return self._report()
+
+    def _ready(self, running: dict[str, asyncio.Task[str]]) -> list[str]:
+        """Nodes whose inputs are all done, in flow order, within the parallel limit."""
+        free = self._max_parallel - len(running)
+        ready = [
+            node
+            for node in self._order
+            if node not in self._state.outputs
+            and node not in running
+            and self._before[node] <= self._state.outputs.keys()
+        ]
+        return ready[: max(0, free)]
+
+    def _owner_of_plan(self, planner: str) -> str | None:
+        """The executor that runs a planner's plan: its first executor downstream."""
+        below = descendants(planner, self._edges)
+        after = self._order[self._order.index(planner) + 1 :]
+        for candidates in ([n for n in after if n in below], after):
+            for node in candidates:
+                if self._stages[node].role == "executor":
+                    return node
+        return None
 
     # -- stages ---------------------------------------------------------------
 
@@ -161,14 +214,16 @@ class GraphWorkflow:
             return await self._plan(stage, goal)
         if stage.role == "reviewer":
             return await self._review_loop(stage, goal)
-        self._state.last_executor = stage
-        if self._state.plan_pending and self._state.plan is not None:
-            self._state.plan_pending = False
-            return await self._execute_plan(stage, goal, self._state.plan)
+        plan = self._state.plans.pop(stage.id, None)
+        if plan is not None:
+            output = await self._execute_plan(stage, goal, plan)
+            self._state.last_executor = stage
+            return output
         brief = f"Goal: {goal}{self._handoff(stage)}"
         title = stage.job.splitlines()[0][:80] if stage.job else stage.name
         summary = clip(await self._agent(stage, title, STAGE_EXECUTOR_PROMPT, brief))
         self._state.results.append(StepResult(title, summary))
+        self._state.last_executor = stage
         return summary
 
     async def _plan(self, stage: Stage, goal: str) -> str:
@@ -178,7 +233,10 @@ class GraphWorkflow:
             "plan.created",
             {"steps": [s.model_dump() for s in plan.steps], "fallback": is_fallback},
         )
-        self._state.plan, self._state.plan_pending = plan, True
+        self._state.plan = plan
+        owner = self._plan_owner.get(stage.id)
+        if owner is not None:
+            self._state.plans[owner] = plan
         return plan_text(plan)
 
     async def _execute_plan(self, stage: Stage, goal: str, plan: Plan) -> str:
@@ -200,7 +258,7 @@ class GraphWorkflow:
     async def _review_loop(self, stage: Stage, goal: str) -> str:
         review = await self._review(stage, goal)
         for revision in range(1, MAX_REVISIONS + 1):
-            executor = self._state.last_executor
+            executor = self._executor_before(stage)
             if review.verdict == "approve" or not review.issues or executor is None:
                 break
             self._state.results.append(await self._revise(executor, goal, review, revision))
@@ -227,6 +285,15 @@ class GraphWorkflow:
         title = f"Revision {round_}"
         prompt = EXECUTOR_PROMPT if self._state.plan else STAGE_EXECUTOR_PROMPT
         return StepResult(title, clip(await self._agent(executor, title, prompt, brief)))
+
+    def _executor_before(self, reviewer: Stage) -> Stage | None:
+        """The executor a reviewer sends work back to: the last one before it in the flow."""
+        upstream = ancestors(reviewer.id, self._edges)
+        for node in reversed(self._order):
+            stage = self._stages[node]
+            if node in upstream and stage.role == "executor" and node in self._state.outputs:
+                return stage
+        return self._state.last_executor
 
     def _report(self) -> str:
         state = self._state
@@ -357,6 +424,7 @@ class GraphWorkflow:
             role_prompt=prompt + self._team_prompt(stage) + instructions,
             agent=stage.role,
             node=stage.id,
+            agent_name=stage.name,
             meter=self._meter,
             permissions=member.permissions,
             decisions=member.decisions,

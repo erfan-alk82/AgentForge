@@ -10,7 +10,14 @@ from pathlib import Path
 from typing import Any
 
 from agentforge.agent.graph import GraphWorkflow, Stage
-from agentforge.agent.loop import AgentLoop, Decision, Emit, RequestApproval, StepLimitError
+from agentforge.agent.loop import (
+    AgentLoop,
+    Decision,
+    Emit,
+    RequestApproval,
+    StepLimitError,
+    acting_agent,
+)
 from agentforge.agent.permissions import allowed
 from agentforge.agent.roles import Member
 from agentforge.agent.scan import load_scanner
@@ -100,6 +107,7 @@ class RunManager:
         self._settings = settings
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._pending: dict[str, asyncio.Future[Decision]] = {}
+        self._waiting: defaultdict[str, int] = defaultdict(int)  # open approvals per run
         self.bus = EventBus()
         self.search_engine = load_engine(settings.search_engine)
         self.scanner = load_scanner(settings.search_engine)
@@ -190,6 +198,7 @@ class RunManager:
                 request_approval=approve,
                 context=context,
                 delegation=lineup.delegation,
+                max_parallel=self._settings.max_parallel_agents,
             )
         else:
             member = members["agent"]
@@ -469,6 +478,8 @@ class RunManager:
         )
         future: asyncio.Future[Decision] = asyncio.get_running_loop().create_future()
         self._pending[approval.id] = future
+        # Parallel branches can wait on several approvals at once (graph.py).
+        self._waiting[run_id] += 1
         await self._storage.add_approval(approval)
         await self._storage.update_run_status(run_id, RunStatus.AWAITING_APPROVAL)
         await self.emit(
@@ -479,6 +490,8 @@ class RunManager:
                 "call_id": call.id,
                 "tool": call.name,
                 "arguments": call.arguments,
+                # Which agent asks (role, node, name), so queued approvals stay clear.
+                **dict(acting_agent.get()),
             },
         )
         try:
@@ -489,7 +502,11 @@ class RunManager:
             raise
         finally:
             self._pending.pop(approval.id, None)
-        await self._storage.update_run_status(run_id, RunStatus.RUNNING)
+            self._waiting[run_id] -= 1
+            if self._waiting[run_id] <= 0:
+                self._waiting.pop(run_id, None)
+        if run_id not in self._waiting:  # still awaiting while another approval is open
+            await self._storage.update_run_status(run_id, RunStatus.RUNNING)
         await self.emit(
             run_id,
             "approval.decided",

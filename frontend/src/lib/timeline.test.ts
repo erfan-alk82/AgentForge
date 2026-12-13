@@ -28,6 +28,21 @@ describe("buildTimeline", () => {
     expect(entries[2]).toMatchObject({ status: "completed", text: "All done" });
   });
 
+  it("keeps each parallel branch's agent name on its tool calls", () => {
+    const entries = buildTimeline([
+      ev("tool.call", { call_id: "a", tool: "write_file", agent: "executor", agent_name: "Coder" }),
+      ev("tool.call", { call_id: "b", tool: "write_file", agent: "executor", agent_name: "Coder 2" }),
+      ev("approval.requested", { approval_id: "pa", call_id: "a", agent_name: "Coder" }),
+      ev("approval.requested", { approval_id: "pb", call_id: "b", agent_name: "Coder 2" }),
+    ]);
+
+    const tools = entries.filter((e) => e.kind === "tool");
+    expect(tools.map((t) => t.kind === "tool" && [t.agentName, t.approval?.state])).toEqual([
+      ["Coder", "pending"],
+      ["Coder 2", "pending"],
+    ]);
+  });
+
   it("reports the pending approval until it is decided", () => {
     const events = [
       ev("tool.call", { call_id: "c2", tool: "run_command", arguments: { command: "ls" } }),

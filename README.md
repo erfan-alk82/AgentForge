@@ -121,6 +121,7 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_DATA_DIR`                              | `data`                  | SQLite database location                                               |
 | `AGENTFORGE_DEFAULT_WORKSPACE`                     | `<data>/workspace`      | Folder used when a task names none                                     |
 | `AGENTFORGE_MAX_AGENT_STEPS`                       | `25`                    | Model turns per run                                                    |
+| `AGENTFORGE_MAX_PARALLEL_AGENTS`                   | `3`                     | Workflow branches that run at the same time (`1` = one after another)  |
 | `AGENTFORGE_COMMAND_TIMEOUT_S`                     | `120`                   | Shell command timeout                                                  |
 | `AGENTFORGE_ALLOWED_ORIGINS`                       | Vite dev origins        | Browser origins allowed to call the API                                |
 | `AGENTFORGE_SEARCH_ENGINE`                         | `auto`                  | `auto` (Rust if installed), `python` or `rust`; also used for scanning |

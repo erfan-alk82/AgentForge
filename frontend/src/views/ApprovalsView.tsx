@@ -255,7 +255,9 @@ function InboxRow(props: RowProps) {
   const { item, rowRef, isFocusTarget, isSelected, isSaving, isDisabled, isOpen } = props;
   const { verb, target } = describeRequest(item);
   const titleId = `inbox-${item.id}-title`;
-  const agent = item.agent ? (ROLE_LABEL[item.agent as AgentRole] ?? item.agent) : null;
+  const role = item.agent ? (ROLE_LABEL[item.agent as AgentRole] ?? item.agent) : null;
+  // Parallel branches can share a role; the agent's own name tells them apart.
+  const agent = item.agent_name || role;
 
   return (
     <li
