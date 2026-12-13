@@ -16,6 +16,8 @@ def settings(tmp_path: Path) -> Settings:
         data_dir=tmp_path / "data",
         default_workspace=tmp_path / "workspace",
         allowed_hosts=("testserver",),
+        # Off so tests can read the last model request; tests/test_memory.py turns it on.
+        memory_extract=False,
     )
 
 

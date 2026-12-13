@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from agentforge.app import create_app
 from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.memory import MemoryDraft, MemoryService, brief
+from agentforge.memory.extract import digest, parse, suggest
 from agentforge.memory.models import (
     EdgeKind,
     MemoryKind,
@@ -28,7 +30,7 @@ from agentforge.memory.models import (
 )
 from agentforge.memory.text import normalize_path
 from agentforge.memory.tools import MAX_WRITES, decision_guard, memory_tools
-from agentforge.models import Permissions
+from agentforge.models import Permissions, RunEvent, utcnow
 from agentforge.providers import AssistantTurn, ToolCall
 from agentforge.storage import Storage
 
@@ -337,6 +339,14 @@ def _model(seen: list[list[dict[str, Any]]]) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         messages = json.loads(request.content)["messages"]
         seen.append(messages)
+        if "You keep a project's memory" in messages[0]["content"]:
+            # The suggestion call after a task: one good item and one with a bad kind.
+            suggestions = [
+                {"kind": "file", "title": "src/auth.py holds login", "paths": ["src/auth.py"]},
+                {"kind": "nonsense", "title": "dropped"},
+            ]
+            reply = f"Here you go:\n{json.dumps(suggestions)}"
+            return httpx.Response(200, json={"choices": [{"message": {"content": reply}}]})
         if any(m["role"] == "tool" for m in messages):
             return httpx.Response(200, json={"choices": [{"message": {"content": "Done."}}]})
         call = {
@@ -362,7 +372,8 @@ def seen() -> list[list[dict[str, Any]]]:
 @pytest.fixture
 def api(settings: Settings, seen: list[list[dict[str, Any]]]) -> Iterator[TestClient]:
     http = httpx.AsyncClient(transport=_model(seen))
-    with TestClient(create_app(settings, http)) as client:
+    with_extract = replace(settings, memory_extract=True)
+    with TestClient(create_app(with_extract, http)) as client:
         yield client
 
 
@@ -478,6 +489,16 @@ def test_runs_recall_memory_and_ask_before_changing_decided_files(
     call = next(e for e in events if e["type"] == "tool.call")
     assert call["data"]["decisions"][0]["title"] == "Auth stays stateless"
 
+    # Every agent is told about memory, and the finished run left a proposal for the user.
+    assert "## Project memory" in system and "remember" in system
+    [written] = [e["data"] for e in events if e["type"] == "memory.written"]
+    assert written["agent_name"] == "Memory" and written["status"] == "proposed"
+    waiting = api.get("/api/v1/memory", params={"workspace": ws, "status": "proposed"}).json()
+    assert [i["title"] for i in waiting["items"]] == ["src/auth.py holds login"]
+    assert waiting["items"][0]["source"]["run_id"] == run["id"]
+    tools = {t["name"]: t for t in api.get("/api/v1/tools").json()}
+    assert tools["remember"]["integration"] == "memory"
+
 
 @pytest.mark.anyio
 async def test_recall_uses_paths_named_in_the_text(memory: MemoryService, ws: str) -> None:
@@ -518,3 +539,56 @@ async def test_brief_flattens_stored_text(memory: MemoryService, ws: str) -> Non
 def test_lone_surrogates_are_rejected() -> None:
     with pytest.raises(WorkspaceError):
         normalize_path("a\ud800.py")
+
+
+# -- suggestions after a task -----------------------------------------------------
+
+
+def test_suggestions_are_parsed_strictly() -> None:
+    text = (
+        'Sure! [{"kind": "mistake", "title": " Tests broke on Windows ", "confidence": 3},'
+        ' {"kind": "x", "title": "bad"}, {"kind": "fact"}, "junk"]'
+    )
+    [only] = parse(text)
+    assert only.kind is MemoryKind.MISTAKE and only.title == "Tests broke on Windows"
+    assert only.confidence == 1.0 and only.status is MemoryStatus.PROPOSED
+    assert parse("no json here") == [] and parse("[not json") == []
+    many = json.dumps([{"kind": "fact", "title": f"t{n}"} for n in range(9)])
+    assert len(parse(many)) == 5
+
+
+def test_digest_lists_changed_files_and_failures() -> None:
+    def event(seq: int, kind: str, data: dict[str, Any]) -> RunEvent:
+        return RunEvent(run_id="r", seq=seq, type=kind, data=data, created_at=utcnow())
+
+    events = [
+        event(
+            1, "tool.call", {"call_id": "a", "tool": "write_file", "arguments": {"path": "x.py"}}
+        ),
+        event(2, "tool.call", {"call_id": "b", "tool": "run_command", "arguments": {"cmd": "t"}}),
+        event(
+            3,
+            "tool.result",
+            {"call_id": "b", "tool": "run_command", "ok": False, "output": "ImportError: foo"},
+        ),
+        event(4, "approval.decided", {"approved": False, "reason": "use pathlib"}),
+    ]
+    text = digest("Fix tests", "Fixed.", events)
+    assert "Files changed: x.py" in text and "ImportError: foo" in text
+    assert "use pathlib" in text
+
+
+@pytest.mark.anyio
+async def test_suggest_makes_one_call_and_accepts_an_empty_answer(
+    memory: MemoryService, ws: str
+) -> None:
+    calls = 0
+
+    class Counting:
+        async def chat(self, messages: Any, tools: Any) -> AssistantTurn:
+            nonlocal calls
+            calls += 1
+            return AssistantTurn(text="[]")
+
+    drafts, _ = await suggest(Counting(), "Task: x")
+    assert drafts == [] and calls == 1

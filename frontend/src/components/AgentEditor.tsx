@@ -107,6 +107,8 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
     { label: "Workspace tools", items: tools.filter((t) => !t.integration) },
     { label: "GitHub tools", items: tools.filter((t) => t.integration === "github") },
   ];
+  // Every agent gets these; shown so it's clear agents can read and record memory.
+  const memoryTools = tools.filter((t) => t.integration === "memory");
 
   return (
     <Drawer
@@ -289,6 +291,29 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
             )}
             <p className="field__hint">The agent sees these skills and loads one when it fits.</p>
           </section>
+
+          {memoryTools.length > 0 && (
+            <section className="form-section" aria-label="Memory tools">
+              <h3 className="form-section__title">Memory tools</h3>
+              <div className="check-list">
+                {memoryTools.map((tool) => (
+                  <label key={tool.name} className="check" data-disabled>
+                    <input type="checkbox" checked disabled readOnly />
+                    <span className="check__label">
+                      <span className="mono">{tool.name}</span>
+                      <span className="tag">every agent</span>
+                    </span>
+                    <span className="check__hint">{tool.description}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="field__hint">
+                Every agent can look things up and record what later tasks should know. After a
+                task, AgentForge also suggests memories. Review them on the{" "}
+                <a href="#/memory">Memory page</a>.
+              </p>
+            </section>
+          )}
 
           {groups.map((group) => (
             <section key={group.label} className="form-section" aria-label={group.label}>
