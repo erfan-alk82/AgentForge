@@ -51,8 +51,12 @@ the user's control, and never become a way to give agents instructions.
 
 - Memory only adds approvals; it can never remove one or widen what agents
   may do.
-- Memory fills only when agents call `remember` or the user adds items.
-  Extracting items automatically after a run is a follow-up.
+- Agents rarely call `remember` on their own, so every agent's instructions
+  mention memory, and after a completed run in which no agent recorded
+  anything, one call to the run's model suggests up to 5 items from a digest
+  of the run. Suggestions are always proposed; the user confirms them. The
+  call uses the run's provider, budgets and fallbacks, and can be turned off
+  (`AGENTFORGE_MEMORY_EXTRACT=0`).
 - Changing the ranking means changing both engines; the parity tests fail
   otherwise.
 - No embeddings yet: recall is lexical plus paths and links. A vector score

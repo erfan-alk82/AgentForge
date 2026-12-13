@@ -24,8 +24,9 @@ from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService, McpToolkit
-from agentforge.memory import MemoryService, brief
-from agentforge.memory.models import Recalled
+from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
+from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
+from agentforge.memory.models import MemorySource, Recalled, SourceType
 from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
@@ -41,11 +42,15 @@ from agentforge.models import (
 )
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
+from agentforge.providers.base import ChatProvider
 from agentforge.quota import switch_reason
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage import Storage
 
 logger = logging.getLogger(__name__)
+
+# A suggestion call that takes longer is dropped; the run still completes.
+EXTRACT_TIMEOUT_S = 90.0
 
 MCP_ROLES = frozenset({"executor", "agent"})
 TERMINAL_EVENTS = frozenset({"run.completed", "run.failed", "run.cancelled"})
@@ -133,8 +138,11 @@ class RunManager:
         }
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
+        guide = MEMORY_GUIDE if self._memory is not None else ""
         context = "\n\n".join(
-            part for part in (context, task_skills_brief(skills or []), brief(recalled)) if part
+            part
+            for part in (context, task_skills_brief(skills or []), guide, brief(recalled))
+            if part
         )
         now = utcnow()
         run = RunRecord(
@@ -196,7 +204,9 @@ class RunManager:
                 permissions=member.permissions,
                 decisions=member.decisions,
             )
-        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker, recalled))
+        # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
+        harvester = members[assignments[0].key].provider
+        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker, recalled, harvester))
         return run
 
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
@@ -330,7 +340,11 @@ class RunManager:
     # -- internals --------------------------------------------------------
 
     async def _execute(
-        self, run: RunRecord, loop: AgentLoop | GraphWorkflow, recalled: list[Recalled]
+        self,
+        run: RunRecord,
+        loop: AgentLoop | GraphWorkflow,
+        recalled: list[Recalled],
+        harvester: ChatProvider | None = None,
     ) -> None:
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
         if recalled:
@@ -367,7 +381,10 @@ class RunManager:
                 )
         try:
             outcome = await self._outcome(run, loop)
-            await self._finish(run.id, *outcome, usage=loop.usage)
+            usage = loop.usage
+            if outcome[0] is RunStatus.COMPLETED and harvester is not None:
+                usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
             toolkit = self._toolkits.pop(run.id, None)
@@ -389,6 +406,48 @@ class RunManager:
             error = "Internal error while running the agent. See server logs."
             return RunStatus.FAILED, "run.failed", {"error": error}
         return RunStatus.COMPLETED, "run.completed", {"result": summary}
+
+    async def _harvest(self, run: RunRecord, provider: ChatProvider, summary: str) -> Usage:
+        """Suggest memories from a finished run, saved as proposals for the user to confirm.
+
+        Skipped when memory or extraction is off, or when the agents already recorded
+        something. A failure here never changes the run's outcome.
+        """
+        if self._memory is None or not self._settings.memory_extract:
+            return Usage()
+        events = await self._storage.list_events(run.id)
+        if any(e.type == "memory.written" for e in events):
+            return Usage()
+        try:
+            drafts, used = await asyncio.wait_for(
+                suggest(provider, digest(run.task, summary or "", events)), EXTRACT_TIMEOUT_S
+            )
+        except (ProviderError, TimeoutError) as exc:
+            logger.warning("Memory suggestions for run %s skipped: %s", run.id, exc)
+            return Usage()
+        except Exception:
+            logger.exception("Memory suggestions for run %s failed", run.id)
+            return Usage()
+        source = MemorySource(type=SourceType.AGENT, run_id=run.id, agent=EXTRACT_AGENT)
+        for draft in drafts:
+            try:
+                item = await self._memory.create(run.workspace, draft, source)
+            except AppError as exc:  # e.g. a path outside the workspace: drop that item
+                logger.info("Dropped a suggested memory for run %s: %s", run.id, exc.message)
+                continue
+            await self.emit(
+                run.id,
+                "memory.written",
+                {
+                    "agent_name": EXTRACT_AGENT,
+                    "id": item.id,
+                    "kind": item.kind.value,
+                    "title": item.title,
+                    "status": item.status.value,
+                    "reasons": ["suggested after the task"],
+                },
+            )
+        return used
 
     async def _finish(
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage

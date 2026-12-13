@@ -425,6 +425,16 @@ def render_item(item: MemoryItem, reason: str) -> str:
     return "\n".join(lines)
 
 
+MEMORY_GUIDE = (
+    "## Project memory\n"
+    "This workspace keeps a shared memory across tasks. Use recall to look up earlier "
+    "decisions, mistakes and fixes, and important files before you change something. "
+    "Before you finish, use remember for what a later task should know: a decision and why, "
+    "a mistake and its fix, an important file. Skip trivia; record nothing if nothing is "
+    "worth keeping."
+)
+
+
 def brief(recalled: list[Recalled]) -> str:
     """The memory section of an agent's brief; empty when nothing was recalled."""
     if not recalled:

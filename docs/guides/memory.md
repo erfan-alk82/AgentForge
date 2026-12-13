@@ -27,6 +27,10 @@ Every change is kept in the item's history (who, when, before and after).
   into every agent's instructions, within a token budget (about 1,200
   tokens), each with its source and the reason it was chosen. The timeline
   shows which items were given and why.
+- **Every agent knows about memory.** Its instructions say to look things up
+  with `recall` and to record what later tasks should know with `remember`,
+  even when the workspace has nothing recorded yet. Both tools are on for
+  every agent and listed under **Memory tools** when you edit an agent.
 - **`recall` tool.** Agents can look up more while they work (read-only, no
   approval).
 - **`remember` tool.** Agents record decisions, mistakes and fixes, important
@@ -34,6 +38,13 @@ Every change is kept in the item's history (who, when, before and after).
   **waits for you** (`proposed`) when its confidence is below 0.5, when it
   contradicts or replaces a recorded item, or when it is a decision about
   files that already have one. Until you confirm it, no agent sees it.
+- **Suggestions after a task.** When a task completes and no agent recorded
+  anything, one short call to the task's model reads a digest of the run (the
+  task, its result, files changed, failures and rejected actions) and suggests
+  up to 5 items. They are always saved as **proposed** with the source
+  "Memory" and the task, and show in the timeline and under **Waiting for you**.
+  Nothing reaches later tasks until you confirm it. Turn this off with
+  `AGENTFORGE_MEMORY_EXTRACT=0`; the call counts towards the provider's budget.
 - **Changes to decided files.** When an agent writes or edits a file that an
   active decision covers (the file itself or a folder containing it), the
   change **always asks for approval**, even if your settings let file changes

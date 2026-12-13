@@ -27,6 +27,8 @@ class Settings:
     search_engine: str = "auto"
     # Memory index engine: "auto" (Rust when installed), "python" or "rust" (memory/index.py).
     memory_engine: str = "auto"
+    # After a completed task, one model call suggests memories for the user to confirm.
+    memory_extract: bool = True
     # Set by the Docker image; changes hints such as how to reach host model servers.
     in_container: bool = False
     # When non-empty, every workspace must live under one of these folders.
@@ -68,6 +70,8 @@ class Settings:
             ),
             search_engine=env.get("AGENTFORGE_SEARCH_ENGINE", defaults.search_engine),
             memory_engine=env.get("AGENTFORGE_MEMORY_ENGINE", defaults.memory_engine),
+            memory_extract=env.get("AGENTFORGE_MEMORY_EXTRACT", "1").strip().lower()
+            not in ("0", "false", "no", "off"),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
             github_api=env.get("AGENTFORGE_GITHUB_API", defaults.github_api),
             skills_repo=env.get("AGENTFORGE_SKILLS_REPO", defaults.skills_repo),

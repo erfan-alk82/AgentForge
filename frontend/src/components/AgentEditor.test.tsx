@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentInput, RunEvent } from "../api/types";
@@ -96,5 +96,23 @@ describe("model requirements", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(/choose at least one requirement/i);
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("memory tools", () => {
+  it("shows recall and remember as always on, apart from the choosable tools", () => {
+    const tools = [
+      { name: "read_file", description: "Read a file.", requires_approval: false, integration: null },
+      { name: "remember", description: "Record something.", requires_approval: false, integration: "memory" },
+    ];
+    render(<AgentEditor agent={BLANK} providers={[]} tools={tools} skills={[]} onSave={vi.fn()} onClose={() => {}} />);
+
+    const memory = screen.getByRole("region", { name: "Memory tools" });
+    const box = within(memory).getByRole("checkbox", { name: /remember/ });
+    expect(box).toBeChecked();
+    expect(box).toBeDisabled();
+    const workspace = screen.getByRole("region", { name: "Workspace tools" });
+    expect(within(workspace).queryByText("remember")).not.toBeInTheDocument();
+    expect(within(memory).getByRole("link", { name: "Memory page" })).toHaveAttribute("href", "#/memory");
   });
 });
