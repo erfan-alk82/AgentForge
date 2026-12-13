@@ -9,8 +9,6 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  applyEdgeChanges,
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   Controls,
@@ -19,8 +17,8 @@ import {
   ReactFlowProvider,
   useReactFlow,
   type Connection,
-  type EdgeChange,
-  type NodeChange,
+  type EdgeChangeset,
+  type NodeChangeset,
   type OnBeforeDelete,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -261,10 +259,11 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
     commit((d) => ({ ...d, nodes: autoLayout(d.nodes, d.edges) }));
   };
 
-  const onNodesChange = (changes: NodeChange<AgentFlowNode>[]) =>
-    setRfNodes((nodes) => applyNodeChanges(changes, nodes));
-  const onEdgesChange = (changes: EdgeChange<HandoffFlowEdge>[]) =>
-    setRfEdges((edges) => applyEdgeChanges(changes, edges));
+  // React Flow 13 hands over a changeset that applies itself (no applyNodeChanges).
+  const onNodesChange = (changes: NodeChangeset<AgentFlowNode>) =>
+    setRfNodes((nodes) => changes.applyTo(nodes));
+  const onEdgesChange = (changes: EdgeChangeset<HandoffFlowEdge>) =>
+    setRfEdges((edges) => changes.applyTo(edges));
 
   const onBeforeDelete: OnBeforeDelete<AgentFlowNode, HandoffFlowEdge> = async ({ nodes, edges }) =>
     // Keep at least one step; hand-offs can always go.

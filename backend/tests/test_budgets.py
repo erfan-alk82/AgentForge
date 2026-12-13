@@ -12,9 +12,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from agentforge import budgets
 from agentforge.app import create_app
-from agentforge.budgets import RateLimiter
+from agentforge.budgets import RateLimiter, estimate_tokens
 from agentforge.config import Settings
+from agentforge.providers.base import Message, ToolCall, ToolSpec
 
 USAGE = {"prompt_tokens": 6, "completion_tokens": 5}  # 11 tokens per call
 
@@ -84,13 +86,19 @@ def _run(client: TestClient, provider_id: str, workspace: Path) -> dict[str, Any
     raise AssertionError("run did not finish")
 
 
+@pytest.fixture
+def tiny_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every request look ~1 token, to test the stop after a reply on small numbers."""
+    monkeypatch.setattr(budgets, "CHARS_PER_TOKEN", 10**9)
+
+
 def _today(client: TestClient, provider_id: str) -> dict[str, Any]:
     body = client.get("/api/v1/monitoring/budgets").json()
     return next(p for p in body["providers"] if p["provider_id"] == provider_id)
 
 
 def test_per_task_token_budget_stops_the_run(
-    api: tuple[TestClient, list[str]], tmp_path: Path
+    api: tuple[TestClient, list[str]], tmp_path: Path, tiny_requests: None
 ) -> None:
     client, hosts = api
     provider = _provider(client, "a.test", limits={"tokens_per_run": 20})
@@ -106,7 +114,7 @@ def test_per_task_token_budget_stops_the_run(
 
 
 def test_daily_budget_carries_across_tasks(
-    api: tuple[TestClient, list[str]], tmp_path: Path
+    api: tuple[TestClient, list[str]], tmp_path: Path, tiny_requests: None
 ) -> None:
     client, hosts = api
     provider = _provider(client, "b.test", limits={"tokens_per_day": 30, "tokens_per_run": 11})
@@ -128,7 +136,7 @@ def test_daily_budget_carries_across_tasks(
 
 
 def test_cost_budget_needs_prices_and_counts_cost(
-    api: tuple[TestClient, list[str]], tmp_path: Path
+    api: tuple[TestClient, list[str]], tmp_path: Path, tiny_requests: None
 ) -> None:
     client, _ = api
     unpriced = client.post(
@@ -175,3 +183,29 @@ def test_limits_are_validated_and_saved(api: tuple[TestClient, list[str]]) -> No
     listed = next(p for p in client.get("/api/v1/providers").json() if p["id"] == created["id"])
     assert listed["limits"]["requests_per_minute"] == 30
     assert listed["limits"]["tokens_per_day"] is None
+
+
+def test_estimate_counts_messages_tool_calls_and_tool_specs() -> None:
+    call = ToolCall("1", "read_file", {"path": "a.py"})
+    messages = [
+        Message(role="user", content="x" * 400),
+        Message(role="assistant", tool_calls=(call,)),
+    ]
+    spec = ToolSpec("read_file", "Read a file.", {"type": "object"})
+    assert estimate_tokens(messages[:1], []) == 100
+    assert estimate_tokens(messages, [spec]) > estimate_tokens(messages, []) > 100
+
+
+def test_a_call_whose_input_would_pass_the_budget_is_not_sent(
+    api: tuple[TestClient, list[str]], tmp_path: Path
+) -> None:
+    client, hosts = api
+    # The real first request (system prompt + tool definitions) is far over 200 tokens.
+    provider = _provider(client, "f.test", limits={"tokens_per_run": 200})
+
+    run = _run(client, provider["id"], tmp_path)
+
+    assert run["status"] == "failed"
+    assert "f.test's per-task token budget would be passed by the next model call" in run["error"]
+    assert "0 of 200 tokens used" in run["error"]
+    assert hosts == []  # nothing was sent
