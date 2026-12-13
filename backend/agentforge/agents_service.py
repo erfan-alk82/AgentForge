@@ -211,6 +211,28 @@ class AgentService:
         provider = await self._providers.get(provider_id)
         return Assignment(role, agent, provider, node_id=node_id, job=job)
 
+    async def restore(
+        self, snapshots: list[RunAgent], edges: list[list[str]], delegation: bool
+    ) -> Lineup:
+        """The lineup a run started with, from its snapshots (to resume it)."""
+        assignments = []
+        for snap in snapshots:
+            if snap.agent_id is None:
+                raise AppError("resume_agent_missing", "This task's agents can't be restored.")
+            agent = await self.get(snap.agent_id)
+            provider = await self._providers.get(snap.provider_id)
+            assignments.append(
+                Assignment(
+                    snap.role,
+                    agent,
+                    provider,
+                    node_id=snap.node_id,
+                    job=snap.job,
+                    selection=snap.selection,
+                )
+            )
+        return Lineup(assignments, edges=[(s, t) for s, t in edges], delegation=delegation)
+
     # -- internals ------------------------------------------------------------
 
     async def _save(self, current: AgentRecord | None, data: AgentInput) -> AgentRecord:

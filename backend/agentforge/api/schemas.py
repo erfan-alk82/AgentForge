@@ -241,10 +241,16 @@ class RunOut(BaseModel):
     files: list[str]
     permissions: Permissions
     edges: list[list[str]]
+    resumable: bool = Field(
+        default=False,
+        description="Interrupted by a restart, with a checkpoint: POST .../resume continues it.",
+    )
 
     @classmethod
-    def from_record(cls, record: RunRecord) -> RunOut:
-        return cls(**record.model_dump())
+    def from_record(cls, record: RunRecord, checkpointed: bool = False) -> RunOut:
+        # Finished runs drop their checkpoint, so a failed run with one was interrupted.
+        resumable = checkpointed and record.status is RunStatus.FAILED
+        return cls(**record.model_dump(), resumable=resumable)
 
 
 class RunEventOut(BaseModel):

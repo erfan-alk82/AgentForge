@@ -30,11 +30,10 @@ async def stream_run_events(
     queue = runs.bus.subscribe(run_id)
     try:
         last_seq = after_seq
+        # Replay everything: a resumed run goes on after its earlier `run.failed`.
         for event in await storage.list_events(run_id, after_seq):
             yield format_sse(event)
             last_seq = event.seq
-            if event.type in TERMINAL_EVENTS:
-                return
         run = await storage.get_run(run_id)
         if run is None or run.status.is_terminal:
             return

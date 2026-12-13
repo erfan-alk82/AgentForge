@@ -6,6 +6,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +109,7 @@ class RunManager:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._pending: dict[str, asyncio.Future[Decision]] = {}
         self._waiting: defaultdict[str, int] = defaultdict(int)  # open approvals per run
+        self._closing = False
         self.bus = EventBus()
         self.search_engine = load_engine(settings.search_engine)
         self.scanner = load_scanner(settings.search_engine)
@@ -132,18 +134,9 @@ class RunManager:
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
-        github = await self._github.client() if self._github else None
-        connected = frozenset({"github"} if github else set())
         permissions = permissions or Permissions()
-        toolkit = await self._mcp.toolkit() if self._mcp else None
-        extra = toolkit.tools if toolkit else ()
-        # Shared by every agent of this run, for per-task budgets (budgets.py).
-        spend = RunSpend()
         run_id = uuid.uuid4().hex
-        members = {
-            a.key: await self._member(a, connected, permissions, extra, spend, run_id, root)
-            for a in assignments
-        }
+        crew = await self._crew(assignments, run_id, root, permissions)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -176,8 +169,80 @@ class RunManager:
             else [],
         )
         await self._storage.add_run(run)
-        if toolkit is not None:
-            self._toolkits[run.id] = toolkit
+        if mode is RunMode.TEAM:
+            # What a resume needs besides the run record (ADR 0013).
+            setup = {"context": context, "delegation": lineup.delegation}
+            await self._storage.save_checkpoint_setup(run.id, setup)
+        self._launch(run, lineup, root, context, crew, recalled)
+        return run
+
+    async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
+        """Continue a team run interrupted by a restart from its last checkpoint."""
+        run = await self.get(run_id)
+        saved = await self._storage.get_checkpoint(run_id)
+        if (
+            run.mode is not RunMode.TEAM
+            or run.status is not RunStatus.FAILED
+            or saved is None
+            or run_id in self._tasks
+        ):
+            raise ConflictError("run_not_resumable", "Only interrupted team tasks can resume.")
+        root = Path(run.workspace)
+        if not await asyncio.to_thread(root.is_dir):
+            raise ConflictError("workspace_missing", "The task's folder no longer exists.")
+        setup, state = saved
+        crew = await self._crew(lineup.assignments, run.id, root, run.permissions)
+        # Usage is stored when a run ends; an interrupted one has it only in its events.
+        spent = await self._spent_so_far(run)
+        await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
+        await self._storage.reopen_run(run.id)
+        run = await self.get(run.id)
+        self._launch(run, lineup, root, str(setup.get("context", "")), crew, [], resume=state)
+        return run
+
+    async def _spent_so_far(self, run: RunRecord) -> Usage:
+        stored = Usage(run.input_tokens, run.output_tokens)
+        updates = [e for e in await self._storage.list_events(run.id) if e.type == "usage.updated"]
+        if not updates:
+            return stored
+        data = updates[-1].data
+        seen = Usage(int(data.get("input_tokens", 0)), int(data.get("output_tokens", 0)))
+        return (
+            seen
+            if seen.input_tokens + seen.output_tokens > stored.input_tokens + stored.output_tokens
+            else stored
+        )
+
+    async def _crew(
+        self, assignments: list[Assignment], run_id: str, root: Path, permissions: Permissions
+    ) -> _Crew:
+        """Each agent with its model, tools and safeguards, plus what they share."""
+        github = await self._github.client() if self._github else None
+        connected = frozenset({"github"} if github else set())
+        toolkit = await self._mcp.toolkit() if self._mcp else None
+        extra = toolkit.tools if toolkit else ()
+        # Shared by every agent of this run, for per-task budgets (budgets.py).
+        spend = RunSpend()
+        members = {
+            a.key: await self._member(a, connected, permissions, extra, spend, run_id, root)
+            for a in assignments
+        }
+        return _Crew(members, toolkit, github)
+
+    def _launch(
+        self,
+        run: RunRecord,
+        lineup: Lineup,
+        root: Path,
+        context: str,
+        crew: _Crew,
+        recalled: list[Recalled],
+        *,
+        resume: dict[str, Any] | None = None,
+    ) -> None:
+        assignments, members, github = lineup.assignments, crew.members, crew.github
+        if crew.toolkit is not None:
+            self._toolkits[run.id] = crew.toolkit
         workspace_ = Workspace(
             root,
             max_output_chars=self._settings.max_tool_output_chars,
@@ -189,7 +254,7 @@ class RunManager:
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
         worker: AgentLoop | GraphWorkflow
-        if mode is RunMode.TEAM:
+        if run.mode is RunMode.TEAM:
             worker = GraphWorkflow(
                 _stages(assignments, members),
                 lineup.edges,
@@ -199,6 +264,8 @@ class RunManager:
                 context=context,
                 delegation=lineup.delegation,
                 max_parallel=self._settings.max_parallel_agents,
+                checkpoint=lambda state: self._storage.save_checkpoint_state(run.id, state),
+                start_usage=Usage(run.input_tokens, run.output_tokens),
             )
         else:
             member = members["agent"]
@@ -215,8 +282,9 @@ class RunManager:
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
-        self._tasks[run.id] = asyncio.create_task(self._execute(run, worker, recalled, harvester))
-        return run
+        self._tasks[run.id] = asyncio.create_task(
+            self._execute(run, worker, recalled, harvester, resume=resume)
+        )
 
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
         if self._memory is None:
@@ -341,6 +409,8 @@ class RunManager:
         self.bus.publish(await self._storage.add_event(run_id, kind, data))
 
     async def shutdown(self) -> None:
+        # Runs stopped by a shutdown stay interrupted (not cancelled), so team runs can resume.
+        self._closing = True
         tasks = list(self._tasks.values())
         for task in tasks:
             task.cancel()
@@ -354,7 +424,28 @@ class RunManager:
         loop: AgentLoop | GraphWorkflow,
         recalled: list[Recalled],
         harvester: ChatProvider | None = None,
+        *,
+        resume: dict[str, Any] | None = None,
     ) -> None:
+        if resume is not None:
+            done = [node for node in resume.get("outputs", {})]
+            await self.emit(run.id, "run.resumed", {"completed_nodes": done})
+        else:
+            await self._announce(run, recalled)
+        try:
+            outcome = await self._outcome(run, loop, resume)
+            usage = loop.usage
+            if outcome[0] is RunStatus.COMPLETED and harvester is not None:
+                usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            await self._finish(run.id, *outcome, usage=usage)
+        finally:
+            self._tasks.pop(run.id, None)
+            toolkit = self._toolkits.pop(run.id, None)
+            if toolkit is not None:
+                await toolkit.close()
+
+    async def _announce(self, run: RunRecord, recalled: list[Recalled]) -> None:
+        """The run's first events: start, recalled memories, models picked for agents."""
         await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
         if recalled:
             # Which memories went into the agents' brief, and why (memory/service.py).
@@ -388,24 +479,20 @@ class RunManager:
                         "reason": agent.selection,
                     },
                 )
-        try:
-            outcome = await self._outcome(run, loop)
-            usage = loop.usage
-            if outcome[0] is RunStatus.COMPLETED and harvester is not None:
-                usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
-            await self._finish(run.id, *outcome, usage=usage)
-        finally:
-            self._tasks.pop(run.id, None)
-            toolkit = self._toolkits.pop(run.id, None)
-            if toolkit is not None:
-                await toolkit.close()
 
     async def _outcome(
-        self, run: RunRecord, loop: AgentLoop | GraphWorkflow
+        self, run: RunRecord, loop: AgentLoop | GraphWorkflow, resume: dict[str, Any] | None
     ) -> tuple[RunStatus, str, dict[str, Any]]:
         try:
-            summary = await loop.run(run.task)
+            if isinstance(loop, GraphWorkflow):
+                summary = await loop.run(run.task, resume)
+            else:
+                summary = await loop.run(run.task)
         except asyncio.CancelledError:
+            if self._closing:
+                # Left active on purpose: the next start marks it interrupted (resumable).
+                await self.emit(run.id, "run.interrupted", {"reason": "server_shutdown"})
+                raise
             return RunStatus.CANCELLED, "run.cancelled", {}
         except (ProviderError, StepLimitError) as exc:
             message = exc.message if isinstance(exc, ProviderError) else str(exc)
@@ -465,6 +552,7 @@ class RunManager:
         await self._storage.update_run_status(
             run_id, status, result=data.get("result"), error=data.get("error")
         )
+        await self._storage.drop_checkpoint(run_id)  # only interrupted runs resume
         await self.emit(run_id, kind, data)
 
     async def _request_approval(self, run_id: str, call: ToolCall) -> Decision:
@@ -513,6 +601,13 @@ class RunManager:
             {"approval_id": approval.id, "approved": decision.approved, "reason": decision.reason},
         )
         return decision
+
+
+@dataclass(frozen=True)
+class _Crew:
+    members: dict[str, Member]
+    toolkit: McpToolkit | None
+    github: Any
 
 
 def _stages(assignments: list[Assignment], members: dict[str, Member]) -> list[Stage]:

@@ -71,6 +71,13 @@ CREATE TABLE IF NOT EXISTS runs (
     parent_run_id TEXT,
     context_run_ids TEXT NOT NULL DEFAULT '[]'
 );
+-- Where a team run is, so it can resume after a restart (agent/graph.py, ADR 0013).
+CREATE TABLE IF NOT EXISTS run_checkpoints (
+    run_id TEXT PRIMARY KEY,
+    setup TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
     run_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -205,6 +212,7 @@ COLUMN_MIGRATIONS = (
     ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
+INTERRUPTED = "Interrupted by server restart."
 
 
 class Storage:
@@ -405,17 +413,56 @@ class Storage:
         rows = await self._run("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
         return [_run_record(row) for row in rows]
 
-    async def fail_interrupted_runs(self) -> None:
-        """Mark runs and approvals left active by a previous process as finished."""
+    async def fail_interrupted_runs(self) -> list[str]:
+        """Mark runs and approvals left active by a previous process as finished.
+
+        Returns the ids of the interrupted runs, so their event streams can be closed.
+        """
         now = utcnow().isoformat()
+        rows = await self._run("SELECT id FROM runs WHERE status IN (?, ?)", ACTIVE_STATUSES)
         await self._run(
             "UPDATE runs SET status=?, error=?, updated_at=? WHERE status IN (?, ?)",
-            (RunStatus.FAILED.value, "Interrupted by server restart.", now, *ACTIVE_STATUSES),
+            (RunStatus.FAILED.value, INTERRUPTED, now, *ACTIVE_STATUSES),
         )
         await self._run(
             "UPDATE approvals SET status=?, decided_at=? WHERE status=?",
             (ApprovalStatus.EXPIRED.value, now, ApprovalStatus.PENDING.value),
         )
+        return [row["id"] for row in rows]
+
+    async def reopen_run(self, run_id: str) -> None:
+        """Set an interrupted run running again (resume)."""
+        await self._run(
+            "UPDATE runs SET status=?, error=NULL, updated_at=? WHERE id=?",
+            (RunStatus.RUNNING.value, utcnow().isoformat(), run_id),
+        )
+
+    # -- checkpoints ---------------------------------------------------------
+
+    async def save_checkpoint_setup(self, run_id: str, setup: dict[str, Any]) -> None:
+        await self._run(
+            "INSERT OR REPLACE INTO run_checkpoints (run_id, setup, state, updated_at) "
+            "VALUES (?, ?, '{}', ?)",
+            (run_id, json.dumps(setup), utcnow().isoformat()),
+        )
+
+    async def save_checkpoint_state(self, run_id: str, state: dict[str, Any]) -> None:
+        await self._run(
+            "UPDATE run_checkpoints SET state=?, updated_at=? WHERE run_id=?",
+            (json.dumps(state), utcnow().isoformat(), run_id),
+        )
+
+    async def get_checkpoint(self, run_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """(setup, state) of a run's checkpoint, if it has one."""
+        rows = await self._run("SELECT setup, state FROM run_checkpoints WHERE run_id=?", (run_id,))
+        return (json.loads(rows[0]["setup"]), json.loads(rows[0]["state"])) if rows else None
+
+    async def drop_checkpoint(self, run_id: str) -> None:
+        await self._run("DELETE FROM run_checkpoints WHERE run_id=?", (run_id,))
+
+    async def checkpointed_run_ids(self) -> set[str]:
+        rows = await self._run("SELECT run_id FROM run_checkpoints")
+        return {row["run_id"] for row in rows}
 
     # -- events ------------------------------------------------------------
 

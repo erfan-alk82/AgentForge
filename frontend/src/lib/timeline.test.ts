@@ -43,6 +43,20 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  it("shows a resume after a restart, after the interruption", () => {
+    const entries = buildTimeline([
+      ev("run.started", { workspace: "/ws" }),
+      ev("run.interrupted", { reason: "server_shutdown" }),
+      ev("run.failed", { error: "Interrupted by server restart." }),
+      ev("run.resumed", { completed_nodes: ["planner", "executor"] }),
+      ev("run.completed", { result: "Done" }),
+    ]);
+
+    expect(entries.map((e) => e.kind)).toEqual(["start", "end", "resumed", "end"]);
+    expect(entries[2]).toMatchObject({ kind: "resumed", kept: 2 });
+    expect(entries[3]).toMatchObject({ status: "completed" });
+  });
+
   it("reports the pending approval until it is decided", () => {
     const events = [
       ev("tool.call", { call_id: "c2", tool: "run_command", arguments: { command: "ls" } }),
