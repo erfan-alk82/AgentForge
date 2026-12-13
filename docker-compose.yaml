@@ -82,17 +82,17 @@ services:
       - ALL
     logging: *default-logging
 
-  ollama:
-    profiles: ["ollama"]
-    image: ollama/ollama:${OLLAMA_VERSION:-latest}
-    restart: unless-stopped
-    # In AgentForge use the base URL http://ollama:11434/v1
-    volumes:
-      - ollama-models:/root/.ollama
-    expose:
-      - "11434"
-    logging: *default-logging
+  # ollama:
+  #   profiles: ["ollama"]
+  #   image: ollama/ollama:${OLLAMA_VERSION:-latest}
+  #   restart: unless-stopped
+  #   # In AgentForge use the base URL http://ollama:11434/v1
+  #   volumes:
+  #     - ollama-models:/root/.ollama
+  #   expose:
+  #     - "11434"
+  #   logging: *default-logging
 
 volumes:
   agentforge-data:
-  ollama-models:
+  # ollama-models:
