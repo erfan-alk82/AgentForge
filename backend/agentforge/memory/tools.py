@@ -20,6 +20,21 @@ KINDS = [kind.value for kind in MemoryKind]
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+REMEMBER_DESCRIPTION = (
+    "Record something later tasks in this workspace should know: a decision (what, "
+    "why, alternatives rejected), a mistake and its fix, an important file, a goal or "
+    "what worked. Give your confidence (0-1) and the files it is about. Low-confidence "
+    "notes, contradictions and overlapping decisions wait for the user to confirm."
+)
+RECALL_DESCRIPTION = (
+    "Look up what this workspace remembers: decisions, mistakes and fixes, important "
+    "files, goals and experience from earlier tasks. Name files to get what is "
+    "recorded about them. Each result says why it matched."
+)
+# Every agent gets these; listed for the UI (GET /api/v1/tools, integration "memory").
+MEMORY_TOOL_INFO = (("recall", RECALL_DESCRIPTION), ("remember", REMEMBER_DESCRIPTION))
+
+
 def memory_tools(
     service: MemoryService, workspace: str, *, run_id: str, agent: str, emit: Emit
 ) -> tuple[Tool, Tool]:
@@ -118,12 +133,7 @@ def memory_tools(
     return (
         Tool(
             name="remember",
-            description=(
-                "Record something later tasks in this workspace should know: a decision (what, "
-                "why, alternatives rejected), a mistake and its fix, an important file, a goal or "
-                "what worked. Give your confidence (0-1) and the files it is about. Low-confidence "
-                "notes, contradictions and overlapping decisions wait for the user to confirm."
-            ),
+            description=REMEMBER_DESCRIPTION,
             parameters={
                 "type": "object",
                 "properties": {
@@ -155,11 +165,7 @@ def memory_tools(
         ),
         Tool(
             name="recall",
-            description=(
-                "Look up what this workspace remembers: decisions, mistakes and fixes, important "
-                "files, goals and experience from earlier tasks. Name files to get what is "
-                "recorded about them. Each result says why it matched."
-            ),
+            description=RECALL_DESCRIPTION,
             parameters={
                 "type": "object",
                 "properties": {

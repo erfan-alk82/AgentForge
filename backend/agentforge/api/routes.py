@@ -40,6 +40,7 @@ from agentforge.api.sse import stream_run_events
 from agentforge.approval_inbox import decide_many, pending_items
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import ConflictError
+from agentforge.memory.tools import MEMORY_TOOL_INFO
 from agentforge.models import ApprovalStatus, Permissions, RunMode
 from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
@@ -309,6 +310,10 @@ async def list_tools() -> list[ToolOut]:
             integration=t.integration,
         )
         for t in TOOLS
+    ] + [
+        # Not chosen per agent: every agent gets them (memory/tools.py).
+        ToolOut(name=name, description=text, requires_approval=False, integration="memory")
+        for name, text in MEMORY_TOOL_INFO
     ]
 
 
