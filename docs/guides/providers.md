@@ -72,8 +72,12 @@ far is kept, so you can raise the budget and continue the task.
 
 A few things to know:
 
-- Budgets are checked **before** each call because a reply's size is unknown until it arrives,
-  so one call can go past a budget.
+- Budgets are checked **before** each call. The call's input is estimated from its length
+  (about 4 characters per token), and a call whose input alone would pass a budget is not sent;
+  the task stops with "… would be passed by the next model call". A reply's size is unknown
+  until it arrives, so a reply can still take a budget past its limit. Recorded usage always
+  comes from the provider's own counts. The estimate takes about 0.3 ms for a 200,000-character
+  request (`backend/benchmarks/bench_estimate.py`), so it needs no tokenizer.
 - Cost budgets need the model's prices, either from the registry or set under **Set your own
   values**. Otherwise saving is refused; use a token budget instead.
 - Connection tests ignore budgets, so you can always check a provider.

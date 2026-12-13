@@ -9,8 +9,11 @@
 After each call it records the usage for the day (UTC) in `provider_usage`, which
 the Monitoring page reads. Usage is always recorded, with or without limits.
 
-Budgets are checked before a call because the size of a reply is unknown until
-it arrives, so one call can go past a budget; the next one stops the run. Cost
+Before a call, its input is estimated from its length (about 4 characters per
+token, see `estimate_tokens`): a call whose input alone would go past a budget
+is not sent. The reply's size is unknown until it arrives, so a reply can still
+take a budget past its limit; the next call then stops the run. Providers' own
+token counts are what gets recorded. Cost
 comes from the provider's known prices (provider_registry.py); a cost budget can
 only be set when those are known (see ProviderService).
 """
@@ -18,6 +21,8 @@ only be set when those are known (see ProviderService).
 from __future__ import annotations
 
 import asyncio
+import json
+import math
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -30,6 +35,10 @@ from agentforge.providers.streaming import StreamChunk
 from agentforge.storage import Storage
 
 WINDOW_S = 60.0
+# Rough and tokenizer-free: English text and code average 3.5-4.5 characters per token.
+# Measured at ~0.3 ms for a 200k-character request (benchmarks/bench_estimate.py),
+# so no Rust or tokenizer dependency is needed for this check.
+CHARS_PER_TOKEN = 4
 CostOf = Callable[[ProviderRecord, CallUsage], float | None]
 
 
@@ -94,15 +103,35 @@ class BudgetGuard:
         self._cost_of = cost_of
         self.limiter = limiter or RateLimiter()
 
-    async def before(self, record: ProviderRecord, run: RunSpend | None) -> None:
+    async def before(
+        self, record: ProviderRecord, run: RunSpend | None, next_input: int = 0
+    ) -> None:
+        """Stop when a budget is used up, or when the next call's input would pass it."""
         limits = record.limits
+        next_cost = self._cost_of(record, CallUsage(input_tokens=next_input)) or 0.0
         day = (await self._storage.provider_usage(today())).get(record.id, ProviderUsage())
-        _check(record, "daily token budget", day.tokens, limits.tokens_per_day, "tokens today")
-        _check(record, "daily cost budget", day.cost, limits.cost_per_day, "USD today")
+        _check(
+            record,
+            "daily token budget",
+            day.tokens,
+            limits.tokens_per_day,
+            "tokens today",
+            next_input,
+        )
+        _check(record, "daily cost budget", day.cost, limits.cost_per_day, "USD today", next_cost)
         if run is not None:
             spent = run.of(record.id)
-            _check(record, "per-task token budget", spent.tokens, limits.tokens_per_run, "tokens")
-            _check(record, "per-task cost budget", spent.cost, limits.cost_per_run, "USD")
+            _check(
+                record,
+                "per-task token budget",
+                spent.tokens,
+                limits.tokens_per_run,
+                "tokens",
+                next_input,
+            )
+            _check(
+                record, "per-task cost budget", spent.cost, limits.cost_per_run, "USD", next_cost
+            )
         if limits.requests_per_minute:
             await self.limiter.acquire(record.id, limits.requests_per_minute)
 
@@ -134,13 +163,13 @@ class GuardedProvider:
             self.stream = self._stream
 
     async def chat(self, messages: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
-        await self._guard.before(self._record, self._run)
+        await self._guard.before(self._record, self._run, estimate_tokens(messages, tools))
         turn = await self._inner.chat(messages, tools)
         await self._guard.after(self._record, turn.usage, self._run)
         return turn
 
     async def _stream(self, messages: list[Message]) -> AsyncIterator[StreamChunk]:
-        await self._guard.before(self._record, self._run)
+        await self._guard.before(self._record, self._run, estimate_tokens(messages, []))
         usage = CallUsage()
         try:
             async for chunk in self._inner.stream(messages):  # type: ignore[attr-defined]
@@ -152,10 +181,36 @@ class GuardedProvider:
             await self._guard.after(self._record, usage, self._run)
 
 
-def _check(record: ProviderRecord, label: str, used: float, limit: float | None, unit: str) -> None:
-    if limit is None or used < limit:
+def estimate_tokens(messages: list[Message], tools: list[ToolSpec]) -> int:
+    """Input tokens of a request, estimated from its length (no tokenizer)."""
+    chars = sum(len(m.content) for m in messages)
+    chars += sum(len(c.name) + len(json.dumps(c.arguments)) for m in messages for c in m.tool_calls)
+    chars += sum(len(t.name) + len(t.description) + len(json.dumps(t.parameters)) for t in tools)
+    return math.ceil(chars / CHARS_PER_TOKEN)
+
+
+def _check(
+    record: ProviderRecord,
+    label: str,
+    used: float,
+    limit: float | None,
+    unit: str,
+    next_call: float = 0,
+) -> None:
+    if limit is None:
         return
     when = "tomorrow (UTC)" if "daily" in label else "with a new task"
+    if used < limit and used + next_call > limit:
+        raise ProviderError(
+            "budget_exceeded",
+            f"{record.name}'s {label} would be passed by the next model call "
+            f"(about {_amount(next_call)} more {unit.split()[0]} for its input; "
+            f"{_amount(used)} of {_amount(limit)} {unit} used). The task stopped before the "
+            f"call. Raise the budget on the AI providers page, or continue {when}.",
+            quota=label,
+        )
+    if used < limit:
+        return
     raise ProviderError(
         "budget_exceeded",
         f"{record.name}'s {label} is used up ({_amount(used)} of {_amount(limit)} {unit}). "
