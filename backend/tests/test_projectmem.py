@@ -168,13 +168,18 @@ def test_record_outcomes_is_added_to_an_older_database(tmp_path: Path) -> None:
     with sqlite3.connect(path) as conn:
         conn.execute(
             "CREATE TABLE mcp_servers (id TEXT PRIMARY KEY, name TEXT NOT NULL,"
-            " command TEXT NOT NULL, args TEXT NOT NULL DEFAULT '[]', env TEXT NOT NULL DEFAULT '{}',"
+            " command TEXT NOT NULL, args TEXT NOT NULL DEFAULT '[]',"
+            " env TEXT NOT NULL DEFAULT '{}',"
             " enabled INTEGER NOT NULL DEFAULT 1, tools TEXT NOT NULL DEFAULT '[]',"
             " last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
         )
         conn.execute(
             "INSERT INTO mcp_servers VALUES ('a', 'old', 'x', '[]', '{}', 1, ?, NULL, ?, ?)",
-            (json.dumps([{"name": "t", "mode": "ask"}]), utcnow().isoformat(), utcnow().isoformat()),
+            (
+                json.dumps([{"name": "t", "mode": "ask"}]),
+                utcnow().isoformat(),
+                utcnow().isoformat(),
+            ),
         )
     conn.close()
     storage = Storage(path)
@@ -584,7 +589,9 @@ def test_workspace_api_reports_project_memory(
     assert not (folder / ".projectmem").exists()
 
 
-def test_preset_api_reports_availability(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_preset_api_reports_availability(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(projectmem, "is_available", lambda: False)
     assert client.get("/api/v1/mcp/presets/projectmem").json() == {"available": False}
     assert client.post("/api/v1/mcp/presets/projectmem").status_code == 400

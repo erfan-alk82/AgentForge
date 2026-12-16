@@ -93,7 +93,7 @@ def test_workspace_overview_does_not_run_fsmonitor(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     marker = tmp_path / "pwned"
     with (tmp_path / ".git" / "config").open("a", encoding="utf-8") as config:
-        config.write(f'\n[core]\n\tfsmonitor = "echo x > \'{marker.as_posix()}\'; false"\n')
+        config.write(f"\n[core]\n\tfsmonitor = \"echo x > '{marker.as_posix()}'; false\"\n")
     assert _git_info(tmp_path) is not None
     assert not marker.exists()
 
