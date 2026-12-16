@@ -30,7 +30,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.loop import AgentLoop, Emit, RequestApproval, UsageMeter
@@ -64,6 +64,15 @@ Verify your work. Finish with a short summary of what you changed and how you ch
 
 CHECKPOINT_VERSION = 1
 Checkpoint = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+class Outcomes(Protocol):
+    """Told what became of the work, by the supervisor (projectmem.py records it)."""
+
+    async def sent_back(self, review: Review) -> None: ...
+
+    async def approved(self, review: Review) -> None: ...
+
 
 DELEGATED_PROMPT = """Role: {role}. Your teammate {by} handed you a subtask. Do only that
 subtask{read_only}, check the result, and reply with a short summary. Do not reply with JSON."""
@@ -190,6 +199,7 @@ class GraphWorkflow:
         max_parallel: int = 1,
         checkpoint: Checkpoint | None = None,
         start_usage: Usage | None = None,
+        outcomes: Outcomes | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -210,6 +220,7 @@ class GraphWorkflow:
         if start_usage is not None:  # tokens used before a resume
             self._meter.total = start_usage
         self._checkpoint = checkpoint
+        self._outcomes = outcomes
         self._saving = asyncio.Lock()
         self._state = _RunState()
 
@@ -237,6 +248,10 @@ class GraphWorkflow:
             for job in running.values():
                 job.cancel()
             await asyncio.gather(*running.values(), return_exceptions=True)
+        review = self._state.review
+        if self._outcomes is not None and review is not None:
+            if review.verdict == "approve" and not review.fallback:
+                await self._outcomes.approved(review)
         return self._report()
 
     async def _run_node(self, stage: Stage, goal: str) -> str:
@@ -336,6 +351,8 @@ class GraphWorkflow:
             executor = self._executor_before(stage)
             if review.verdict == "approve" or not review.issues or executor is None:
                 break
+            if self._outcomes is not None:
+                await self._outcomes.sent_back(review)
             self._state.results.append(await self._revise(executor, goal, review, revision))
             review = await self._review(stage, goal)
         self._state.review = review
@@ -503,6 +520,8 @@ class GraphWorkflow:
             meter=self._meter,
             permissions=member.permissions,
             decisions=member.decisions,
+            warnings=member.warnings,
+            on_rejected=member.on_rejected,
         )
         try:
             return await loop.run(brief)

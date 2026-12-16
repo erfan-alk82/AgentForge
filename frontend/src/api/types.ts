@@ -204,6 +204,8 @@ export interface InboxItem extends Approval {
   node: string | null;
   /** Diff for file changes, when the tool has one. */
   preview: string | null;
+  /** Past trouble with the file, from project memory. */
+  warnings?: string[];
 }
 
 export interface BatchResult {
@@ -519,6 +521,16 @@ export interface McpTool {
   description: string;
   input_schema: Record<string, unknown>;
   mode: McpToolMode;
+  /** Also offered to planners and reviewers. */
+  read_only: boolean;
+}
+
+export interface ProjectMemory {
+  /** projectmem is installed in the backend. */
+  available: boolean;
+  /** The workspace has a .projectmem folder. */
+  initialized: boolean;
+  summary: string | null;
 }
 
 export interface McpServer {
@@ -530,12 +542,15 @@ export interface McpServer {
   env_names: string[];
   enabled: boolean;
   tools: McpTool[];
+  record_outcomes: boolean;
   last_error: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface McpServerInput {
+  /** Omit to keep the saved choice. */
+  record_outcomes?: boolean;
   name: string;
   command: string;
   args: string[];

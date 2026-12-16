@@ -41,10 +41,13 @@ class McpTool:
 
 
 class McpClient:
-    def __init__(self, command: str, args: list[str], env: dict[str, str]) -> None:
+    def __init__(
+        self, command: str, args: list[str], env: dict[str, str], cwd: str | None = None
+    ) -> None:
         self._command = command
         self._args = args
         self._env = env
+        self._cwd = cwd
         self._process: subprocess.Popen[str] | None = None
         self._replies: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self._stderr: deque[str] = deque(maxlen=MAX_STDERR_LINES)
@@ -64,6 +67,7 @@ class McpClient:
                 encoding="utf-8",
                 errors="replace",
                 env={**os.environ, **self._env},
+                cwd=self._cwd,
                 bufsize=1,
             )
         except OSError as exc:
@@ -101,9 +105,13 @@ class McpClient:
                 break
         return tools
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[bool, str]:
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], *, timeout_s: float = CALL_TIMEOUT_S
+    ) -> tuple[bool, str]:
         """Returns (ok, text). Non-text content is summarised, not passed through."""
-        result = await self.request("tools/call", {"name": name, "arguments": arguments})
+        result = await self.request(
+            "tools/call", {"name": name, "arguments": arguments}, timeout_s=timeout_s
+        )
         parts = []
         for item in result.get("content") or []:
             if not isinstance(item, dict):

@@ -289,6 +289,9 @@ class InboxItemOut(ApprovalOut):
     agent_name: str | None = None
     node: str | None
     preview: str | None = Field(description="Diff or command preview, when the tool has one.")
+    warnings: list[str] = Field(
+        default_factory=list, description="Past trouble with the file, from project memory."
+    )
 
     @classmethod
     def from_item(cls, item: InboxItem) -> InboxItemOut:
@@ -301,6 +304,7 @@ class InboxItemOut(ApprovalOut):
             agent_name=item.agent_name,
             node=item.node,
             preview=item.preview,
+            warnings=list(item.warnings),
         )
 
 

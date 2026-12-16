@@ -297,6 +297,8 @@ class McpToolRecord(BaseModel):
     input_schema: dict[str, Any] = Field(default_factory=dict)
     # Every discovered tool starts "off": enabling is an explicit user choice.
     mode: McpToolMode = "off"
+    # Also offered to planners and reviewers. Set by the user, never by the server.
+    read_only: bool = False
 
 
 class McpServerRecord(BaseModel):
@@ -310,6 +312,8 @@ class McpServerRecord(BaseModel):
     enabled: bool = True
     tools: list[McpToolRecord] = Field(default_factory=list)
     last_error: str | None = None
+    # Opt-in: AgentForge records run outcomes with this server's memory tools (projectmem.py).
+    record_outcomes: bool = False
     created_at: datetime
     updated_at: datetime
 

@@ -2,12 +2,15 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { BookMarked, Check, ShieldAlert, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Decision } from "../lib/timeline";
+import { MemoryWarnings } from "./MemoryWarnings";
 
 type Props = {
   approvalId: string;
   tool: string;
   /** Recorded decisions about the file being changed (workspace memory). */
   decisions?: readonly Decision[];
+  /** Past trouble with the file being changed (project memory). */
+  warnings?: readonly string[];
 };
 
 const PROMPTS: Record<string, string> = {
@@ -24,7 +27,7 @@ const PROMPTS: Record<string, string> = {
  * scrolled into view and announced instead; the A / R shortcuts only work once
  * the user has deliberately moved focus into the gate.
  */
-export function ApprovalGate({ approvalId, tool, decisions = [] }: Props) {
+export function ApprovalGate({ approvalId, tool, decisions = [], warnings = [] }: Props) {
   const id = useId();
   const gateRef = useRef<HTMLDivElement>(null);
   const [reason, setReason] = useState("");
@@ -93,6 +96,7 @@ export function ApprovalGate({ approvalId, tool, decisions = [] }: Props) {
           </ul>
         </div>
       )}
+      <MemoryWarnings warnings={warnings} />
       {error && (
         <p className="field__error" role="alert">
           {error}

@@ -11,6 +11,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
+from agentforge import projectmem
 from agentforge.mcp_service import McpServerInput
 from agentforge.models import McpServerRecord, McpToolMode
 from agentforge.services import Services, get_services
@@ -30,6 +31,8 @@ class McpServerIn(BaseModel):
         default={}, max_length=MAX_ENV
     )
     enabled: bool = True
+    # Opt-in outcome recording; null keeps the stored choice.
+    record_outcomes: bool | None = None
 
     def to_input(self) -> McpServerInput:
         return McpServerInput(
@@ -38,6 +41,7 @@ class McpServerIn(BaseModel):
             args=self.args,
             env=self.env,
             enabled=self.enabled,
+            record_outcomes=self.record_outcomes,
         )
 
 
@@ -46,6 +50,7 @@ class McpToolOut(BaseModel):
     description: str
     input_schema: dict[str, Any]
     mode: McpToolMode
+    read_only: bool
 
 
 class McpServerOut(BaseModel):
@@ -57,6 +62,7 @@ class McpServerOut(BaseModel):
     enabled: bool
     tools: list[McpToolOut]
     last_error: str | None
+    record_outcomes: bool
     created_at: datetime
     updated_at: datetime
 
@@ -71,13 +77,19 @@ class McpServerOut(BaseModel):
             enabled=server.enabled,
             tools=[McpToolOut(**t.model_dump()) for t in server.tools],
             last_error=server.last_error,
+            record_outcomes=server.record_outcomes,
             created_at=server.created_at,
             updated_at=server.updated_at,
         )
 
 
 class McpModesIn(BaseModel):
-    modes: dict[str, McpToolMode] = Field(max_length=500)
+    modes: dict[str, McpToolMode] = Field(default={}, max_length=500)
+    read_only: dict[str, bool] = Field(default={}, max_length=500)
+
+
+class ProjectmemPresetOut(BaseModel):
+    available: bool
 
 
 @router.get("/api/v1/mcp/servers", response_model=list[McpServerOut])
@@ -108,4 +120,14 @@ async def discover_tools(server_id: str, services: ServicesDep) -> McpServerOut:
 
 @router.put("/api/v1/mcp/servers/{server_id}/tools", response_model=McpServerOut)
 async def set_tool_modes(server_id: str, body: McpModesIn, services: ServicesDep) -> McpServerOut:
-    return McpServerOut.of(await services.mcp.set_modes(server_id, body.modes))
+    return McpServerOut.of(await services.mcp.set_modes(server_id, body.modes, body.read_only))
+
+
+@router.get("/api/v1/mcp/presets/projectmem", response_model=ProjectmemPresetOut)
+async def projectmem_preset() -> ProjectmemPresetOut:
+    return ProjectmemPresetOut(available=projectmem.is_available())
+
+
+@router.post("/api/v1/mcp/presets/projectmem", response_model=McpServerOut, status_code=201)
+async def add_projectmem_preset(services: ServicesDep) -> McpServerOut:
+    return McpServerOut.of(await projectmem.add_preset(services.mcp))

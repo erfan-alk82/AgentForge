@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from agentforge import projectmem
 from agentforge.api.schemas import RunOut, WorkspaceName, WorkspaceOut
 from agentforge.errors import AppError
 from agentforge.github_service import GitHubError, check_repo
@@ -77,6 +78,12 @@ class FoundOut(BaseModel):
     paths: list[str]
     truncated: bool
     engine: str
+
+
+class ProjectMemoryOut(BaseModel):
+    available: bool = Field(description="projectmem is installed in the backend.")
+    initialized: bool = Field(description="The workspace has a .projectmem folder.")
+    summary: str | None = Field(description="Contents of .projectmem/summary.md, if any.")
 
 
 class CloneIn(BaseModel):
@@ -155,6 +162,18 @@ async def workspace_find(
     root, _ = await _root(services, workspace_id)
     found = await services.insights.find(root, q)
     return FoundOut(paths=list(found.paths), truncated=found.truncated, engine=found.engine)
+
+
+@router.get("/api/v1/workspaces/{workspace_id}/projectmem", response_model=ProjectMemoryOut)
+async def workspace_project_memory(workspace_id: str, services: ServicesDep) -> ProjectMemoryOut:
+    root, _ = await _root(services, workspace_id)
+    return ProjectMemoryOut(**vars(await projectmem.workspace_status(root)))
+
+
+@router.post("/api/v1/workspaces/{workspace_id}/projectmem", response_model=ProjectMemoryOut)
+async def init_project_memory(workspace_id: str, services: ServicesDep) -> ProjectMemoryOut:
+    root, _ = await _root(services, workspace_id)
+    return ProjectMemoryOut(**vars(await projectmem.initialize(root)))
 
 
 @router.post("/api/v1/workspaces/clone", response_model=WorkspaceOut, status_code=201)

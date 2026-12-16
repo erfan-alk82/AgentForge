@@ -16,6 +16,8 @@ Handler = Callable[["Workspace", dict[str, Any]], Awaitable[str]]
 Preview = Callable[["Workspace", dict[str, Any]], Awaitable[str | None]]
 # Recorded decisions about a workspace path: [{"id", "title", "body"}] (memory/tools.py).
 DecisionLookup = Callable[[str], Awaitable[list[dict[str, str]]]]
+# Warnings about changing a workspace path, shown with the approval (projectmem.py).
+WarningLookup = Callable[[str], Awaitable[list[str]]]
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,8 @@ class Tool:
     integration: str | None = None
     # MCP tools only: the user set this tool to run without asking.
     auto_approve: bool = False
+    # MCP tools only: the user marked this tool read-only, so planners and reviewers get it.
+    read_only: bool = False
 
     @property
     def spec(self) -> ToolSpec:

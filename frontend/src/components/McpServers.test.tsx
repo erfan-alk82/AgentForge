@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { McpServer } from "../api/types";
 import { parseArgs, parseEnv, validateServer } from "./McpServerForm";
@@ -13,12 +13,16 @@ const SERVER: McpServer = {
   args: ["-y", "server-files"],
   env_names: ["API_TOKEN"],
   enabled: true,
-  tools: [{ name: "read", description: "Read a file", input_schema: {}, mode: "off" }],
+  tools: [{ name: "read", description: "Read a file", input_schema: {}, mode: "off", read_only: false }],
+  record_outcomes: false,
   last_error: null,
   created_at: "2026-12-07T00:00:00Z",
   updated_at: "2026-12-07T00:00:00Z",
 };
 
+beforeEach(() => {
+  vi.spyOn(api, "projectmemPreset").mockResolvedValue({ available: true });
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe("MCP server form helpers", () => {
@@ -51,5 +55,47 @@ describe("McpServers", () => {
 
     await userEvent.click(within(tool).getByRole("radio", { name: "Ask" }));
     expect(setModes).toHaveBeenCalledWith("s1", { read: "ask" });
+  });
+
+  it("marks a tool read-only for planners and reviewers", async () => {
+    vi.spyOn(api, "listMcpServers").mockResolvedValue([SERVER]);
+    const mark = vi.spyOn(api, "setMcpToolReadOnly").mockResolvedValue(SERVER);
+    render(<McpServers />);
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Read-only" }));
+    expect(mark).toHaveBeenCalledWith("s1", { read: true });
+  });
+
+  it("adds the projectmem preset", async () => {
+    vi.spyOn(api, "listMcpServers").mockResolvedValue([]);
+    const add = vi.spyOn(api, "addProjectmemPreset").mockResolvedValue(SERVER);
+    render(<McpServers />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Add projectmem" }));
+    expect(add).toHaveBeenCalledOnce();
+  });
+
+  it("explains how to install projectmem when it is missing", async () => {
+    vi.spyOn(api, "listMcpServers").mockResolvedValue([]);
+    vi.spyOn(api, "projectmemPreset").mockResolvedValue({ available: false });
+    render(<McpServers />);
+
+    expect(await screen.findByText("uv pip install projectmem==0.3.7")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add projectmem" })).toBeDisabled();
+  });
+
+  it("offers outcome recording only for servers with memory tools, off by default", async () => {
+    const memory: McpServer = {
+      ...SERVER,
+      tools: [{ ...SERVER.tools[0], name: "record_fix" }],
+    };
+    vi.spyOn(api, "listMcpServers").mockResolvedValue([memory]);
+    const update = vi.spyOn(api, "updateMcpServer").mockResolvedValue(memory);
+    render(<McpServers />);
+
+    const toggle = await screen.findByRole("switch", { name: "Record task outcomes" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(update).toHaveBeenCalledWith("s1", expect.objectContaining({ record_outcomes: true }));
   });
 });

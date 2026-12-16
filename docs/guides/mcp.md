@@ -49,3 +49,19 @@ stay read-only. Agents see a tool as `mcp_<server>_<tool>`.
   replaced by a short note.
 - In Docker the command runs inside the backend container, so it must exist there (the image
   does not include Node.js; `npx`-based servers work in a local install).
+
+## The task's folder: `{workspace}`
+
+Write `{workspace}` in a server's arguments or environment values and AgentForge
+replaces it with the folder of the task that uses the server. Such a server is also
+started in that folder. For example, `--root` + `{workspace}` pins a repository-aware
+server to the current task's repository. Tool discovery runs the server in an empty
+temporary folder, because there is no task yet.
+
+## Tools for planners and reviewers
+
+Planners and reviewers get an MCP tool only if it is turned on **and** marked
+**Read-only**. The mark is your statement that the tool changes nothing; AgentForge
+cannot verify it. Ask / Auto still applies.
+
+See [projectmem.md](projectmem.md) for a ready-made setup that uses both.

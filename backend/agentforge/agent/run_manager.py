@@ -20,7 +20,7 @@ from agentforge.agent.loop import (
     acting_agent,
 )
 from agentforge.agent.permissions import allowed
-from agentforge.agent.roles import Member
+from agentforge.agent.roles import READ_ONLY_ROLES, Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
 from agentforge.agent.tool_base import Tool
@@ -48,6 +48,7 @@ from agentforge.models import (
     SkillRecord,
     utcnow,
 )
+from agentforge.projectmem import OutcomeRecorder, precheck_warnings
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.providers.base import ChatProvider
@@ -136,7 +137,7 @@ class RunManager:
         assignments = lineup.assignments
         permissions = permissions or Permissions()
         run_id = uuid.uuid4().hex
-        crew = await self._crew(assignments, run_id, root, permissions)
+        crew = await self._crew(assignments, run_id, root, permissions, task)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -191,7 +192,7 @@ class RunManager:
         if not await asyncio.to_thread(root.is_dir):
             raise ConflictError("workspace_missing", "The task's folder no longer exists.")
         setup, state = saved
-        crew = await self._crew(lineup.assignments, run.id, root, run.permissions)
+        crew = await self._crew(lineup.assignments, run.id, root, run.permissions, run.task)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
         spent = await self._spent_so_far(run)
         await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
@@ -214,20 +215,38 @@ class RunManager:
         )
 
     async def _crew(
-        self, assignments: list[Assignment], run_id: str, root: Path, permissions: Permissions
+        self,
+        assignments: list[Assignment],
+        run_id: str,
+        root: Path,
+        permissions: Permissions,
+        task: str,
     ) -> _Crew:
         """Each agent with its model, tools and safeguards, plus what they share."""
         github = await self._github.client() if self._github else None
         connected = frozenset({"github"} if github else set())
-        toolkit = await self._mcp.toolkit() if self._mcp else None
+        toolkit = await self._mcp.toolkit(root) if self._mcp else None
         extra = toolkit.tools if toolkit else ()
+        recorder = (
+            OutcomeRecorder(
+                toolkit,
+                root,
+                task,
+                emit=lambda kind, data: self.emit(run_id, kind, data),
+                approve=lambda call: self._request_approval(run_id, call),
+            )
+            if toolkit is not None and toolkit.recording_servers
+            else None
+        )
         # Shared by every agent of this run, for per-task budgets (budgets.py).
         spend = RunSpend()
         members = {
-            a.key: await self._member(a, connected, permissions, extra, spend, run_id, root)
+            a.key: await self._member(
+                a, connected, permissions, extra, spend, run_id, root, toolkit, recorder
+            )
             for a in assignments
         }
-        return _Crew(members, toolkit, github)
+        return _Crew(members, toolkit, github, recorder)
 
     def _launch(
         self,
@@ -266,6 +285,7 @@ class RunManager:
                 max_parallel=self._settings.max_parallel_agents,
                 checkpoint=lambda state: self._storage.save_checkpoint_state(run.id, state),
                 start_usage=Usage(run.input_tokens, run.output_tokens),
+                outcomes=crew.recorder,
             )
         else:
             member = members["agent"]
@@ -279,6 +299,8 @@ class RunManager:
                 role_prompt=_single_prompt(member.instructions, context),
                 permissions=member.permissions,
                 decisions=member.decisions,
+                warnings=member.warnings,
+                on_rejected=member.on_rejected,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
@@ -304,6 +326,8 @@ class RunManager:
         spend: RunSpend | None = None,
         run_id: str = "",
         root: Path | None = None,
+        toolkit: McpToolkit | None = None,
+        recorder: OutcomeRecorder | None = None,
     ) -> Member:
         agent_name = assignment.snapshot().name
 
@@ -335,8 +359,10 @@ class RunManager:
         tools = allowed(available_tools(configured, connected), permissions)
         acting_role = agent.role.value if agent else assignment.role
         if acting_role in MCP_ROLES:
-            # Only agents that act get MCP tools; planners and reviewers stay read-only.
             tools = (*tools, *mcp_tools)
+        elif acting_role in READ_ONLY_ROLES:
+            # Planners and reviewers get only the MCP tools the user marked read-only.
+            tools = (*tools, *(t for t in mcp_tools if t.read_only))
         skills = await self._storage.get_skills(agent.skills) if agent else []
         if skills:
             tools = (*tools, read_skill_tool(skills))
@@ -362,6 +388,8 @@ class RunManager:
             tools=tools,
             permissions=permissions,
             decisions=guard,
+            warnings=precheck_warnings(toolkit) if toolkit is not None else None,
+            on_rejected=recorder.rejected if recorder is not None else None,
             max_steps=min(agent.max_steps, self._settings.max_agent_steps)
             if agent
             else self._settings.max_agent_steps,
@@ -608,6 +636,7 @@ class _Crew:
     members: dict[str, Member]
     toolkit: McpToolkit | None
     github: Any
+    recorder: OutcomeRecorder | None
 
 
 def _stages(assignments: list[Assignment], members: dict[str, Member]) -> list[Stage]:

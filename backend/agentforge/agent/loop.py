@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentforge.agent.permissions import needs_approval
+from agentforge.agent.roles import RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
-from agentforge.agent.tool_base import DecisionLookup
+from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.models import Permissions
@@ -91,6 +92,8 @@ class AgentLoop:
         meter: UsageMeter | None = None,
         permissions: Permissions | None = None,
         decisions: DecisionLookup | None = None,
+        warnings: WarningLookup | None = None,
+        on_rejected: RejectionHook | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -105,6 +108,8 @@ class AgentLoop:
         self._meter = meter or UsageMeter()
         self._permissions = permissions
         self._decisions = decisions
+        self._warnings = warnings
+        self._on_rejected = on_rejected
 
     @property
     def usage(self) -> Usage:
@@ -176,6 +181,7 @@ class AgentLoop:
         must_ask = bool(tool and needs_approval(tool, call.arguments, self._permissions)) or bool(
             decisions
         )
+        warnings = await self._warnings_about(tool, call) if must_ask and not preview_error else []
         await self._emit(
             "tool.call",
             {
@@ -187,6 +193,7 @@ class AgentLoop:
                 "auto_approved": bool(tool and tool.requires_approval and not must_ask),
                 "preview": preview,
                 **({"decisions": decisions} if decisions else {}),
+                **({"warnings": warnings} if warnings else {}),
             },
         )
         if tool is None:
@@ -201,9 +208,12 @@ class AgentLoop:
             decision = await self._request_approval(call)
             if not decision.approved:
                 reason = f" Reason: {decision.reason}" if decision.reason else ""
-                return await self._result(
+                output = await self._result(
                     call, False, f"The user rejected this action.{reason}", rejected=True
                 )
+                if self._on_rejected is not None and decision.reason and decision.reason.strip():
+                    await self._on_rejected(call, decision.reason.strip())
+                return output
         return await self._invoke(tool, call, _decisions_note(call, decisions))
 
     async def _decisions_about(self, tool: Tool | None, call: ToolCall) -> list[dict[str, str]]:
@@ -217,6 +227,19 @@ class AgentLoop:
         except Exception:  # fail closed: if memory can't be checked, the change still asks
             logger.exception("Could not look up recorded decisions for %s", path)
             return [UNCHECKED_DECISIONS]
+
+    async def _warnings_about(self, tool: Tool | None, call: ToolCall) -> list[str]:
+        """History worth seeing before approving a file change. Advisory: failures show nothing."""
+        path = call.arguments.get("path")
+        if self._warnings is None or tool is None or tool.name not in FILE_CHANGE_TOOLS:
+            return []
+        if not isinstance(path, str):
+            return []
+        try:
+            return await self._warnings(path)
+        except Exception:
+            logger.exception("Could not look up memory warnings for %s", path)
+            return []
 
     async def _preview(self, tool: Tool | None, call: ToolCall) -> tuple[str | None, str | None]:
         """Return (preview, error). Previews only read; failures mean the call would fail."""

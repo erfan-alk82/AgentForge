@@ -246,7 +246,10 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
     >
       <ToolDetail entry={entry} />
       {isPending && entry.approval && (
-        <ApprovalGate approvalId={entry.approval.id} tool={entry.tool} decisions={entry.decisions} />
+        <ApprovalGate approvalId={entry.approval.id} tool={entry.tool}
+          decisions={entry.decisions}
+          warnings={entry.warnings}
+        />
       )}
       {!isPending && entry.decisions.length > 0 && (
         <p className="field__hint">

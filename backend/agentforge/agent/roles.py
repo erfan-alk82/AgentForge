@@ -8,15 +8,19 @@ only used where judgment is needed (planning, doing, reviewing).
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from agentforge.agent.tool_base import DecisionLookup
+from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.models import Permissions
-from agentforge.providers import ChatProvider
+from agentforge.providers import ChatProvider, ToolCall
+
+# Called when the user rejects an action and says why.
+RejectionHook = Callable[[ToolCall, str], Awaitable[None]]
 
 MAX_PLAN_STEPS = 8
 MAX_REVISIONS = 1
@@ -58,6 +62,8 @@ class Review(BaseModel):
     verdict: Literal["approve", "revise"]
     summary: str = Field(default="", max_length=4000)
     issues: list[str] = Field(default_factory=list, max_length=20)
+    # True when the reviewer's reply was unusable and approval was assumed.
+    fallback: bool = Field(default=False, exclude=True)
 
 
 @dataclass(frozen=True)
@@ -73,12 +79,16 @@ class Member:
     permissions: Permissions | None = None
     # Recorded decisions about a file, shown with changes to it (memory/tools.py).
     decisions: DecisionLookup | None = None
+    warnings: WarningLookup | None = None
+    on_rejected: RejectionHook | None = None
 
     def tools_for(self, role: str) -> tuple[Tool, ...]:
         if role in READ_ONLY_ROLES:
             # Planners and reviewers never change anything, whatever their configuration.
+            # The exception to "no approval tools" is MCP tools the user marked read-only.
             allowed = tuple(t for t in self.tools if not t.requires_approval)
-            return allowed or READ_ONLY_TOOLS
+            marked = tuple(t for t in self.tools if t.integration == "mcp" and t.read_only)
+            return (*(allowed or READ_ONLY_TOOLS), *marked)
         return self.tools or CORE_TOOLS
 
 
@@ -124,7 +134,7 @@ def parse_review(text: str) -> Review:
     try:
         return Review.model_validate(extract_json(text))
     except (ValueError, ValidationError):
-        return Review(verdict="approve", summary=text[:MAX_SUMMARY_CHARS])
+        return Review(verdict="approve", summary=text[:MAX_SUMMARY_CHARS], fallback=True)
 
 
 def plan_text(plan: Plan, current: int | None = None) -> str:

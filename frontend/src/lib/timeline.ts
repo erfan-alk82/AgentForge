@@ -18,6 +18,8 @@ export interface ToolEntry {
   preview: string | null;
   /** Recorded decisions about the file this call changes (it always asks then). */
   decisions: Decision[];
+  /** Past trouble with the file this call changes, from project memory. */
+  warnings: string[];
   approval: { id: string; state: ApprovalState; reason: string | null } | null;
   result: { ok: boolean; rejected: boolean; output: string } | null;
 }
@@ -193,6 +195,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         autoApproved: Boolean(data.auto_approved),
         preview: str(data.preview) || null,
         decisions: decisionsOf(data.decisions),
+        warnings: Array.isArray(data.warnings) ? data.warnings.map(str).filter(Boolean) : [],
         approval: null,
         result: null,
       });

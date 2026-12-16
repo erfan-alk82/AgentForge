@@ -7,6 +7,18 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("ApprovalGate", () => {
+  it("shows project memory warnings for the file", () => {
+    render(
+      <ApprovalGate
+        approvalId="ap1"
+        tool="edit_file"
+        warnings={["projectmem precheck: auth.py\n  [WARN] 1 unresolved issue on this file"]}
+      />,
+    );
+    expect(screen.getByText(/Project memory has warnings/)).toBeInTheDocument();
+    expect(screen.getByText(/1 unresolved issue on this file/)).toBeInTheDocument();
+  });
+
   afterEach(() => vi.restoreAllMocks());
 
   it("never takes focus, so stray keystrokes cannot approve", async () => {
