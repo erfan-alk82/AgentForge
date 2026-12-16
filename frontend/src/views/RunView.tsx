@@ -16,6 +16,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { CopyButton } from "../components/ui/CopyButton";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
 import { PlanPanel } from "../components/PlanPanel";
 import { AgentCards } from "../components/AgentCards";
@@ -129,7 +130,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   };
 
   return (
-    <div className="page">
+    <div className="page page--run">
       <header className="run-head">
         <div className="run-head__top">
           <h1 className="run-head__task">{run.task}</h1>
@@ -153,33 +154,6 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             </button>
           )}
         </div>
-        <div className="run-head__meta">
-          <StatusBadge status={run.status} />
-          {run.mode === "team" && (
-            <span>
-              <Users size={14} aria-hidden /> Team
-            </span>
-          )}
-          <span>
-            <Folder size={14} aria-hidden /> <span className="mono">{run.workspace}</span>
-          </span>
-          {provider && (
-            <span>
-              <Bot size={14} aria-hidden /> {provider.name} · {provider.model}
-            </span>
-          )}
-          {usage.input + usage.output > 0 && (
-            <span title={`${usage.input} input + ${usage.output} output tokens`}>
-              <Coins size={14} aria-hidden /> {formatTokens(usage.input)} in ·{" "}
-              {formatTokens(usage.output)} out tokens
-            </span>
-          )}
-          {state === "reconnecting" && (
-            <span role="status">
-              <WifiOff size={14} aria-hidden /> Reconnecting…
-            </span>
-          )}
-        </div>
         {run.resumable && !isActive && (
           <p className="notice" id="resume-note">
             <Play size={16} aria-hidden />
@@ -196,6 +170,47 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           </div>
         )}
       </header>
+
+      <div className="run-layout">
+      <aside className="run-layout__aside" aria-label="Task details">
+      <section className="run-details" aria-labelledby="run-details-title">
+        <h2 className="run-details__title" id="run-details-title">
+          Details
+        </h2>
+        <div className="run-head__meta">
+          <StatusBadge status={run.status} />
+          {run.mode === "team" && (
+            <span>
+              <Users size={14} aria-hidden /> Team
+            </span>
+          )}
+          <span className="copy-row">
+            <span>
+              <Folder size={14} aria-hidden /> <span className="mono">{run.workspace}</span>
+            </span>
+            <CopyButton text={run.workspace} what="folder path" />
+          </span>
+          {provider && (
+            <span>
+              <Bot size={14} aria-hidden /> {provider.name} · {provider.model}
+            </span>
+          )}
+          {usage.input + usage.output > 0 && (
+            <span title={`${usage.input} input + ${usage.output} output tokens`}>
+              <Coins size={14} aria-hidden /> {formatTokens(usage.input)} in ·{" "}
+              {formatTokens(usage.output)} out tokens
+            </span>
+          )}
+          <span className="copy-row">
+            <span className="mono">{run.id}</span>
+            <CopyButton text={run.id} what="task ID" />
+          </span>
+          {state === "reconnecting" && (
+            <span role="status">
+              <WifiOff size={14} aria-hidden /> Reconnecting…
+            </span>
+          )}
+        </div>
 
       {run.context_run_ids.length > 0 && (
         <p className="context-chips">
@@ -238,9 +253,12 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
         </p>
       )}
 
-      <AgentCards agents={agents} workflowName={run.workflow_name} edges={run.edges} />
-
+      </section>
       {plan && <PlanPanel plan={plan} />}
+      </aside>
+
+      <div className="run-layout__main">
+      <AgentCards agents={agents} workflowName={run.workflow_name} edges={run.edges} />
 
       <Timeline entries={entries} />
 
@@ -250,6 +268,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
         </p>
       )}
       {!isActive && <ContinueBox run={run} onStarted={onStatusChange} />}
+      </div>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { PasswordInput } from "./ui/PasswordInput";
 import type {
   ModelCapabilities,
   Provider,
@@ -234,7 +235,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           <input id={`${id}-model`} className="input mono" value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : undefined} />
         </Field>
         <Field id={`${id}-key`} label="API key" hint={keyHint}>
-          <input id={`${id}-key`} className="input mono" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-key-hint`} />
+          <PasswordInput id={`${id}-key`} className="input mono" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-key-hint`} />
         </Field>
       </div>
 

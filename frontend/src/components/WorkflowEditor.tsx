@@ -40,6 +40,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { ClearButton } from "./ui/ClearButton";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Agent, Provider, Workflow, WorkflowInput, WorkflowNode } from "../api/types";
@@ -476,6 +477,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
                 value={paletteQuery}
                 onChange={(e) => setPaletteQuery(e.target.value)}
               />
+              <ClearButton value={paletteQuery} onClear={() => setPaletteQuery("")} />
             </div>
             <ul className="palette">
               {palette.map((agent) => (

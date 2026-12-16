@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "./States";
+import { CopyButton } from "./ui/CopyButton";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type {
@@ -223,7 +224,12 @@ function PackageReview({
       <p className="package-review__signature" data-status={info.signature}>
         {isTrusted ? <ShieldCheck size={15} aria-hidden /> : <ShieldAlert size={15} aria-hidden />}
         {SIGNATURE_LABEL[info.signature]}
-        {info.fingerprint && <code>{info.fingerprint}</code>}
+        {info.fingerprint && (
+          <span className="copy-row">
+            <code>{info.fingerprint}</code>
+            <CopyButton text={info.fingerprint} what="fingerprint" />
+          </span>
+        )}
       </p>
       {isTrusted && (
         <p className="field__hint">

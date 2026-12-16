@@ -29,6 +29,8 @@ export function MonitoringView() {
           <Plus size={16} aria-hidden /> New task
         </a>
       </header>
+      <div className="dash">
+      <div className="dash__main">
       {summary.error && !summary.data && (
         <LoadError message={summary.error} onRetry={summary.reload} />
       )}
@@ -56,6 +58,8 @@ export function MonitoringView() {
         </div>
       )}
       {summary.data && summary.data.total_runs > 0 && <SummaryPanel data={summary.data} />}
+      </div>
+      <aside className="dash__aside" aria-label="This machine and budgets">
       {budgets.data && <BudgetsPanel data={budgets.data} />}
       <h2 className="section-title">Resources</h2>
       {resources.data ? (
@@ -65,6 +69,8 @@ export function MonitoringView() {
       ) : (
         <LoadingState label="Measuring…" />
       )}
+      </aside>
+      </div>
     </div>
   );
 }

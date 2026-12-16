@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
+import { ClearButton } from "../components/ui/ClearButton";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Workspace } from "../api/types";
@@ -130,6 +131,7 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
+                <ClearButton value={query} onClear={() => setQuery("")} />
               </div>
             )}
             {shown.map((w) => (

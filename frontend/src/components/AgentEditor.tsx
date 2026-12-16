@@ -6,6 +6,7 @@ import { routeHref } from "../hooks/useHashRoute";
 import { hasRequirements, NO_REQUIREMENTS, STARTER_REQUIREMENTS } from "../lib/requirements";
 import { AgentModelSettings } from "./AgentModelSettings";
 import { Drawer } from "./Drawer";
+import { CharCount } from "./ui/CharCount";
 import { ModelRequirementsFields } from "./ModelRequirementsFields";
 
 type Props = {
@@ -126,7 +127,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
           <button type="button" className="btn btn--ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn--primary" disabled={isSaving}>
+          <button type="submit" className="btn btn--primary" disabled={isSaving} aria-busy={isSaving}>
             {isSaving ? "Saving…" : isExisting ? "Save changes" : "Create agent"}
           </button>
         </>
@@ -262,6 +263,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   onChange={(e) => update({ instructions: e.target.value })}
                   placeholder="How this agent should work, e.g. “Write docstrings and keep functions small.”"
                 />
+                <CharCount length={draft.instructions.length} max={4000} />
               </div>
             </div>
           </section>

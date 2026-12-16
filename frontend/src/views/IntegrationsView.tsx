@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { CheckCircle2, GitPullRequest, Lock, Unplug, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { PasswordInput } from "../components/ui/PasswordInput";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { McpServers } from "../components/McpServers";
@@ -94,10 +95,9 @@ export function IntegrationsView() {
               <label className="field__label" htmlFor={`${id}-token`}>
                 Personal access token
               </label>
-              <input
+              <PasswordInput
                 id={`${id}-token`}
                 className="input mono"
-                type="password"
                 autoComplete="off"
                 spellCheck={false}
                 value={token}
@@ -114,7 +114,7 @@ export function IntegrationsView() {
               </span>
             </div>
             <div className="form-actions">
-              <button type="submit" className="btn btn--primary" disabled={isSaving}>
+              <button type="submit" className="btn btn--primary" disabled={isSaving} aria-busy={isSaving}>
                 {isSaving ? "Checking…" : "Connect GitHub"}
               </button>
             </div>

@@ -23,10 +23,27 @@ import { ChatView } from "./views/ChatView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
+const NAV_KEY = "agentforge.nav";
+
+function readNavCollapsed(): boolean {
+  try {
+    return localStorage.getItem(NAV_KEY) === "collapsed";
+  } catch {
+    return false;
+  }
+}
 
 export function App() {
   const route = useHashRoute();
   const [isNavOpen, setNavOpen] = useState(false);
+  const [isNavCollapsed, setNavCollapsed] = useState(readNavCollapsed);
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_KEY, isNavCollapsed ? "collapsed" : "expanded");
+    } catch {
+      // Optional convenience; ignore unavailable storage.
+    }
+  }, [isNavCollapsed]);
   const providers = useResource(api.listProviders);
   const status = useResource(api.status);
   const workspaces = useResource(api.listWorkspaces);
@@ -42,7 +59,7 @@ export function App() {
   useEffect(() => setNavOpen(false), [route]);
 
   return (
-    <div className="shell">
+    <div className="shell" data-nav={isNavCollapsed ? "collapsed" : "expanded"}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -53,6 +70,8 @@ export function App() {
         route={route}
         runs={runs}
         isOpen={isNavOpen}
+        isCollapsed={isNavCollapsed}
+        onToggleCollapsed={() => setNavCollapsed((value) => !value)}
         onClose={() => setNavOpen(false)}
       />
       <div className="shell__content">

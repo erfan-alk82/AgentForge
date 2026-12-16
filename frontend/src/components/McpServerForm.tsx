@@ -101,7 +101,7 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn--primary" disabled={isSaving}>
+          <button type="submit" className="btn btn--primary" disabled={isSaving} aria-busy={isSaving}>
             {isSaving ? "Saving…" : "Save"}
           </button>
         </>

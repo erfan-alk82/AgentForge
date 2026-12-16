@@ -1,65 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  BookMarked,
-  Bot,
-  Cable,
-  FolderTree,
-  MessageSquare,
-  Plug,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, Plus, Search, Users, X } from "lucide-react";
 import type { Run } from "../api/types";
 import type { Resource } from "../hooks/useResource";
 import { routeHref, type Route } from "../hooks/useHashRoute";
 import { firstLine, relativeTime, STATUS_LABEL } from "../lib/format";
+import { FOOTER_NAV, NAV_GROUPS, PRIMARY_NAV, type NavGroup, type NavItem } from "../lib/nav";
 import { BrandMark } from "./BrandMark";
-
-type NavItem = { route: Route["name"]; href: string; label: string; Icon: LucideIcon };
-
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Work",
-    items: [
-      { route: "chat", href: routeHref.chat(), label: "Chat", Icon: MessageSquare },
-      { route: "approvals", href: routeHref.approvals, label: "Approvals", Icon: ShieldCheck },
-      { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
-      { route: "memory", href: routeHref.memory, label: "Memory", Icon: BookMarked },
-    ],
-  },
-  {
-    label: "Build",
-    items: [
-      { route: "agents", href: routeHref.agents, label: "Agents & workflows", Icon: Bot },
-      { route: "skills", href: routeHref.skills, label: "Skills", Icon: Sparkles },
-      { route: "providers", href: routeHref.providers, label: "AI providers", Icon: Cable },
-      { route: "integrations", href: routeHref.integrations, label: "Integrations", Icon: Plug },
-      { route: "settings", href: routeHref.settings, label: "Settings", Icon: Settings },
-    ],
-  },
-  {
-    label: "Observe",
-    items: [
-      { route: "monitoring", href: routeHref.monitoring, label: "Monitoring", Icon: Activity },
-    ],
-  },
-];
+import { ClearButton } from "./ui/ClearButton";
 
 type Props = {
   route: Route;
   runs: Resource<Run[]>;
   isOpen: boolean;
+  isCollapsed: boolean;
+  onToggleCollapsed: () => void;
   onClose: () => void;
 };
 
-export function Sidebar({ route, runs, isOpen, onClose }: Props) {
+/**
+ * Three fixed zones: brand and primary action on top, navigation and recent tasks
+ * in a scrolling middle, and the occasional pages pinned to the bottom.
+ * On desktop it can collapse to an icon rail; on small screens it is a drawer.
+ */
+export function Sidebar({ route, runs, isOpen, isCollapsed, onToggleCollapsed, onClose }: Props) {
   const waiting = (runs.data ?? []).filter((r) => r.status === "awaiting_approval").length;
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -71,10 +34,33 @@ export function Sidebar({ route, runs, isOpen, onClose }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, onClose]);
 
+  const link = (item: NavItem) => (
+    <NavLink
+      key={item.route}
+      item={item}
+      isCurrent={route.name === item.route}
+      count={item.route === "approvals" ? waiting : 0}
+    />
+  );
+
   return (
     <nav id="sidebar" className="sidebar" data-open={isOpen} aria-label="Main">
       <div className="sidebar__head">
         <BrandMark />
+        <button
+          type="button"
+          className="icon-btn sidebar__collapse"
+          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-pressed={isCollapsed}
+          onClick={onToggleCollapsed}
+        >
+          {isCollapsed ? (
+            <PanelLeftOpen size={18} aria-hidden />
+          ) : (
+            <PanelLeftClose size={18} aria-hidden />
+          )}
+        </button>
         <button
           ref={closeRef}
           type="button"
@@ -85,37 +71,79 @@ export function Sidebar({ route, runs, isOpen, onClose }: Props) {
           <X size={18} aria-hidden />
         </button>
       </div>
-      <a className="btn btn--primary sidebar__new" href={routeHref.newTask}>
-        <Plus size={16} aria-hidden /> New task
+      <a className="btn btn--primary sidebar__new" href={routeHref.newTask} title="New task">
+        <Plus size={16} aria-hidden /> <span className="sidebar__label">New task</span>
       </a>
-      {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="sidebar__group">
-          <h2 className="sidebar__section-label">{group.label}</h2>
-          <div className="sidebar__nav">
-            {group.items.map(({ route: name, href, label, Icon }) => (
-              <a
-                key={name}
-                className="nav-item"
-                href={href}
-                aria-current={route.name === name ? "page" : undefined}
-              >
-                <Icon size={16} aria-hidden /> {label}
-                {name === "approvals" && waiting > 0 && (
-                  <span className="nav-item__count">
-                    {waiting}
-                    <span className="visually-hidden"> tasks waiting</span>
-                  </span>
-                )}
-              </a>
-            ))}
-          </div>
+      <div className="sidebar__scroll">
+        <div className="sidebar__nav">{PRIMARY_NAV.map(link)}</div>
+        {NAV_GROUPS.map((group) => (
+          <Group key={group.id} group={group} route={route} renderItem={link} />
+        ))}
+        <div className="sidebar__tasks">
+          <h2 className="sidebar__section-label" id="runs-heading">
+            Recent tasks
+          </h2>
+          <RunList route={route} runs={runs} />
         </div>
-      ))}
-      <h2 className="sidebar__section-label" id="runs-heading">
-        Runs
-      </h2>
-      <RunList route={route} runs={runs} />
+      </div>
+      <div className="sidebar__foot sidebar__nav">{FOOTER_NAV.map(link)}</div>
     </nav>
+  );
+}
+
+function NavLink({ item, isCurrent, count }: { item: NavItem; isCurrent: boolean; count: number }) {
+  const { Icon } = item;
+  return (
+    <a
+      className="nav-item"
+      href={item.href}
+      title={item.label}
+      aria-current={isCurrent ? "page" : undefined}
+    >
+      <Icon size={16} aria-hidden /> <span className="sidebar__label">{item.label}</span>
+      {count > 0 && (
+        <span className="nav-item__count">
+          {count}
+          <span className="visually-hidden"> tasks waiting</span>
+        </span>
+      )}
+    </a>
+  );
+}
+
+function Group({
+  group,
+  route,
+  renderItem,
+}: {
+  group: NavGroup;
+  route: Route;
+  renderItem: (item: NavItem) => React.ReactNode;
+}) {
+  const [isOpen, setOpen] = useState(true);
+  const holdsCurrent = group.items.some((item) => item.route === route.name);
+  // The group with the current page never hides it.
+  const isExpanded = isOpen || holdsCurrent;
+  const id = `nav-group-${group.id}`;
+  return (
+    <div className="sidebar__group" data-expanded={isExpanded}>
+      <h2 className="sidebar__group-title">
+        <button
+          type="button"
+          className="sidebar__group-toggle"
+          aria-expanded={isExpanded}
+          aria-controls={id}
+          disabled={holdsCurrent}
+          onClick={() => setOpen(!isOpen)}
+        >
+          {group.label}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      </h2>
+      <div className="sidebar__nav" id={id}>
+        {group.items.map(renderItem)}
+      </div>
+    </div>
   );
 }
 
@@ -125,17 +153,17 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
   const [query, setQuery] = useState("");
   if (runs.loading && !runs.data) {
     return (
-      <div className="sidebar__runs" aria-busy="true">
-        <p className="sidebar__empty">Loading runs…</p>
-      </div>
+      <p className="sidebar__empty" aria-busy="true">
+        Loading tasks…
+      </p>
     );
   }
   if (runs.error && !runs.data) {
-    return <p className="sidebar__empty">Couldn’t load runs. {runs.error}</p>;
+    return <p className="sidebar__empty">Couldn’t load tasks. {runs.error}</p>;
   }
   const all = runs.data ?? [];
   if (all.length === 0) {
-    return <p className="sidebar__empty">No runs yet. Start one with a task.</p>;
+    return <p className="sidebar__empty">No tasks yet.</p>;
   }
   const needle = query.trim().toLowerCase();
   const shown = needle ? all.filter((run) => run.task.toLowerCase().includes(needle)) : all;
@@ -145,21 +173,22 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
         <div className="sidebar__search">
           <Search size={14} aria-hidden />
           <label className="visually-hidden" htmlFor="run-search">
-            Search runs
+            Search tasks
           </label>
           <input
             id="run-search"
             type="search"
             className="sidebar__search-input"
-            placeholder="Search runs"
+            placeholder="Search tasks"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <ClearButton value={query} onClear={() => setQuery("")} />
         </div>
       )}
       {shown.length === 0 ? (
         <p className="sidebar__empty" role="status">
-          No runs match “{query}”.
+          No tasks match “{query}”.
         </p>
       ) : (
         <ul className="sidebar__runs" aria-labelledby="runs-heading">

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   ChevronRight,
-  Copy,
   File,
   Folder,
   GitBranch,
@@ -23,6 +22,8 @@ import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { firstLine, formatBytes, relativeTime, STATUS_LABEL } from "../lib/format";
 import { Drawer } from "./Drawer";
+import { CopyButton } from "./ui/CopyButton";
+import { ClearButton } from "./ui/ClearButton";
 import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
 
 type Tab = "overview" | "files" | "tasks" | "memory";
@@ -34,17 +35,6 @@ type Props = { workspace: Workspace };
 export function WorkspaceDetail({ workspace }: Props) {
   const [tab, setTab] = useState<Tab>("overview");
   const overview = useResource(() => api.workspaceOverview(workspace.id));
-  const [copied, setCopied] = useState(false);
-
-  const copyPath = async () => {
-    try {
-      await navigator.clipboard.writeText(workspace.path);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const tabs: { value: Tab; label: string }[] = [
     { value: "overview", label: "Overview" },
@@ -60,13 +50,9 @@ export function WorkspaceDetail({ workspace }: Props) {
           <h2 className="ws-detail__title" id="ws-detail-title">
             {workspace.name}
           </h2>
-          <button type="button" className="ws-detail__path" onClick={() => void copyPath()}>
+          <span className="copy-row">
             <span className="mono">{workspace.path}</span>
-            <Copy size={12} aria-hidden />
-            <span className="visually-hidden">Copy path</span>
-          </button>
-          <span className="field__hint" role="status">
-            {copied ? "Path copied." : ""}
+            <CopyButton text={workspace.path} what="folder path" />
           </span>
         </div>
         <a className="btn btn--primary" href={`${routeHref.newTask}?workspace=${workspace.id}`}>
@@ -325,6 +311,7 @@ function FilesPanel({ workspace }: { workspace: Workspace }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <ClearButton value={query} onClear={() => setQuery("")} />
       </div>
       {error && (
         <div className="notice notice--error" role="alert">
