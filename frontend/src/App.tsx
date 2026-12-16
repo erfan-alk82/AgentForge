@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { api } from "./api/client";
+import { api, NETWORK_ERROR_MESSAGE } from "./api/client";
 import { ACTIVE_STATUSES } from "./api/types";
+import { ConfirmHost } from "./components/ConfirmHost";
 import { Sidebar } from "./components/Sidebar";
+import { ConnectionBanner } from "./components/States";
+import { ToastHost } from "./components/ToastHost";
 import { Topbar } from "./components/Topbar";
 import { useHashRoute } from "./hooks/useHashRoute";
 import { useResource } from "./hooks/useResource";
@@ -59,6 +62,7 @@ export function App() {
           isNavOpen={isNavOpen}
           onOpenNav={() => setNavOpen(true)}
         />
+        {runs.error === NETWORK_ERROR_MESSAGE && <ConnectionBanner onRetry={runs.reload} />}
         <main id="main" className="main" tabIndex={-1}>
         {route.name === "providers" && (
           <ProvidersView
@@ -101,6 +105,8 @@ export function App() {
         )}
         </main>
       </div>
+      <ConfirmHost />
+      <ToastHost />
     </div>
   );
 }

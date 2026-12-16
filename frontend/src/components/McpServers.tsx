@@ -10,6 +10,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "./States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { McpServer, McpServerInput, McpToolMode } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { McpServerForm } from "./McpServerForm";
@@ -60,9 +63,17 @@ export function McpServers() {
     setFormOpen(true);
   };
 
-  const remove = (server: McpServer) => {
-    if (!window.confirm(`Remove the MCP server "${server.name}" and its saved settings?`)) return;
-    void act(server.id, () => api.deleteMcpServer(server.id));
+  const remove = async (server: McpServer) => {
+    const confirmed = await confirmAction({
+      message: `Remove the MCP server "${server.name}" and its saved settings?`,
+      confirmLabel: "Remove server",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    void act(server.id, async () => {
+      await api.deleteMcpServer(server.id);
+      toast("MCP server removed");
+    });
   };
 
   const toggle = (server: McpServer, enabled: boolean) =>
@@ -140,11 +151,9 @@ export function McpServers() {
           <XCircle size={16} aria-hidden /> {error}
         </div>
       )}
-      {servers.loading && !servers.data && <p className="working">Loading servers…</p>}
+      {servers.loading && !servers.data && <LoadingState label="Loading servers…" rows={2} />}
       {servers.error && !servers.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {servers.error}
-        </div>
+        <LoadError message={servers.error} onRetry={servers.reload} />
       )}
       {servers.data && list.length === 0 && (
         <p className="field__hint">No MCP servers yet. Add one to see the tools it offers.</p>

@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+- Destructive actions ask in the app's own confirmation dialog, and confirm with a short message when they are done. Pages that fail to load offer **Try again**, loading pages show placeholders, and a banner appears while the backend can't be reached. Monitoring links to waiting approvals and to starting a task.
 - Redesigned the interface: a new visual identity for light and dark themes, a dark navigation rail, clearer approval prompts, and fixes for short windows (the run list no longer collapses), small screens and touch targets. The browser tab now shows the current page.
 
 ### Security

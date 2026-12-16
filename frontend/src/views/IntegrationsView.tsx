@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { CheckCircle2, GitPullRequest, Lock, Unplug, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import { McpServers } from "../components/McpServers";
 import { useResource } from "../hooks/useResource";
 
@@ -36,9 +38,15 @@ export function IntegrationsView() {
   };
 
   const disconnect = async () => {
-    if (!window.confirm("Disconnect GitHub? The saved token is deleted from AgentForge.")) return;
+    const confirmed = await confirmAction({
+      message: "Disconnect GitHub? The saved token is deleted from AgentForge.",
+      confirmLabel: "Disconnect GitHub",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       await api.githubDisconnect();
+      toast("GitHub disconnected");
       await status.reload();
     } catch (err) {
       setError(errorMessage(err));

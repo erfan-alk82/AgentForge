@@ -11,6 +11,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "./States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type {
   Agent,
   PackageEvalResult,
@@ -72,10 +75,16 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
       onChanged();
     });
 
-  const remove = (name: string) => {
-    if (!window.confirm(`Remove “${name}” and the agents, skills and workflows it added?`)) return;
+  const remove = async (name: string) => {
+    const confirmed = await confirmAction({
+      message: `Remove “${name}” and the agents, skills and workflows it added?`,
+      confirmLabel: "Remove package",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     void run(async () => {
       await api.removePackage(name);
+      toast("Package removed");
       await installed.reload();
       onChanged();
     });
@@ -166,11 +175,9 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
         <h2 className="section-title" id={`${id}-installed`}>
           Installed
         </h2>
-        {installed.loading && !installed.data && <p className="working">Loading packages…</p>}
+        {installed.loading && !installed.data && <LoadingState label="Loading packages…" rows={2} />}
         {installed.error && !installed.data && (
-          <div className="notice notice--error" role="alert">
-            <XCircle size={16} aria-hidden /> {installed.error}
-          </div>
+          <LoadError message={installed.error} onRetry={installed.reload} />
         )}
         {installed.data?.length === 0 && (
           <p className="field__hint">

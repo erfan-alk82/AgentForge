@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, ShieldCheck, XCircle } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError } from "../components/States";
 import type { Permissions } from "../api/types";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { useResource } from "../hooks/useResource";
@@ -52,9 +53,7 @@ export function SettingsView() {
           timeline. Off: agents don't get those tools at all.
         </p>
         {stored.error && !stored.data && (
-          <div className="notice notice--error" role="alert">
-            <XCircle size={16} aria-hidden /> {stored.error}
-          </div>
+          <LoadError message={stored.error} onRetry={stored.reload} />
         )}
         {draft ? (
           <PermissionsPicker

@@ -14,6 +14,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, errorMessage, streamChatMessage } from "../api/client";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { ChatDetail, ChatMessage, Provider } from "../api/types";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
@@ -198,9 +200,16 @@ function Conversation({
   };
 
   const remove = async () => {
-    if (!chat || !window.confirm(`Delete the conversation “${chat.title}”?`)) return;
+    if (!chat) return;
+    const confirmed = await confirmAction({
+      message: `Delete the conversation “${chat.title}”?`,
+      confirmLabel: "Delete conversation",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       await api.deleteChat(chat.id);
+      toast("Conversation deleted");
       onChanged();
       navigate(routeHref.chat());
     } catch (err) {

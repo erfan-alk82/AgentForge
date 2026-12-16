@@ -64,6 +64,8 @@ import type {
   WorkspaceOverview,
 } from "./types";
 
+export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -83,7 +85,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { "Content-Type": "application/json", ...init?.headers },
     });
   } catch {
-    throw new ApiError(0, "network_error", "Cannot reach the AgentForge backend. Is it running?");
+    throw new ApiError(0, "network_error", NETWORK_ERROR_MESSAGE);
   }
   if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);
