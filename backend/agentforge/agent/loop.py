@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
-from agentforge.agent.permissions import needs_approval
+from agentforge.agent.permissions import is_protected_path, needs_approval
 from agentforge.agent.roles import RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
@@ -177,9 +177,16 @@ class AgentLoop:
         tool = self._tools.get(call.name)
         preview, preview_error = await self._preview(tool, call)
         decisions = await self._decisions_about(tool, call)
-        # A change to a file with recorded decisions always asks, even if permissions allow it.
-        must_ask = bool(tool and needs_approval(tool, call.arguments, self._permissions)) or bool(
-            decisions
+        # A change to a file with recorded decisions always asks, even if permissions allow it,
+        # and so does a change to a file that can make git or an editor run code.
+        must_ask = (
+            bool(tool and needs_approval(tool, call.arguments, self._permissions))
+            or bool(decisions)
+            or (
+                tool is not None
+                and tool.name in FILE_CHANGE_TOOLS
+                and is_protected_path(self._workspace.root, call.arguments.get("path"))
+            )
         )
         warnings = await self._warnings_about(tool, call) if must_ask and not preview_error else []
         await self._emit(

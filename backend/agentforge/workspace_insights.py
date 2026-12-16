@@ -92,7 +92,8 @@ class WorkspaceInsights:
 def _git(root: Path, *args: str) -> str | None:
     try:
         done = subprocess.run(
-            ["git", "-C", str(root), *args],
+            # Looking at a folder must not execute what its .git/config asks for.
+            ["git", "-c", "core.fsmonitor=false", "-C", str(root), *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
