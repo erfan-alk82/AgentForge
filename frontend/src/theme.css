@@ -1,0 +1,409 @@
+/* Identity and polish layer. Loaded last; tokens come from styles.css. */
+
+:where(a) {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+/* ---- Type ----------------------------------------------------------------- */
+
+.brand,
+.page__title,
+.panel__title,
+.empty__title,
+.drawer__title,
+.run-head__task,
+.ws-detail__title {
+  font-family: var(--font-display);
+  letter-spacing: 0;
+}
+
+.page__title {
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.page__lede {
+  max-width: 68ch;
+}
+
+.section-title {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.count,
+.badge,
+.nav-item__count,
+.run-link__meta,
+.run-head__meta,
+.status-pill,
+.provider-row__meta,
+.tile__value,
+.type-bar__value,
+.diff__stats {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The rail: a dark sidebar in both themes -------------------------------- */
+/* Re-scoping the semantic tokens lets every component inside adapt by itself. */
+
+.sidebar {
+  --surface: var(--rail-2);
+  --surface-2: var(--rail-2);
+  --surface-3: var(--rail-border);
+  --border: var(--rail-border);
+  --border-strong: var(--rail-text-3);
+  --text: var(--rail-text);
+  --text-2: var(--rail-text-2);
+  --text-3: var(--rail-text-3);
+  --accent: var(--rail-accent);
+  --accent-hover: var(--rail-accent-hover);
+  --accent-ink: var(--rail-accent-ink);
+  --focus: var(--rail-accent-hover);
+  border-right-color: var(--rail-border);
+  background: var(--rail);
+  color: var(--text);
+  color-scheme: dark;
+  /* On short windows the rail scrolls as a whole instead of crushing the run list. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail-border) transparent;
+}
+
+.sidebar > * {
+  flex-shrink: 0;
+}
+
+.sidebar > .sidebar__runs {
+  flex: 1 0 auto;
+  min-height: 180px;
+  overflow-y: visible;
+}
+
+.sidebar__section-label {
+  font-weight: 550;
+}
+
+.sidebar__search-input {
+  background: var(--rail-2);
+  color: var(--text);
+}
+
+.sidebar__search-input::placeholder {
+  color: var(--text-3);
+}
+
+.nav-item,
+.run-link {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.nav-item[aria-current="page"],
+.run-link[aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.nav-item[aria-current="page"] svg {
+  color: var(--accent);
+}
+
+.sidebar .nav-item__count {
+  background: #e97418;
+  color: #1b0c00;
+}
+
+/* ---- Brand mark: hot metal on steel ----------------------------------------- */
+
+.brand {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.brand__mark {
+  background: #0a141c;
+  color: #ff9638;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 150 56 / 0.35),
+    inset 0 -8px 12px -8px rgb(255 122 26 / 0.55);
+}
+
+/* ---- Surfaces and controls --------------------------------------------------- */
+
+.topbar {
+  background: var(--surface);
+}
+
+.btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.input,
+.select,
+.textarea {
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-3);
+}
+
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.theme-switch__option {
+  width: 32px;
+  height: 30px;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+
+.panel,
+.provider-list {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- New task ---------------------------------------------------------------- */
+
+.composer {
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.composer:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.composer .textarea:focus-visible {
+  outline: none;
+}
+
+/* Example tasks are sentences, so they read as a list of rows rather than pills. */
+.examples {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--border);
+}
+
+.examples .chip {
+  min-height: 40px;
+  padding: var(--space-2) var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.examples .chip:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Start stays reachable when the setup column is taller than the window. */
+.new-task__start {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 2;
+  min-height: 44px;
+  box-shadow: 0 0 0 6px var(--surface);
+}
+
+.setup-step__n {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Status: the only things that move on their own are live ------------------ */
+
+.status-dot[data-status="running"],
+.status-dot[data-status="awaiting_approval"] {
+  animation: status-live 1.8s ease-in-out infinite;
+}
+
+@keyframes status-live {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.status-pill--gate {
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.status-pill--gate:hover {
+  border-color: var(--gate);
+  filter: none;
+}
+
+/* ---- Approval gate: the one loud element in the app -------------------------- */
+
+.gate {
+  border-width: 1px;
+  border-color: var(--gate-border);
+  background: var(--gate-bg);
+  box-shadow:
+    inset 0 4px 0 var(--gate-border),
+    0 0 0 4px color-mix(in srgb, var(--gate-border) 14%, transparent),
+    0 10px 28px -14px color-mix(in srgb, var(--gate-border) 70%, transparent);
+}
+
+.gate__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.gate__actions .btn {
+  min-height: 40px;
+}
+
+.btn--approve:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ok) 86%, var(--text));
+  filter: none;
+}
+
+/* ---- Lists and empty states -------------------------------------------------- */
+
+.provider-row {
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.empty {
+  border-style: solid;
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.skeleton {
+  animation: skeleton 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ---- Small screens and touch ------------------------------------------------- */
+
+@media (pointer: coarse) {
+  .btn,
+  .nav-item,
+  .tabs__tab,
+  .input,
+  .select {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .theme-switch__option {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Below 16px iOS zooms the page when a field takes focus. */
+  .input,
+  .select,
+  .textarea,
+  .sidebar__search-input {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .topbar {
+    background: var(--surface);
+  }
+
+  .sidebar {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@media (max-width: 480px) {
+  /* The header has to fit a menu button, the mark, a status and the theme switch in 320px. */
+  .topbar {
+    gap: var(--space-2);
+  }
+
+  .topbar__brand .brand {
+    gap: 0;
+    font-size: 0;
+  }
+
+  .topbar__status {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .status-pill--gate {
+    display: block;
+    min-width: 0;
+    padding-top: 5px;
+    line-height: 16px;
+  }
+
+  .status-pill--gate svg {
+    vertical-align: -3px;
+  }
+
+  .theme-switch {
+    flex-shrink: 0;
+  }
+
+  .theme-switch__option {
+    width: 30px;
+  }
+
+  .page__title {
+    font-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled),
+  .icon-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
