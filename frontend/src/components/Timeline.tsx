@@ -22,6 +22,7 @@ import {
 import type { MemoryEntry, TimelineEntry, ToolEntry } from "../lib/timeline";
 import { routeHref } from "../hooks/useHashRoute";
 import { ApprovalGate } from "./ApprovalGate";
+import { CopyButton } from "./ui/CopyButton";
 import { DiffView } from "./DiffView";
 import { ROLE_LABEL, type AgentRole } from "../lib/plan";
 
@@ -263,7 +264,12 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
 
 function ToolDetail({ entry }: { entry: ToolEntry }) {
   if (entry.tool === "run_command") {
-    return <pre className="code-block">{`$ ${String(entry.args.command ?? "")}`}</pre>;
+    return (
+      <div className="copyable">
+        <pre className="code-block">{`$ ${String(entry.args.command ?? "")}`}</pre>
+        <CopyButton text={String(entry.args.command ?? "")} what="command" />
+      </div>
+    );
   }
   if (entry.preview) {
     const isPending = entry.approval?.state === "pending";
@@ -288,13 +294,22 @@ function ToolDetail({ entry }: { entry: ToolEntry }) {
 
 function ToolOutput({ entry }: { entry: ToolEntry }) {
   const result = entry.result!;
-  if (!result.ok) return <pre className="code-block code-block--error">{truncate(result.output)}</pre>;
+  if (!result.ok)
+    return (
+      <div className="copyable">
+        <pre className="code-block code-block--error">{truncate(result.output)}</pre>
+        <CopyButton text={result.output} what="error" />
+      </div>
+    );
   const isShort = result.output.length < 160 && !result.output.includes("\n");
   if (isShort) return <p className="tl-message">{result.output}</p>;
   return (
     <details className="output" open={entry.tool === "run_command"}>
       <summary>Output</summary>
-      <pre className="code-block">{truncate(result.output)}</pre>
+      <div className="copyable">
+        <pre className="code-block">{truncate(result.output)}</pre>
+        <CopyButton text={result.output} what="output" />
+      </div>
     </details>
   );
 }

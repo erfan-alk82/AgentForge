@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "./States";
+import { CopyButton } from "./ui/CopyButton";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { McpServer, McpServerInput, McpToolMode } from "../api/types";
@@ -164,9 +165,10 @@ export function McpServers() {
           <header className="mcp__head">
             <div className="mcp__titles">
               <h3 className="mcp__name">{server.name}</h3>
-              <code className="mcp__command">
-                {[server.command, ...server.args].join(" ")}
-              </code>
+              <span className="copy-row">
+                <code className="mcp__command">{[server.command, ...server.args].join(" ")}</code>
+                <CopyButton text={[server.command, ...server.args].join(" ")} what="command" />
+              </span>
               {server.env_names.length > 0 && (
                 <span className="field__hint">Environment: {server.env_names.join(", ")}</span>
               )}

@@ -43,7 +43,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
   };
 
   return (
-    <div className="page">
+    <div className="page page--providers" data-split={isFormOpen && list.length > 0}>
       <header className="page__header">
         <div>
           <h1 className="page__title">AI providers</h1>
@@ -56,6 +56,8 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
         )}
       </header>
 
+      <div className="providers-layout">
+      <div className="providers-layout__form">
       {isFormOpen && registry.error && !registry.data && (
         <div className="notice notice--error" role="alert">
           <XCircle size={16} aria-hidden /> Couldn't load the list of known providers: {registry.error}. You can
@@ -76,6 +78,8 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
         />
       )}
 
+      </div>
+      <div className="providers-layout__list">
       {providers.error && !providers.data && (
         <LoadError message={providers.error} onRetry={providers.reload} />
       )}
@@ -101,6 +105,8 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
           </ul>
         </>
       )}
+      </div>
+      </div>
     </div>
   );
 }

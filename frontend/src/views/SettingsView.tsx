@@ -44,14 +44,17 @@ export function SettingsView() {
         </div>
       </header>
 
-      <section className="panel stack" aria-labelledby="perm-title">
-        <h2 className="panel__title" id="perm-title">
-          <ShieldCheck size={16} aria-hidden /> Approvals and access
-        </h2>
-        <p className="field__hint">
-          Ask: each action waits for you. Auto: it runs without asking and still shows in the
-          timeline. Off: agents don't get those tools at all.
-        </p>
+      <section className="split" aria-labelledby="perm-title">
+        <div className="split__intro">
+          <h2 className="panel__title" id="perm-title">
+            <ShieldCheck size={16} aria-hidden /> Approvals and access
+          </h2>
+          <p className="field__hint">
+            Ask: each action waits for you. Auto: it runs without asking and still shows in the
+            timeline. Off: agents don't get those tools at all.
+          </p>
+        </div>
+        <div className="split__body panel stack">
         {stored.error && !stored.data && (
           <LoadError message={stored.error} onRetry={stored.reload} />
         )}
@@ -85,6 +88,7 @@ export function SettingsView() {
               <Check size={14} aria-hidden /> Saved. New tasks use these defaults.
             </span>
           )}
+        </div>
         </div>
       </section>
     </div>

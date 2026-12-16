@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { ClearButton } from "./ui/ClearButton";
 import type { CatalogSkill, Skill, SkillPreview } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
@@ -135,6 +136,13 @@ export function MarketplacePanel({ installed, onPreview }: PanelProps) {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setLimit(CATALOG_PAGE);
+            }}
+          />
+          <ClearButton
+            value={query}
+            onClear={() => {
+              setQuery("");
               setLimit(CATALOG_PAGE);
             }}
           />

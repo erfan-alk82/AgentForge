@@ -1,0 +1,464 @@
+/* Layout architecture: shell, page containers and page compositions.
+   Structure only; colours and type come from styles.css / theme.css.
+
+   Breakpoints
+   - viewport 860px: the sidebar becomes a drawer (styles.css).
+   - container "main": page compositions react to the width they actually get,
+     so collapsing the sidebar gives pages their extra columns. */
+
+:root {
+  --sidebar-width: 264px;
+  --rail-width: 64px;
+  --header-height: 56px;
+
+  --page-narrow: 760px;
+  --page-default: 1000px;
+  --page-wide: 1320px;
+  --page-gutter: var(--space-6);
+  --section-gap: var(--space-5);
+  --grid-gap: var(--space-4);
+  --aside-width: 320px;
+}
+
+/* ---- Page containers --------------------------------------------------------- */
+
+.main {
+  container: main / inline-size;
+}
+
+.page {
+  max-width: calc(var(--page-default) + 2 * var(--page-gutter));
+  padding: var(--page-gutter) var(--page-gutter) var(--space-7);
+}
+
+.page--narrow {
+  max-width: calc(var(--page-narrow) + 2 * var(--page-gutter));
+}
+
+.page--wide {
+  max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
+}
+
+/* The workflow studio is a canvas: it takes everything there is. */
+.page:has(.wf-layout) {
+  max-width: none;
+}
+
+.page__header {
+  align-items: flex-end;
+  margin-bottom: var(--section-gap);
+}
+
+/* ---- Shell ------------------------------------------------------------------- */
+
+.shell {
+  transition: grid-template-columns var(--dur-normal) var(--ease-out);
+}
+
+.topbar {
+  min-height: var(--header-height);
+}
+
+.sidebar {
+  overflow: hidden;
+}
+
+.sidebar__head {
+  min-height: var(--header-height);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.sidebar__scroll {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rail-border) transparent;
+  padding: var(--space-3) 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  /* Keeps absolutely positioned helpers (visually hidden labels) inside the clip. */
+  position: relative;
+}
+
+.sidebar__scroll .sidebar__runs {
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+.sidebar__foot {
+  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+
+.sidebar__group-title {
+  margin: 0;
+  padding: 0 var(--space-2);
+}
+
+.sidebar__group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium, 550);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar__group-toggle:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sidebar__group-toggle:disabled {
+  cursor: default;
+}
+
+.sidebar__group-toggle svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.sidebar__group[data-expanded="false"] .sidebar__group-toggle svg {
+  transform: rotate(-90deg);
+}
+
+.sidebar__group-toggle:disabled svg {
+  visibility: hidden;
+}
+
+.sidebar__group[data-expanded="false"] > .sidebar__nav {
+  display: none;
+}
+
+.sidebar__tasks .sidebar__section-label {
+  padding-top: var(--space-2);
+}
+
+/* ---- Collapsed rail (desktop only) ------------------------------------------- */
+
+@media (min-width: 861px) {
+  .shell[data-nav="collapsed"] {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__head {
+    justify-content: center;
+    padding: var(--space-2);
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__head .brand {
+    display: none;
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__label,
+  .shell[data-nav="collapsed"] .sidebar__group-title,
+  .shell[data-nav="collapsed"] .sidebar__tasks {
+    display: none;
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__group > .sidebar__nav {
+    display: grid;
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__group {
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .shell[data-nav="collapsed"] .sidebar__new {
+    margin-inline: var(--space-2);
+    padding: 0;
+  }
+
+  .shell[data-nav="collapsed"] .nav-item {
+    position: relative;
+    justify-content: center;
+    padding: var(--space-2) 0;
+    gap: 0;
+  }
+
+  .shell[data-nav="collapsed"] .nav-item__count {
+    position: absolute;
+    top: 0;
+    right: 4px;
+  }
+}
+
+@media (max-width: 860px) {
+  .sidebar__collapse {
+    display: none;
+  }
+}
+
+/* ---- Header ------------------------------------------------------------------ */
+
+.topbar__crumbs {
+  flex: 1 1 0;
+}
+
+.topbar__group {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+/* ---- Run: timeline as the main column, task details beside it ----------------- */
+
+.run-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  align-items: start;
+}
+
+.run-layout__main {
+  display: grid;
+  gap: var(--grid-gap);
+  min-width: 0;
+  align-content: start;
+}
+
+.run-layout__aside {
+  display: grid;
+  gap: var(--grid-gap);
+  min-width: 0;
+  align-content: start;
+}
+
+.run-details {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.run-details__title {
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold, 600);
+}
+
+.run-details .run-head__meta {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+.run-details .context-chips {
+  margin: 0;
+}
+
+@container main (min-width: 1080px) {
+  .page--run {
+    max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
+  }
+
+  .run-layout {
+    grid-template-columns: minmax(0, 1fr) var(--aside-width);
+  }
+
+  .run-layout__aside {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--header-height) - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+
+  .run-layout__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* ---- Monitoring: activity main, machine and budgets beside it ----------------- */
+
+.dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  align-items: start;
+}
+
+.dash__main,
+.dash__aside {
+  display: grid;
+  gap: var(--grid-gap);
+  min-width: 0;
+  align-content: start;
+}
+
+.dash__main > *,
+.dash__aside > * {
+  margin-block: 0;
+  min-width: 0;
+}
+
+@container main (min-width: 1180px) {
+  .dash {
+    grid-template-columns: minmax(0, 1fr) var(--aside-width);
+  }
+
+  .dash .monitor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Providers: list stays in view while the form is open --------------------- */
+
+.providers-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  align-items: start;
+}
+
+.providers-layout__list,
+.providers-layout__form {
+  display: grid;
+  gap: var(--grid-gap);
+  min-width: 0;
+  align-content: start;
+}
+
+.providers-layout__list > .section-title {
+  margin: 0;
+}
+
+.providers-layout__list:empty,
+.providers-layout__form:empty {
+  display: none;
+}
+
+@container main (min-width: 1100px) {
+  .page--providers[data-split="true"] {
+    max-width: calc(var(--page-wide) + 2 * var(--page-gutter));
+  }
+
+  .page--providers[data-split="true"] .providers-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .page--providers[data-split="true"] .providers-layout__form {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .page--providers[data-split="true"] .providers-layout__list {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    top: var(--space-4);
+  }
+
+  .page--providers[data-split="true"] .provider-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Settings: explanation on the left, controls on the right ----------------- */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--grid-gap);
+  align-items: start;
+}
+
+.split__intro {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.split__intro .panel__title {
+  margin: 0;
+}
+
+.split__body {
+  min-width: 0;
+}
+
+@container main (min-width: 900px) {
+  .split {
+    grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+/* ---- Workspaces: the list stays put while details scroll ---------------------- */
+
+@container main (min-width: 860px) {
+  .ws-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .ws-list {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--header-height) - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+}
+
+/* ---- Memory: recall panel moves below the list when there is no room ---------- */
+
+@container main (max-width: 999px) {
+  .memory-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .memory-side {
+    position: static;
+  }
+}
+
+/* ---- New task: setup column follows the shared aside width -------------------- */
+
+.new-task {
+  grid-template-columns: minmax(0, 1fr) var(--aside-width);
+  gap: var(--section-gap);
+}
+
+@container main (max-width: 899px) {
+  .new-task {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .new-task__setup {
+    position: static;
+  }
+}
+
+/* ---- Small screens ----------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  :root {
+    --page-gutter: var(--space-4);
+  }
+
+  .shell {
+    transition: none;
+  }
+
+  .page__header {
+    align-items: stretch;
+  }
+}
+
+/* theme.css keeps sidebar children from shrinking; the scrolling zone must. */
+.sidebar > .sidebar__scroll {
+  flex-shrink: 1;
+}

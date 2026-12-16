@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   File,
+  FileText,
   FileUp,
   Folder,
   FolderSearch,
   Home,
   Link2,
-  Paperclip,
+  Loader2,
   Search,
   X,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { api, errorMessage } from "../api/client";
 import type { FileList as WorkspaceFiles, Run, Workspace } from "../api/types";
 import { firstLine, formatBytes, relativeTime, STATUS_LABEL } from "../lib/format";
 import { Drawer } from "./Drawer";
+import { ClearButton } from "./ui/ClearButton";
 
 export type Upload = { name: string; size: number; content_base64: string };
 
@@ -24,6 +26,24 @@ const MAX_UPLOAD_TOTAL = 25 * 1024 * 1024;
 const MAX_FILES = 20;
 const MAX_CONTEXT = 5;
 const FIND_DELAY_MS = 250;
+/** Raster formats safe to preview from a data URL. */
+const IMAGE_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+export function previewUrl(upload: Upload): string | null {
+  const type = IMAGE_TYPES[extensionOf(upload.name)];
+  return type ? `data:${type};base64,${upload.content_base64}` : null;
+}
 
 function readAsBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -34,24 +54,41 @@ function readAsBase64(file: Blob): Promise<string> {
   });
 }
 
-/** Read picked or dropped files within the limits; returns the new list or an error. */
+export type AddResult = {
+  uploads: Upload[];
+  error: string | null;
+  /** Files that are within the limits but could not be read; they can be retried. */
+  failed: File[];
+};
+
+/** Read picked or dropped files within the limits; returns the new list and any problems. */
 export async function addUploads(
   current: readonly Upload[],
   files: Iterable<File>,
-): Promise<{ uploads: Upload[]; error: string | null }> {
+): Promise<AddResult> {
   const next = [...current];
+  const failed: File[] = [];
   let total = next.reduce((sum, u) => sum + u.size, 0);
+  const stop = (error: string): AddResult => ({ uploads: next, error, failed });
   for (const file of files) {
-    if (next.length >= MAX_UPLOADS) return { uploads: next, error: `Attach at most ${MAX_UPLOADS} files.` };
-    if (file.size > MAX_UPLOAD_BYTES) return { uploads: next, error: `${file.name} is larger than 10 MB.` };
+    if (next.length >= MAX_UPLOADS) return stop(`Attach at most ${MAX_UPLOADS} files.`);
+    if (file.size > MAX_UPLOAD_BYTES) return stop(`${file.name} is larger than 10 MB.`);
     if (total + file.size > MAX_UPLOAD_TOTAL) {
-      return { uploads: next, error: "Attached files are larger than 25 MB in total." };
+      return stop("Attached files are larger than 25 MB in total.");
     }
     if (next.some((u) => u.name === file.name && u.size === file.size)) continue;
-    next.push({ name: file.name, size: file.size, content_base64: await readAsBase64(file) });
+    try {
+      next.push({ name: file.name, size: file.size, content_base64: await readAsBase64(file) });
+    } catch {
+      failed.push(file);
+      continue;
+    }
     total += file.size;
   }
-  return { uploads: next, error: null };
+  const error = failed.length
+    ? `Couldn’t read ${failed.map((file) => file.name).join(", ")}.`
+    : null;
+  return { uploads: next, error, failed };
 }
 
 type Props = {
@@ -79,14 +116,21 @@ export function TaskAttachments({
   const inputRef = useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState<"files" | "context" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<File[]>([]);
+  const [isReading, setReading] = useState(false);
   const taskOf = (id: string) => runs.find((r) => r.id === id)?.task ?? "Earlier task";
-  const hasItems = files.length + uploads.length + contextIds.length > 0;
+  const hasItems = files.length + contextIds.length > 0;
 
-  const pick = async (list: FileList | null) => {
-    if (!list) return;
-    const result = await addUploads(uploads, Array.from(list));
+  const pick = async (list: File[]) => {
+    if (list.length === 0) return;
+    setReading(true);
+    setError(null);
+    setFailed([]);
+    const result = await addUploads(uploads, list);
     onUploadsChange(result.uploads);
     setError(result.error);
+    setFailed(result.failed);
+    setReading(false);
   };
 
   return (
@@ -100,11 +144,17 @@ export function TaskAttachments({
           tabIndex={-1}
           aria-hidden
           onChange={(e) => {
-            void pick(e.target.files);
+            // Copy first: clearing the input empties its live FileList.
+            void pick(Array.from(e.target.files ?? []));
             e.target.value = "";
           }}
         />
-        <button type="button" className="attach__btn" onClick={() => inputRef.current?.click()}>
+        <button
+          type="button"
+          className="attach__btn"
+          disabled={isReading}
+          onClick={() => inputRef.current?.click()}
+        >
           <FileUp size={15} aria-hidden /> Attach files
         </button>
         <button
@@ -120,28 +170,65 @@ export function TaskAttachments({
         </button>
         <span className="attach__hint">or drop files here</span>
       </div>
-      {error && (
-        <p className="field__error" role="alert">
-          {error}
+      <p className="attach__limits">
+        Any file type. Up to {MAX_UPLOADS} files, 10 MB each, 25 MB together.
+      </p>
+      {isReading && (
+        <p className="attach__reading" role="status">
+          <Loader2 size={14} className="spin" aria-hidden /> Reading files…
         </p>
+      )}
+      {error && (
+        <div className="attach__failed">
+          <p className="field__error" role="alert">
+            {error}
+          </p>
+          {failed.length > 0 && (
+            <button type="button" className="btn" onClick={() => void pick(failed)}>
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+      {uploads.length > 0 && (
+        <ul className="uploads" aria-label="Files to upload">
+          {uploads.map((u) => {
+            const preview = previewUrl(u);
+            const kind = extensionOf(u.name);
+            return (
+              <li key={`u-${u.name}-${u.size}`} className="upload">
+                {preview ? (
+                  <img className="upload__preview" src={preview} alt="" />
+                ) : (
+                  <span className="upload__preview" aria-hidden>
+                    <FileText size={18} />
+                  </span>
+                )}
+                <span className="upload__info">
+                  <span className="upload__name" title={u.name}>
+                    {u.name}
+                  </span>
+                  <span className="upload__meta">
+                    {kind ? `${kind} · ` : ""}
+                    {formatBytes(u.size)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Remove ${u.name}`}
+                  title={`Remove ${u.name}`}
+                  onClick={() => onUploadsChange(uploads.filter((x) => x !== u))}
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       )}
       {hasItems && (
         <ul className="attach__chips" aria-label="Added to the task">
-          {uploads.map((u) => (
-            <li key={`u-${u.name}`} className="attach-chip">
-              <Paperclip size={13} aria-hidden />
-              <span className="attach-chip__label">{u.name}</span>
-              <span className="attach-chip__meta">{formatBytes(u.size)}</span>
-              <button
-                type="button"
-                className="attach-chip__remove"
-                aria-label={`Remove ${u.name}`}
-                onClick={() => onUploadsChange(uploads.filter((x) => x !== u))}
-              >
-                <X size={12} aria-hidden />
-              </button>
-            </li>
-          ))}
           {files.map((path) => (
             <li key={`f-${path}`} className="attach-chip">
               <File size={13} aria-hidden />
@@ -295,6 +382,7 @@ function WorkspaceFilesDrawer({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <ClearButton value={query} onClear={() => setQuery("")} />
       </div>
       {error && (
         <p className="notice notice--error" role="alert">
@@ -420,6 +508,7 @@ function ContextDrawer({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+            <ClearButton value={query} onClear={() => setQuery("")} />
           </div>
           {shown.length === 0 ? (
             <p className="sidebar__empty">No tasks match “{query}”.</p>

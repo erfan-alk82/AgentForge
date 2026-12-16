@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BookMarked, Check, Plus, Search, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { ClearButton } from "../components/ui/ClearButton";
 import type { MemoryItem, MemoryKind, MemoryList, MemoryStatus, Workspace } from "../api/types";
 import { MemoryCreate } from "../components/MemoryCreate";
 import { MemoryDetail } from "../components/MemoryDetail";
@@ -204,6 +205,7 @@ export function MemoryView({ workspaces }: Props) {
                     placeholder="Search titles, details and files"
                     onChange={(e) => setQuery(e.target.value)}
                   />
+                  <ClearButton value={query} onClear={() => setQuery("")} />
                 </div>
                 <label className="visually-hidden" htmlFor={`${id}-status`}>
                   Show

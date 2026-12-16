@@ -2,8 +2,6 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import {
   AlertCircle,
   Cable,
-  Check,
-  Copy,
   Loader2,
   MessageSquare,
   Play,
@@ -14,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, errorMessage, streamChatMessage } from "../api/client";
+import { CopyButton } from "../components/ui/CopyButton";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { ChatDetail, ChatMessage, Provider } from "../api/types";
@@ -29,7 +28,6 @@ const SUGGESTIONS = [
   "Write a Python function that validates an email address.",
   "Help me plan the steps to add login to a FastAPI app.",
 ];
-const COPIED_MS = 1500;
 // Conversations seen this session: reopening one shows it at once while the
 // server copy loads (also hands a just-created chat to its own address).
 const chatCache = new Map<string, ChatDetail>();
@@ -360,22 +358,7 @@ function Conversation({
   );
 }
 
-function useCopy(): [boolean, (text: string) => Promise<void>] {
-  const [copied, setCopied] = useState(false);
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), COPIED_MS);
-    } catch {
-      setCopied(false);
-    }
-  };
-  return [copied, copy];
-}
-
 function MessageBubble({ message, providerId }: { message: ChatMessage; providerId: string }) {
-  const [copied, copy] = useCopy();
   const isUser = message.role === "user";
 
   const makeTask = () => {
@@ -389,10 +372,7 @@ function MessageBubble({ message, providerId }: { message: ChatMessage; provider
         <MessageBody text={message.content} />
       </div>
       <div className="msg__actions">
-        <button type="button" className="msg__action" onClick={() => void copy(message.content)}>
-          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-          {copied ? "Copied" : "Copy"}
-        </button>
+        <CopyButton text={message.content} what="message" showLabel className="msg__action" />
         <button type="button" className="msg__action" onClick={makeTask}>
           <Play size={13} aria-hidden /> Make it a task
         </button>
@@ -432,15 +412,11 @@ function MessageBody({ text }: { text: string }) {
 }
 
 function CodeBlock({ code, language }: { code: string; language: string }) {
-  const [copied, copy] = useCopy();
   return (
     <div className="msg__codeblock">
       <div className="msg__codehead">
         <span>{language || "code"}</span>
-        <button type="button" className="msg__action" onClick={() => void copy(code)}>
-          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-          {copied ? "Copied" : "Copy code"}
-        </button>
+        <CopyButton text={code} what="code" showLabel className="msg__action" />
       </div>
       <pre className="code-block">{code}</pre>
     </div>

@@ -447,7 +447,12 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
               )}
             </section>
 
-            <button type="submit" className="btn btn--primary new-task__start" disabled={isStarting}>
+            <button
+              type="submit"
+              className="btn btn--primary new-task__start"
+              disabled={isStarting}
+              aria-busy={isStarting}
+            >
               <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start task"}
               <kbd aria-hidden>Ctrl ↵</kbd>
             </button>
