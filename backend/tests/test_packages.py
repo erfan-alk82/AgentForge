@@ -43,9 +43,7 @@ MANIFEST: dict[str, Any] = {
         }
     ],
     "skills": [{"key": "owasp", "name": "OWASP", "body": "Check the top ten."}],
-    "workflows": [
-        {"key": "audit", "name": "Audit", "nodes": [{"id": "one", "agent": "auditor"}]}
-    ],
+    "workflows": [{"key": "audit", "name": "Audit", "nodes": [{"id": "one", "agent": "auditor"}]}],
 }
 
 
@@ -253,7 +251,12 @@ def test_an_invalid_signature_cannot_be_installed(api: TestClient, tmp_path: Pat
 
 def test_evals_run_with_the_users_model(api: TestClient) -> None:
     assert _install(api).status_code == 201
-    provider = {"name": "M", "kind": "openai_compatible", "base_url": "http://mock/v1", "model": "m"}
+    provider = {
+        "name": "M",
+        "kind": "openai_compatible",
+        "base_url": "http://mock/v1",
+        "model": "m",
+    }
     provider_id = api.post("/api/v1/providers", json=provider).json()["id"]
     url = "/api/v1/packages/security-auditor/evals"
     results = api.post(url, json={"provider_id": provider_id}).json()

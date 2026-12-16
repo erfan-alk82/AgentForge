@@ -65,6 +65,7 @@ Verify your work. Finish with a short summary of what you changed and how you ch
 CHECKPOINT_VERSION = 1
 Checkpoint = Callable[[dict[str, Any]], Awaitable[None]]
 
+
 class Outcomes(Protocol):
     """Told what became of the work, by the supervisor (projectmem.py records it)."""
 
