@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState } from "react";
-import { Bot, GitFork, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
+import { Bot, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
+import { AgentPackages } from "../components/AgentPackages";
 import { AgentTemplates } from "../components/AgentTemplates";
 import { useResource, type Resource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
@@ -34,7 +35,7 @@ const WorkflowEditor = lazy(() =>
   import("../components/WorkflowEditor").then((m) => ({ default: m.WorkflowEditor })),
 );
 
-type Tab = "workflows" | "agents";
+type Tab = "workflows" | "agents" | "packages";
 type Props = { providers: Resource<Provider[]> };
 
 export function AgentsView({ providers }: Props) {
@@ -83,9 +84,10 @@ export function AgentsView({ providers }: Props) {
     }
   };
 
-  const tabs: { value: Tab; label: string; count: number; Icon: typeof Bot }[] = [
+  const tabs: { value: Tab; label: string; count?: number; Icon: typeof Bot }[] = [
     { value: "workflows", label: "Workflows", count: flowList.length, Icon: GitFork },
     { value: "agents", label: "Agents", count: agentList.length, Icon: Bot },
+    { value: "packages", label: "Packages", Icon: Package },
   ];
 
   return (
@@ -98,7 +100,7 @@ export function AgentsView({ providers }: Props) {
             whom.
           </p>
         </div>
-        {tab === "agents" ? (
+        {tab === "packages" ? null : tab === "agents" ? (
           <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...BLANK })}>
             <Plus size={16} aria-hidden /> New agent
           </button>
@@ -126,7 +128,8 @@ export function AgentsView({ providers }: Props) {
             className="tabs__tab"
             onClick={() => setTab(value)}
           >
-            <Icon size={15} aria-hidden /> {label} <span className="count">{count}</span>
+            <Icon size={15} aria-hidden /> {label}{" "}
+            {count !== undefined && <span className="count">{count}</span>}
           </button>
         ))}
       </div>
@@ -274,6 +277,20 @@ export function AgentsView({ providers }: Props) {
           {templates.data && templates.data.length > 0 && (
             <AgentTemplates templates={templates.data} onAdded={() => agents.reload()} />
           )}
+        </div>
+      )}
+
+      {tab === "packages" && (
+        <div role="tabpanel" id="panel-packages" aria-labelledby="tab-packages">
+          <AgentPackages
+            agents={agentList}
+            providers={providerList}
+            onChanged={() => {
+              void agents.reload();
+              void workflows.reload();
+              void skills.reload();
+            }}
+          />
         </div>
       )}
 

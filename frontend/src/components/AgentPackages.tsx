@@ -1,0 +1,442 @@
+import { useId, useState } from "react";
+import {
+  CheckCircle2,
+  Download,
+  FlaskConical,
+  Lock,
+  PackagePlus,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  XCircle,
+} from "lucide-react";
+import { api, errorMessage } from "../api/client";
+import type {
+  Agent,
+  PackageEvalResult,
+  PackageInfo,
+  PackagePreview,
+  Provider,
+} from "../api/types";
+import { useResource } from "../hooks/useResource";
+
+type Props = {
+  agents: readonly Agent[];
+  providers: readonly Provider[];
+  /** Called after agents or workflows were added or removed. */
+  onChanged: () => void;
+};
+
+const SIGNATURE_LABEL: Record<PackageInfo["signature"], string> = {
+  valid: "Signed",
+  unsigned: "Not signed",
+  invalid: "Invalid signature",
+  unverifiable: "Signed, but this computer can’t verify it",
+};
+
+/** Install, try, remove and export shareable agent packages. */
+export function AgentPackages({ agents, providers, onChanged }: Props) {
+  const id = useId();
+  const installed = useResource(api.listPackages);
+  const hub = useResource(api.packageHub);
+  const [source, setSource] = useState("");
+  const [preview, setPreview] = useState<PackagePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const review = (input: { source: string } | { document: string }) =>
+    void run(async () => {
+      setPreview(null);
+      setPreview(await api.previewPackage(input));
+    });
+
+  const install = () =>
+    void run(async () => {
+      if (!preview) return;
+      await api.installPackage(preview.document, preview.package.digest);
+      setPreview(null);
+      setSource("");
+      await installed.reload();
+      onChanged();
+    });
+
+  const remove = (name: string) => {
+    if (!window.confirm(`Remove “${name}” and the agents, skills and workflows it added?`)) return;
+    void run(async () => {
+      await api.removePackage(name);
+      await installed.reload();
+      onChanged();
+    });
+  };
+
+  return (
+    <div className="stack">
+      {error && (
+        <div className="notice notice--error" role="alert">
+          <XCircle size={16} aria-hidden /> {error}
+        </div>
+      )}
+
+      <section className="panel stack" aria-labelledby={`${id}-add`}>
+        <h2 className="panel__title" id={`${id}-add`}>
+          Install a package
+        </h2>
+        <form
+          className="package-source"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (source.trim()) review({ source: source.trim() });
+          }}
+        >
+          <label className="field__label" htmlFor={`${id}-source`}>
+            URL or GitHub path
+          </label>
+          <div className="package-source__row">
+            <input
+              id={`${id}-source`}
+              className="input mono"
+              value={source}
+              placeholder="owner/repo:agents/reviewer.agentpkg.json"
+              spellCheck={false}
+              onChange={(e) => setSource(e.target.value)}
+            />
+            <button type="submit" className="btn" disabled={busy || !source.trim()}>
+              {busy ? "Working…" : "Review"}
+            </button>
+          </div>
+          <label className="field__hint" htmlFor={`${id}-file`}>
+            or open a file from this computer
+          </label>
+          <input
+            id={`${id}-file`}
+            type="file"
+            accept=".json,application/json"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void file.text().then((document) => review({ document }));
+            }}
+          />
+        </form>
+
+        {hub.data && hub.data.length > 0 && (
+          <ul className="package-hub" aria-label="Community packages">
+            {hub.data.map((entry) => (
+              <li key={entry.url}>
+                <span>
+                  <strong>{entry.name}</strong> {entry.description}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => review({ source: entry.url })}
+                >
+                  Review
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {preview && (
+          <PackageReview
+            info={preview.package}
+            isBusy={busy}
+            onInstall={install}
+            onCancel={() => setPreview(null)}
+          />
+        )}
+      </section>
+
+      <section aria-labelledby={`${id}-installed`}>
+        <h2 className="section-title" id={`${id}-installed`}>
+          Installed
+        </h2>
+        {installed.loading && !installed.data && <p className="working">Loading packages…</p>}
+        {installed.error && !installed.data && (
+          <div className="notice notice--error" role="alert">
+            <XCircle size={16} aria-hidden /> {installed.error}
+          </div>
+        )}
+        {installed.data?.length === 0 && (
+          <p className="field__hint">
+            No packages yet. A package brings ready-made agents with their skills and tests.
+          </p>
+        )}
+        <ul className="provider-list">
+          {installed.data?.map((pkg) => (
+            <InstalledPackage
+              key={pkg.name}
+              info={pkg}
+              providers={providers}
+              onRemove={() => remove(pkg.name)}
+            />
+          ))}
+        </ul>
+      </section>
+
+      <ExportPackage agents={agents} />
+    </div>
+  );
+}
+
+function PackageReview({
+  info,
+  isBusy,
+  onInstall,
+  onCancel,
+}: {
+  info: PackageInfo;
+  isBusy: boolean;
+  onInstall: () => void;
+  onCancel: () => void;
+}) {
+  const isTrusted = info.signature === "valid";
+  return (
+    <div className="package-review" role="group" aria-label={`Review ${info.name}`}>
+      <p className="package-review__title">
+        <strong>{info.name}</strong> {info.version}
+        {info.author && <span className="field__hint"> by {info.author}</span>}
+      </p>
+      {info.description && <p>{info.description}</p>}
+      <p className="package-review__signature" data-status={info.signature}>
+        {isTrusted ? <ShieldCheck size={15} aria-hidden /> : <ShieldAlert size={15} aria-hidden />}
+        {SIGNATURE_LABEL[info.signature]}
+        {info.fingerprint && <code>{info.fingerprint}</code>}
+      </p>
+      {isTrusted && (
+        <p className="field__hint">
+          A valid signature means this key signed it. Check that the fingerprint is the author’s.
+        </p>
+      )}
+      {info.agents.map((agent) => (
+        <details key={agent.name} className="output" open>
+          <summary>
+            {agent.name} · {agent.role}
+          </summary>
+          <p className="field__hint">Tools this agent can use:</p>
+          <ul className="package-tools">
+            {agent.tools.map((tool) => (
+              <li key={tool.name}>
+                <code>{tool.name}</code>
+                {tool.requires_approval && (
+                  <span className="tag">
+                    <Lock size={11} aria-hidden /> can change things
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="field__hint">
+            The author suggests: files {agent.recommended_permissions.files}, commands{" "}
+            {agent.recommended_permissions.commands}, GitHub {agent.recommended_permissions.github}.
+            Installing does not change your approval settings.
+          </p>
+          <p className="field__hint">Instructions:</p>
+          <pre className="code-block package-text">{agent.instructions || "(none)"}</pre>
+        </details>
+      ))}
+      {info.skills.map((skill) => (
+        <details key={skill.key} className="output">
+          <summary>Skill: {skill.name}</summary>
+          <pre className="code-block package-text">{skill.body}</pre>
+        </details>
+      ))}
+      {info.workflows.length > 0 && (
+        <p className="field__hint">Adds workflows: {info.workflows.map((w) => w.name).join(", ")}</p>
+      )}
+      <div className="package-review__actions">
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={isBusy || info.signature === "invalid"}
+          onClick={onInstall}
+        >
+          <PackagePlus size={15} aria-hidden /> Install
+        </button>
+        <button type="button" className="btn" disabled={isBusy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function InstalledPackage({
+  info,
+  providers,
+  onRemove,
+}: {
+  info: PackageInfo;
+  providers: readonly Provider[];
+  onRemove: () => void;
+}) {
+  const [chosen, setChosen] = useState("");
+  const [isRunning, setRunning] = useState(false);
+  const [results, setResults] = useState<PackageEvalResult[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const target = chosen || providers[0]?.id;
+  const tests = info.agents.reduce((sum, agent) => sum + agent.evals, 0);
+
+  const evaluate = async () => {
+    if (!target) return;
+    setRunning(true);
+    setError(null);
+    setResults(null);
+    try {
+      setResults(await api.runPackageEvals(info.name, target));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <li className="provider-row">
+      <div>
+        <div className="provider-row__name">
+          {info.name} <span className="field__hint">{info.version}</span>
+        </div>
+        <div className="provider-row__meta">
+          <span>{info.agents.map((a) => a.name).join(", ")}</span>
+          <span>{SIGNATURE_LABEL[info.signature]}</span>
+        </div>
+      </div>
+      <div className="provider-row__actions">
+        {tests > 0 && providers.length > 0 && (
+          <>
+            <select
+              className="select"
+              aria-label={`Model to test ${info.name} with`}
+              value={target}
+              onChange={(e) => setChosen(e.target.value)}
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn" disabled={isRunning} onClick={() => void evaluate()}>
+              <FlaskConical size={15} aria-hidden />
+              {isRunning ? "Running…" : `Run ${tests} ${tests === 1 ? "test" : "tests"}`}
+            </button>
+          </>
+        )}
+        <button type="button" className="icon-btn" aria-label={`Remove ${info.name}`} onClick={onRemove}>
+          <Trash2 size={16} aria-hidden />
+        </button>
+      </div>
+      <div className="provider-row__result" aria-live="polite">
+        {error && <div className="notice notice--error">{error}</div>}
+        {results && (
+          <ul className="package-results">
+            {results.map((r) => (
+              <li key={`${r.agent}-${r.name}`} data-passed={r.passed}>
+                {r.passed ? <CheckCircle2 size={15} aria-hidden /> : <XCircle size={15} aria-hidden />}
+                <span>
+                  {r.agent}: {r.name}. {r.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function ExportPackage({ agents }: { agents: readonly Agent[] }) {
+  const id = useId();
+  const [name, setName] = useState("");
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const download = async () => {
+    setError(null);
+    try {
+      const { document: text } = await api.exportPackage(name, chosen);
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = `${name}.agentpkg.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  if (agents.length === 0) return null;
+  return (
+    <section className="panel stack" aria-labelledby={`${id}-export`}>
+      <h2 className="panel__title" id={`${id}-export`}>
+        Share your agents
+      </h2>
+      {error && (
+        <div className="notice notice--error" role="alert">
+          <XCircle size={16} aria-hidden /> {error}
+        </div>
+      )}
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-name`}>
+          Package name
+        </label>
+        <input
+          id={`${id}-name`}
+          className="input"
+          value={name}
+          maxLength={60}
+          placeholder="my-review-team"
+          aria-describedby={`${id}-name-hint`}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <span className="field__hint" id={`${id}-name-hint`}>
+          Lowercase letters, digits, - and _.
+        </span>
+      </div>
+      <fieldset className="check-list">
+        <legend className="field__label">Agents to include, with their skills</legend>
+        {agents.map((agent) => (
+          <label key={agent.id} className="check">
+            <input
+              type="checkbox"
+              checked={chosen.includes(agent.id)}
+              onChange={() =>
+                setChosen((list) =>
+                  list.includes(agent.id) ? list.filter((x) => x !== agent.id) : [...list, agent.id],
+                )
+              }
+            />
+            <span className="check__label">{agent.name}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div>
+        <button
+          type="button"
+          className="btn"
+          disabled={!/^[a-z0-9][a-z0-9_-]*$/.test(name) || chosen.length === 0}
+          onClick={() => void download()}
+        >
+          <Download size={15} aria-hidden /> Export package
+        </button>
+      </div>
+    </section>
+  );
+}

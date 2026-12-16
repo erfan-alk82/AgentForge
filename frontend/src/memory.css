@@ -506,6 +506,72 @@
   overflow-wrap: anywhere;
 }
 
+/* Agent packages. */
+.package-source {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.package-source__row,
+.package-review__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.package-source__row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.package-review {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.package-review__signature {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.package-review__signature code {
+  overflow-wrap: anywhere;
+}
+
+.package-tools,
+.package-hub,
+.package-results {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.package-tools li,
+.package-hub li,
+.package-results li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.package-hub li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.package-text {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* projectmem: approval warnings, MCP preset and the workspace panel. */
 .memory-warnings {
   margin-top: var(--space-3);
