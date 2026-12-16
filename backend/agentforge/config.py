@@ -42,6 +42,8 @@ class Settings:
     skills_repo: str = "affaan-m/ECC"
     skills_ref: str = "main"
     skills_raw_base: str = "https://raw.githubusercontent.com"
+    # Optional community index of agent packages (an https:// URL of a JSON file).
+    packages_index_url: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -85,5 +87,6 @@ class Settings:
             skills_repo=env.get("AGENTFORGE_SKILLS_REPO", defaults.skills_repo),
             skills_ref=env.get("AGENTFORGE_SKILLS_REF", defaults.skills_ref),
             skills_raw_base=env.get("AGENTFORGE_SKILLS_RAW_BASE", defaults.skills_raw_base),
+            packages_index_url=env.get("AGENTFORGE_PACKAGES_INDEX_URL", ""),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

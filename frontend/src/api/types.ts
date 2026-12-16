@@ -300,6 +300,41 @@ export interface ModelParams {
   reasoning_effort?: "low" | "medium" | "high" | null;
 }
 
+export interface PackageInfo {
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  license: string;
+  digest: string;
+  signature: "unsigned" | "valid" | "invalid" | "unverifiable";
+  fingerprint: string | null;
+  changelog: { version: string; notes: string }[];
+  agents: {
+    name: string;
+    role: AgentRole;
+    description: string;
+    instructions: string;
+    tools: { name: string; requires_approval: boolean }[];
+    recommended_permissions: { files: string; commands: string; github: string };
+    evals: number;
+  }[];
+  skills: { key: string; name: string; description: string; body: string }[];
+  workflows: { name: string; steps: number }[];
+}
+
+export interface PackagePreview {
+  package: PackageInfo;
+  document: string;
+}
+
+export interface PackageEvalResult {
+  agent: string;
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
 export interface AgentTestResult {
   ok: boolean;
   latency_ms: number;

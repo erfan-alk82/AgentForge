@@ -16,6 +16,7 @@ from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
+from agentforge.packages_service import PackageService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
@@ -43,6 +44,7 @@ class Services:
     mcp: McpService
     memory: MemoryService
     health: HealthMonitor
+    packages: PackageService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -56,6 +58,7 @@ class Services:
         workspaces = WorkspaceService(storage, settings.default_workspace, settings.workspace_roots)
         mcp = McpService(storage)
         memory = MemoryService(storage, settings.memory_engine)
+        workflows = WorkflowService(storage, agents)
         return cls(
             settings=settings,
             storage=storage,
@@ -67,7 +70,16 @@ class Services:
             mcp=mcp,
             github=github,
             agents=agents,
-            workflows=WorkflowService(storage, agents),
+            workflows=workflows,
+            packages=PackageService(
+                storage,
+                http,
+                providers,
+                agents,
+                workflows,
+                raw_base=settings.skills_raw_base,
+                index_url=settings.packages_index_url,
+            ),
             skills=SkillService(
                 storage,
                 http,

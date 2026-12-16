@@ -34,6 +34,9 @@ import type {
   McpServer,
   McpServerInput,
   McpToolMode,
+  PackageEvalResult,
+  PackageInfo,
+  PackagePreview,
   AgentTestResult,
   ModelParams,
   ProviderHealth,
@@ -164,6 +167,25 @@ export const api = {
 
   listTools: () => request<ToolInfo[]>("/api/v1/tools"),
   listAgents: () => request<Agent[]>("/api/v1/agents"),
+  listPackages: () => request<PackageInfo[]>("/api/v1/packages"),
+  packageHub: () =>
+    request<{ name: string; description: string; url: string }[]>("/api/v1/packages/hub"),
+  previewPackage: (input: { source: string } | { document: string }) =>
+    request<PackagePreview>("/api/v1/packages/preview", json("POST", input)),
+  installPackage: (document: string, digest: string) =>
+    request<PackageInfo>("/api/v1/packages", json("POST", { document, digest })),
+  removePackage: (name: string) =>
+    request<void>(`/api/v1/packages/${encodeURIComponent(name)}`, json("DELETE")),
+  runPackageEvals: (name: string, providerId: string) =>
+    request<PackageEvalResult[]>(
+      `/api/v1/packages/${encodeURIComponent(name)}/evals`,
+      json("POST", { provider_id: providerId }),
+    ),
+  exportPackage: (name: string, agentIds: string[]) =>
+    request<{ document: string }>(
+      "/api/v1/packages/export",
+      json("POST", { name, agent_ids: agentIds }),
+    ),
   tryAgentSettings: (input: {
     provider_id: string;
     prompt: string;
