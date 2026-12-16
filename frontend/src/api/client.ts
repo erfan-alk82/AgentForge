@@ -34,6 +34,8 @@ import type {
   McpServer,
   McpServerInput,
   McpToolMode,
+  AgentTestResult,
+  ModelParams,
   ProjectMemory,
   MonitoringSummary,
   Resources,
@@ -161,6 +163,12 @@ export const api = {
 
   listTools: () => request<ToolInfo[]>("/api/v1/tools"),
   listAgents: () => request<Agent[]>("/api/v1/agents"),
+  tryAgentSettings: (input: {
+    provider_id: string;
+    prompt: string;
+    instructions: string;
+    params: ModelParams;
+  }) => request<AgentTestResult>("/api/v1/agents/test", json("POST", input)),
   agentTemplates: () => request<AgentTemplate[]>("/api/v1/agents/templates"),
   addAgentTemplate: (key: string) =>
     request<AddedTemplate>(`/api/v1/agents/templates/${encodeURIComponent(key)}`, json("POST")),

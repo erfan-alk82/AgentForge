@@ -346,13 +346,16 @@ class RunManager:
                 },
             )
 
+        agent = assignment.agent
         try:
             provider = self._providers.run_provider(
-                assignment.provider, spend or RunSpend(), on_switch
+                assignment.provider,
+                spend or RunSpend(),
+                on_switch,
+                params=agent.params if agent else None,
             )
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc
-        agent = assignment.agent
         configured = (
             tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
         )

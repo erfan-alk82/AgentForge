@@ -4,6 +4,7 @@ import { errorMessage } from "../api/client";
 import type { Agent, AgentInput, AgentRole, Provider, Skill, ToolInfo } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
 import { hasRequirements, NO_REQUIREMENTS, STARTER_REQUIREMENTS } from "../lib/requirements";
+import { AgentModelSettings } from "./AgentModelSettings";
 import { Drawer } from "./Drawer";
 import { ModelRequirementsFields } from "./ModelRequirementsFields";
 
@@ -36,6 +37,7 @@ function toInput(agent: Agent | AgentInput): AgentInput {
     description: agent.description ?? "",
     skills: agent.skills ?? [],
     requirements: agent.requirements ?? NO_REQUIREMENTS,
+    params: agent.params ?? {},
   };
 }
 
@@ -262,6 +264,14 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
               </div>
             </div>
           </section>
+
+          <AgentModelSettings
+            params={draft.params ?? {}}
+            providerId={draft.provider_id}
+            instructions={draft.instructions}
+            providers={providers}
+            onParamsChange={(params) => update({ params })}
+          />
 
           <section className="form-section" aria-labelledby={`${id}-skills`}>
             <h3 className="form-section__title" id={`${id}-skills`}>

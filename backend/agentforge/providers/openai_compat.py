@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from agentforge.models import ModelParams
 from agentforge.providers.base import (
     AssistantTurn,
     Message,
@@ -33,8 +34,10 @@ class OpenAICompatibleProvider:
         model: str,
         api_key: str | None,
         timeout_s: float,
+        params: ModelParams | None = None,
     ) -> None:
         self._client = client
+        self._params = _wire_params(params or ModelParams(), base_url)
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._model = model
         self._api_key = api_key
@@ -44,6 +47,7 @@ class OpenAICompatibleProvider:
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": [_to_wire(message) for message in messages],
+            **self._params,
         }
         if tools:
             payload["tools"] = [_tool_to_wire(tool) for tool in tools]
@@ -61,6 +65,7 @@ class OpenAICompatibleProvider:
             "messages": [_to_wire(message) for message in messages],
             "stream": True,
             "stream_options": {"include_usage": True},
+            **self._params,
         }
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         started = False
@@ -85,6 +90,19 @@ class OpenAICompatibleProvider:
         async for event in events:
             for chunk in stream_chunks(event):
                 yield chunk
+
+
+def _wire_params(params: ModelParams, base_url: str) -> dict[str, Any]:
+    wire: dict[str, Any] = {}
+    if params.temperature is not None:
+        wire["temperature"] = params.temperature
+    if params.max_output_tokens is not None:
+        # OpenAI renamed the field; most compatible servers only know the old name.
+        official = httpx.URL(base_url).host == "api.openai.com"
+        wire["max_completion_tokens" if official else "max_tokens"] = params.max_output_tokens
+    if params.reasoning_effort is not None:
+        wire["reasoning_effort"] = params.reasoning_effort
+    return wire
 
 
 def stream_chunks(event: dict[str, Any]) -> list[StreamChunk]:

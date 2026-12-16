@@ -286,6 +286,24 @@ export interface Agent {
   description: string;
   skills: string[];
   requirements: ModelRequirements;
+  params?: ModelParams;
+}
+
+/** How an agent calls its model. Unset values use the provider's defaults. */
+export interface ModelParams {
+  temperature?: number | null;
+  max_output_tokens?: number | null;
+  context_limit?: number | null;
+  truncation?: "drop_oldest" | "trim_tool_output" | "error";
+  reasoning_effort?: "low" | "medium" | "high" | null;
+}
+
+export interface AgentTestResult {
+  ok: boolean;
+  latency_ms: number;
+  message: string;
+  input_tokens?: number;
+  output_tokens?: number;
 }
 
 /** What an agent needs from its model; used to pick a provider when none is fixed. */

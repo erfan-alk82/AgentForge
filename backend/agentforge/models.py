@@ -172,6 +172,19 @@ class ModelRequirements(BaseModel):
         return self == ModelRequirements()
 
 
+class ModelParams(BaseModel):
+    """How an agent calls its model. Unset values leave the provider's own defaults."""
+
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_output_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
+    # Estimated input tokens per request; None sends the whole conversation.
+    context_limit: int | None = Field(default=None, ge=1024, le=10_000_000)
+    # What to do when a request is over the limit (providers/params.py).
+    truncation: Literal["drop_oldest", "trim_tool_output", "error"] = "drop_oldest"
+    # Sent only to APIs that have the setting (OpenAI-compatible, LiteLLM).
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
+
+
 class AgentRecord(BaseModel):
     id: str
     name: str
@@ -184,6 +197,7 @@ class AgentRecord(BaseModel):
     description: str = ""
     skills: list[str] = Field(default_factory=list)
     requirements: ModelRequirements = Field(default_factory=ModelRequirements)
+    params: ModelParams = Field(default_factory=ModelParams)
 
 
 class RunAgent(BaseModel):

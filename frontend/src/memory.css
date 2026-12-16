@@ -448,6 +448,12 @@
   }
 }
 
+/* Result of an agent's test prompt. */
+.try-result {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* projectmem: approval warnings, MCP preset and the workspace panel. */
 .memory-warnings {
   margin-top: var(--space-3);

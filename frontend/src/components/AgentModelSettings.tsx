@@ -1,0 +1,219 @@
+import { useId, useState } from "react";
+import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
+import { api, errorMessage } from "../api/client";
+import type { AgentTestResult, ModelParams, Provider } from "../api/types";
+
+type Props = {
+  params: ModelParams;
+  /** The agent's fixed provider, if it has one. */
+  providerId: string | null;
+  instructions: string;
+  providers: readonly Provider[];
+  onParamsChange: (params: ModelParams) => void;
+};
+
+const TRUNCATION = [
+  { value: "drop_oldest", label: "Drop the oldest exchanges" },
+  { value: "trim_tool_output", label: "Shorten old tool output first" },
+  { value: "error", label: "Stop with an error" },
+] as const;
+
+const numberOrNull = (text: string): number | null => {
+  if (!text.trim()) return null;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : null;
+};
+
+/** Per-agent model parameters and a prompt to try them with. */
+export function AgentModelSettings(props: Props) {
+  const { params, providers, onParamsChange } = props;
+  const id = useId();
+  const patch = (change: Partial<ModelParams>) => onParamsChange({ ...params, ...change });
+  const numbers = [
+    { key: "temperature", label: "Temperature", min: 0, max: 2, step: 0.1 },
+    { key: "max_output_tokens", label: "Max output tokens", min: 1, max: 1_000_000, step: 1 },
+    { key: "context_limit", label: "Context limit (tokens)", min: 1024, max: 10_000_000, step: 1 },
+  ] as const;
+
+  return (
+    <>
+      <section className="form-section" aria-labelledby={`${id}-params`}>
+        <h3 className="form-section__title" id={`${id}-params`}>
+          Model parameters
+        </h3>
+        <p className="field__hint">Leave a field empty to use the provider’s default.</p>
+        <div className="form-grid">
+          {numbers.map((field) => (
+            <div className="field" key={field.key}>
+              <label className="field__label" htmlFor={`${id}-${field.key}`}>
+                {field.label}
+              </label>
+              <input
+                id={`${id}-${field.key}`}
+                className="input"
+                type="number"
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                placeholder="Default"
+                value={params[field.key] ?? ""}
+                onChange={(e) => patch({ [field.key]: numberOrNull(e.target.value) })}
+              />
+            </div>
+          ))}
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-truncation`}>
+              When over the context limit
+            </label>
+            <select
+              id={`${id}-truncation`}
+              className="select"
+              value={params.truncation ?? "drop_oldest"}
+              disabled={params.context_limit == null}
+              onChange={(e) => patch({ truncation: e.target.value as ModelParams["truncation"] })}
+            >
+              {TRUNCATION.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-effort`}>
+              Reasoning effort
+            </label>
+            <select
+              id={`${id}-effort`}
+              className="select"
+              value={params.reasoning_effort ?? ""}
+              aria-describedby={`${id}-effort-hint`}
+              onChange={(e) =>
+                patch({
+                  reasoning_effort: (e.target.value || null) as ModelParams["reasoning_effort"],
+                })
+              }
+            >
+              <option value="">Default</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+            <span className="field__hint" id={`${id}-effort-hint`}>
+              For OpenAI-compatible and LiteLLM models that support it.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <TryPrompt
+        providers={providers}
+        providerId={props.providerId}
+        instructions={props.instructions}
+        params={params}
+      />
+    </>
+  );
+}
+
+function TryPrompt({
+  providers,
+  providerId,
+  instructions,
+  params,
+}: Pick<Props, "providers" | "providerId" | "instructions" | "params">) {
+  const id = useId();
+  const [chosen, setChosen] = useState("");
+  const [prompt, setPrompt] = useState("Introduce yourself in one sentence.");
+  const [isRunning, setRunning] = useState(false);
+  const [result, setResult] = useState<AgentTestResult | null>(null);
+  const target = providerId ?? (chosen || providers[0]?.id);
+
+  const run = async () => {
+    if (!target) return;
+    setRunning(true);
+    setResult(null);
+    try {
+      setResult(await api.tryAgentSettings({ provider_id: target, prompt, instructions, params }));
+    } catch (err) {
+      setResult({ ok: false, latency_ms: 0, message: errorMessage(err) });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <section className="form-section" aria-labelledby={`${id}-try`}>
+      <h3 className="form-section__title" id={`${id}-try`}>
+        Try these settings
+      </h3>
+      {providers.length === 0 ? (
+        <p className="field__hint">Add an AI provider to try a prompt.</p>
+      ) : (
+        <div className="form-grid">
+          {!providerId && (
+            <div className="field form-grid__full">
+              <label className="field__label" htmlFor={`${id}-provider`}>
+                Try with
+              </label>
+              <select
+                id={`${id}-provider`}
+                className="select"
+                value={target}
+                onChange={(e) => setChosen(e.target.value)}
+              >
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {p.model}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="field form-grid__full">
+            <label className="field__label" htmlFor={`${id}-prompt`}>
+              Test prompt
+            </label>
+            <textarea
+              id={`${id}-prompt`}
+              className="textarea textarea--short"
+              value={prompt}
+              maxLength={4000}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            <span className="field__hint">
+              One model call without tools. It counts against the provider’s budget.
+            </span>
+          </div>
+          <div className="form-grid__full">
+            <button
+              type="button"
+              className="btn"
+              disabled={isRunning || !prompt.trim()}
+              onClick={() => void run()}
+            >
+              {isRunning ? (
+                <Loader2 size={15} className="spin" aria-hidden />
+              ) : (
+                <Play size={15} aria-hidden />
+              )}
+              {isRunning ? "Running…" : "Run test prompt"}
+            </button>
+          </div>
+          <div className="form-grid__full" aria-live="polite">
+            {result && (
+              <div className={`notice ${result.ok ? "notice--ok" : "notice--error"}`}>
+                {result.ok ? <CheckCircle2 size={16} aria-hidden /> : <XCircle size={16} aria-hidden />}
+                <span className="try-result">
+                  {result.message}
+                  {result.ok &&
+                    `\n\n${result.latency_ms} ms · ${result.input_tokens ?? 0} in, ${result.output_tokens ?? 0} out`}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
