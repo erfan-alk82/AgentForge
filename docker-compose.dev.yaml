@@ -1,6 +1,6 @@
 # Development overrides: hot reload for backend and frontend.
 #
-#   docker compose -f compose.yaml -f compose.dev.yaml up --build
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
 #
 # UI (Vite): http://localhost:5173   API docs: http://localhost:8000/docs
 

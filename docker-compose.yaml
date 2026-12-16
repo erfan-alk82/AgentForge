@@ -2,7 +2,7 @@
 #
 #   docker compose up -d --build          # UI on http://localhost:8080
 #   docker compose --profile ollama up -d # also run a local Ollama server
-#   docker compose -f compose.yaml -f compose.dev.yaml up --build   # hot reload
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build   # hot reload
 #
 # Settings come from .env (copy .env.example). Never put API keys in this file:
 # keys are entered in the UI and stored in the agentforge-data volume.
