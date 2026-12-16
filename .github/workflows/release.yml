@@ -1,21 +1,36 @@
-name: Release images
+name: Release
 
-# Push a version tag (e.g. v0.2.0) to publish images to GitHub Container Registry:
-#   ghcr.io/<owner>/agentforge-backend:<version>
-#   ghcr.io/<owner>/agentforge-frontend:<version>
+# Push a version tag (e.g. v0.2.0). See docs/releasing.md for the checklist.
+#   - images: ghcr.io/<owner>/agentforge-{backend,frontend}:<version>, with provenance
+#   - wheels: agentforge-core for Linux, Windows and macOS, attached to the GitHub release
+#   - SHA256SUMS for the attached files, and signed build attestations for everything
 on:
   push:
     tags: ["v*.*.*"]
-  workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
-    name: Publish ${{ matrix.image }}
+  verify:
+    name: Versions match the tag
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/check_version.py "${GITHUB_REF_NAME}"
+
+  images:
+    name: Publish ${{ matrix.image }}
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
     strategy:
       matrix:
         include:
@@ -41,7 +56,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha
-      - uses: docker/build-push-action@v7
+      - id: push
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -55,3 +71,43 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Sign the image (build provenance attestation)
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/agentforge-${{ matrix.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  wheels:
+    name: Wheels
+    needs: verify
+    uses: ./.github/workflows/install.yml
+
+  github-release:
+    name: GitHub release
+    needs: [images, wheels]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- *.whl > SHA256SUMS
+      - name: Sign the wheels (build provenance attestation)
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/*.whl
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*.whl dist/SHA256SUMS
+          --draft --verify-tag --title "AgentForge $GITHUB_REF_NAME" --generate-notes
