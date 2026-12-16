@@ -18,6 +18,7 @@ from agentforge.model_selection import select
 from agentforge.models import (
     AgentRecord,
     AgentRole,
+    ModelParams,
     ModelRequirements,
     ProviderRecord,
     RunAgent,
@@ -50,6 +51,7 @@ class AgentInput:
     description: str = ""
     skills: list[str] = field(default_factory=list)
     requirements: ModelRequirements = field(default_factory=ModelRequirements)
+    params: ModelParams = field(default_factory=ModelParams)
 
 
 @dataclass(frozen=True)
@@ -257,5 +259,6 @@ class AgentService:
             description=data.description,
             skills=list(dict.fromkeys(data.skills)),
             requirements=data.requirements,
+            params=data.params,
         )
         return await self._storage.save_agent(record)

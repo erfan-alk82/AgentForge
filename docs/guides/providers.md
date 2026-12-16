@@ -131,3 +131,19 @@ page before relying on them, or enter your own prices on the provider.
 Edit `provider_registry.json` and run `uv run pytest tests/test_provider_registry.py`. Every
 model must name a vendor listed under `vendors`, and that vendor needs a `prices_as_of` date.
 Only add values the vendor documents.
+
+## Model settings per agent
+
+Open an agent under **Agents & workflows** to set how it calls its model. Empty fields
+use the provider's defaults.
+
+| Setting | Effect |
+| --- | --- |
+| Temperature | Sent as-is (0-2). Anthropic accepts 0-1, so higher values are clamped. |
+| Max output tokens | `max_tokens` (`max_completion_tokens` on api.openai.com). |
+| Context limit | Upper bound for a request, estimated at about 4 characters per token. |
+| When over the limit | Drop the oldest exchanges, shorten old tool output first, or stop. The task itself and the latest exchange are never dropped. |
+| Reasoning effort | Sent to OpenAI-compatible and LiteLLM models. Not sent to Anthropic. |
+
+**Run test prompt** makes one call without tools using the settings on screen, saved or
+not. It counts against the provider's budget.

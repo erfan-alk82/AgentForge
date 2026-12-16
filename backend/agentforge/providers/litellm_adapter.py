@@ -18,6 +18,7 @@ import importlib.util
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
+from agentforge.models import ModelParams
 from agentforge.providers.base import (
     MAX_ERROR_DETAIL_CHARS,
     AssistantTurn,
@@ -65,7 +66,9 @@ class LiteLLMProvider:
         base_url: str,
         timeout_s: float,
         completion: Completion | None = None,
+        params: ModelParams | None = None,
     ) -> None:
+        self._params = params or ModelParams()
         self._model = model
         self._api_key = api_key
         self._base_url = base_url
@@ -105,6 +108,14 @@ class LiteLLMProvider:
             kwargs["api_key"] = self._api_key
         if self._base_url:
             kwargs["api_base"] = self._base_url
+        chosen = {
+            "temperature": self._params.temperature,
+            "max_tokens": self._params.max_output_tokens,
+            "reasoning_effort": self._params.reasoning_effort,
+        }
+        kwargs.update({key: value for key, value in chosen.items() if value is not None})
+        if self._params.reasoning_effort is not None:
+            kwargs["drop_params"] = True  # not every model behind LiteLLM has this setting
         return kwargs
 
     async def _call(self, kwargs: dict[str, Any]) -> Any:

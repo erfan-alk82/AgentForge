@@ -12,6 +12,8 @@ from agentforge.agent.tools import TOOLS
 from agentforge.api.schemas import (
     AgentIn,
     AgentOut,
+    AgentTestIn,
+    AgentTestOut,
     ApprovalDecision,
     ApprovalOut,
     BatchDecision,
@@ -346,6 +348,15 @@ async def create_agent(body: AgentIn, services: ServicesDep) -> AgentOut:
 @router.put("/api/v1/agents/{agent_id}", response_model=AgentOut)
 async def update_agent(agent_id: str, body: AgentIn, services: ServicesDep) -> AgentOut:
     return AgentOut.from_record(await services.agents.update(agent_id, body.to_input()))
+
+
+@router.post("/api/v1/agents/test", response_model=AgentTestOut)
+async def test_agent_settings(body: AgentTestIn, services: ServicesDep) -> AgentTestOut:
+    """Try a prompt with an agent's (possibly unsaved) model settings. No tools are offered."""
+    result = await services.providers.try_prompt(
+        body.provider_id, body.prompt, body.instructions, body.params
+    )
+    return AgentTestOut(**vars(result))
 
 
 @router.delete("/api/v1/agents/{agent_id}", status_code=204)

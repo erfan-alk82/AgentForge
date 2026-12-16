@@ -13,6 +13,7 @@ from agentforge.budgets import BudgetGuard, GuardedProvider, RunSpend
 from agentforge.errors import AppError, NotFoundError
 from agentforge.models import (
     ModelCapabilities,
+    ModelParams,
     ProviderKind,
     ProviderLimits,
     ProviderRecord,
@@ -20,12 +21,23 @@ from agentforge.models import (
 )
 from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
+from agentforge.providers.params import ContextLimitedProvider
 from agentforge.quota import FallbackProvider, OnSwitch
 from agentforge.storage import Storage
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 TEST_PROMPT = "Reply with the single word: OK"
 MAX_TEST_REPLY_CHARS = 200
+MAX_TRY_REPLY_CHARS = 8000
+
+
+@dataclass(frozen=True)
+class PromptResult:
+    ok: bool
+    latency_ms: int
+    message: str
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -132,18 +144,28 @@ class ProviderService:
         return GuardedProvider(self._raw_provider(record), record, self.guard, run)
 
     def run_provider(
-        self, record: ProviderRecord, run: RunSpend, on_switch: OnSwitch | None = None
+        self,
+        record: ProviderRecord,
+        run: RunSpend,
+        on_switch: OnSwitch | None = None,
+        *,
+        params: ModelParams | None = None,
     ) -> ChatProvider:
-        """Like chat_provider, but moves to the provider's fallback when a quota runs out."""
-        return FallbackProvider(
-            record,
-            lambda current: self.chat_provider(current, run),
-            self._storage.get_provider,
-            on_switch,
-        )
+        """An agent's client: its parameters, budgets and fallbacks."""
 
-    def _raw_provider(self, record: ProviderRecord) -> ChatProvider:
-        return build_provider(record, self._client, timeout_s=self._timeout_s)
+        def make(current: ProviderRecord) -> ChatProvider:
+            raw = self._raw_provider(current, params)
+            guarded: ChatProvider = GuardedProvider(raw, current, self.guard, run)
+            if params is not None and params.context_limit is not None:
+                return ContextLimitedProvider(guarded, params)
+            return guarded
+
+        return FallbackProvider(record, make, self._storage.get_provider, on_switch)
+
+    def _raw_provider(
+        self, record: ProviderRecord, params: ModelParams | None = None
+    ) -> ChatProvider:
+        return build_provider(record, self._client, timeout_s=self._timeout_s, params=params)
 
     async def test(self, provider_id: str) -> ConnectionTestResult:
         record = await self.get(provider_id)
@@ -158,6 +180,31 @@ class ProviderService:
             return ConnectionTestResult(False, _elapsed_ms(started), message)
         reply = turn.text.strip()[:MAX_TEST_REPLY_CHARS] or "(empty reply)"
         return ConnectionTestResult(True, _elapsed_ms(started), f"Model replied: {reply}")
+
+    async def try_prompt(
+        self, provider_id: str, prompt: str, instructions: str, params: ModelParams
+    ) -> PromptResult:
+        """One tool-less call with the given settings, counted against the provider's budgets."""
+        record = await self.get(provider_id)
+        messages = [Message(role="user", content=prompt)]
+        if instructions:
+            messages.insert(0, Message(role="system", content=instructions))
+        client = self.run_provider(
+            record.model_copy(update={"fallback_provider_id": None}), RunSpend(), params=params
+        )
+        started = time.perf_counter()
+        try:
+            turn = await client.chat(messages, [])
+        except ProviderError as exc:
+            message = exc.message + self._loopback_hint(record.base_url)
+            return PromptResult(False, _elapsed_ms(started), message)
+        return PromptResult(
+            True,
+            _elapsed_ms(started),
+            turn.text.strip()[:MAX_TRY_REPLY_CHARS] or "(empty reply)",
+            turn.usage.input_tokens,
+            turn.usage.output_tokens,
+        )
 
     def _loopback_hint(self, base_url: str) -> str:
         host = urlsplit(base_url).hostname or ""

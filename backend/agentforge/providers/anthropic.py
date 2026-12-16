@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from agentforge.models import ModelParams
 from agentforge.providers.base import (
     AssistantTurn,
     Message,
@@ -32,6 +33,7 @@ class AnthropicProvider:
         model: str,
         api_key: str | None,
         timeout_s: float,
+        params: ModelParams | None = None,
     ) -> None:
         if not api_key:
             raise ProviderError("provider_auth", "Anthropic requires an API key.")
@@ -40,12 +42,17 @@ class AnthropicProvider:
         self._model = model
         self._api_key = api_key
         self._timeout_s = timeout_s
+        params = params or ModelParams()
+        self._params: dict[str, Any] = {"max_tokens": params.max_output_tokens or MAX_OUTPUT_TOKENS}
+        if params.temperature is not None:
+            # The Messages API accepts 0 to 1. Reasoning effort has no equivalent here.
+            self._params["temperature"] = min(params.temperature, 1.0)
 
     async def chat(self, messages: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
         system = "\n\n".join(m.content for m in messages if m.role == "system")
         payload: dict[str, Any] = {
             "model": self._model,
-            "max_tokens": MAX_OUTPUT_TOKENS,
+            **self._params,
             "messages": _to_wire(messages),
         }
         if system:
@@ -66,7 +73,7 @@ class AnthropicProvider:
         system = "\n\n".join(m.content for m in messages if m.role == "system")
         payload: dict[str, Any] = {
             "model": self._model,
-            "max_tokens": MAX_OUTPUT_TOKENS,
+            **self._params,
             "messages": _to_wire(messages),
             "stream": True,
         }

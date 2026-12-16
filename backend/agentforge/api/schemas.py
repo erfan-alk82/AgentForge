@@ -15,6 +15,7 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     ModelCapabilities,
+    ModelParams,
     ModelRequirements,
     Permissions,
     ProviderKind,
@@ -370,6 +371,7 @@ class AgentIn(BaseModel):
     description: str = Field(default="", max_length=300)
     skills: list[str] = Field(default_factory=list, max_length=12)
     requirements: ModelRequirements = Field(default_factory=ModelRequirements)
+    params: ModelParams = Field(default_factory=ModelParams)
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -382,6 +384,7 @@ class AgentIn(BaseModel):
             self.description,
             self.skills,
             self.requirements,
+            self.params,
         )
 
 
@@ -397,10 +400,26 @@ class AgentOut(BaseModel):
     description: str
     skills: list[str]
     requirements: ModelRequirements
+    params: ModelParams
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:
         return cls(**record.model_dump())
+
+
+class AgentTestIn(BaseModel):
+    provider_id: str = Field(min_length=1, max_length=64)
+    prompt: str = Field(min_length=1, max_length=4000)
+    instructions: str = Field(default="", max_length=4000)
+    params: ModelParams = Field(default_factory=ModelParams)
+
+
+class AgentTestOut(BaseModel):
+    ok: bool
+    latency_ms: int
+    message: str
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class TeamOut(BaseModel):

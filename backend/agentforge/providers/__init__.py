@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from agentforge.models import ProviderKind, ProviderRecord
+from agentforge.models import ModelParams, ProviderKind, ProviderRecord
 from agentforge.providers.anthropic import AnthropicProvider
 from agentforge.providers.base import (
     AssistantTurn,
@@ -31,13 +31,18 @@ __all__ = [
 
 
 def build_provider(
-    record: ProviderRecord, client: httpx.AsyncClient, *, timeout_s: float
+    record: ProviderRecord,
+    client: httpx.AsyncClient,
+    *,
+    timeout_s: float,
+    params: ModelParams | None = None,
 ) -> ChatProvider:
     options = {
         "base_url": record.base_url,
         "model": record.model,
         "api_key": record.api_key,
         "timeout_s": timeout_s,
+        "params": params,
     }
     if record.kind is ProviderKind.LITELLM:
         return LiteLLMProvider(**options)  # type: ignore[arg-type]
