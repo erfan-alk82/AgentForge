@@ -34,6 +34,7 @@ import type {
   McpServer,
   McpServerInput,
   McpToolMode,
+  ProjectMemory,
   MonitoringSummary,
   Resources,
   Run,
@@ -226,6 +227,14 @@ export const api = {
     request<McpServer>(`/api/v1/mcp/servers/${id}/discover`, json("POST")),
   setMcpToolModes: (id: string, modes: Record<string, McpToolMode>) =>
     request<McpServer>(`/api/v1/mcp/servers/${id}/tools`, json("PUT", { modes })),
+  setMcpToolReadOnly: (id: string, readOnly: Record<string, boolean>) =>
+    request<McpServer>(`/api/v1/mcp/servers/${id}/tools`, json("PUT", { read_only: readOnly })),
+  projectmemPreset: () => request<{ available: boolean }>("/api/v1/mcp/presets/projectmem"),
+  addProjectmemPreset: () => request<McpServer>("/api/v1/mcp/presets/projectmem", json("POST")),
+  projectMemory: (workspaceId: string) =>
+    request<ProjectMemory>(`/api/v1/workspaces/${workspaceId}/projectmem`),
+  initProjectMemory: (workspaceId: string) =>
+    request<ProjectMemory>(`/api/v1/workspaces/${workspaceId}/projectmem`, json("POST")),
 
   monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
   resources: () => request<Resources>("/api/v1/monitoring/resources"),

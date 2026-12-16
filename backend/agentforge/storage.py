@@ -173,7 +173,8 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     tools TEXT NOT NULL DEFAULT '[]',
     last_error TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    record_outcomes INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
@@ -210,6 +211,7 @@ COLUMN_MIGRATIONS = (
     ("providers", "limits", "TEXT NOT NULL DEFAULT '{}'"),
     ("providers", "fallback_provider_id", "TEXT"),
     ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+    ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 INTERRUPTED = "Interrupted by server restart."
@@ -813,7 +815,9 @@ class Storage:
 
     async def save_mcp_server(self, server: McpServerRecord) -> McpServerRecord:
         await self._run(
-            "INSERT OR REPLACE INTO mcp_servers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO mcp_servers (id, name, command, args, env, enabled, tools,"
+            " last_error, created_at, updated_at, record_outcomes)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 server.id,
                 server.name,
@@ -825,6 +829,7 @@ class Storage:
                 server.last_error,
                 server.created_at.isoformat(),
                 server.updated_at.isoformat(),
+                int(server.record_outcomes),
             ),
         )
         return server
@@ -914,6 +919,7 @@ def _mcp_record(row: sqlite3.Row) -> McpServerRecord:
     for key in ("args", "env", "tools"):
         data[key] = json.loads(data[key])
     data["enabled"] = bool(data["enabled"])
+    data["record_outcomes"] = bool(data["record_outcomes"])
     return McpServerRecord(**data)
 
 

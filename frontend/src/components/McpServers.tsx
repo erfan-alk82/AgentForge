@@ -1,10 +1,22 @@
 import { useId, useState } from "react";
-import { AlertTriangle, Pencil, Plug, Plus, RefreshCw, Trash2, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  BookMarked,
+  Pencil,
+  Plug,
+  Plus,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { McpServer, McpServerInput, McpToolMode } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { McpServerForm } from "./McpServerForm";
 import { Switch } from "./Switch";
+
+const PRESET = "projectmem";
+const CMD = "uv pip install projectmem==0.3.7";
 
 const MODES: { mode: McpToolMode; label: string; hint: string }[] = [
   { mode: "off", label: "Off", hint: "Agents never see this tool" },
@@ -16,6 +28,7 @@ const MODES: { mode: McpToolMode; label: string; hint: string }[] = [
 export function McpServers() {
   const id = useId();
   const servers = useResource(api.listMcpServers);
+  const preset = useResource(api.projectmemPreset);
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [isFormOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -63,7 +76,20 @@ export function McpServers() {
       }),
     );
 
+  const recordOutcomes = (server: McpServer, record: boolean) =>
+    void act(server.id, () =>
+      api.updateMcpServer(server.id, {
+        name: server.name,
+        command: server.command,
+        args: server.args,
+        env: Object.fromEntries(server.env_names.map((n) => [n, null])),
+        enabled: server.enabled,
+        record_outcomes: record,
+      }),
+    );
+
   const list = servers.data ?? [];
+  const hasPreset = list.some((s) => s.name.toLowerCase() === PRESET);
   return (
     <section className="panel stack" aria-labelledby={`${id}-mcp`}>
       <div className="integration__head">
@@ -77,8 +103,37 @@ export function McpServers() {
       </div>
       <p className="page__lede">
         Give agents tools from Model Context Protocol servers. Every tool starts off; turn on only
-        what you trust. Only executors get these tools — planners and reviewers stay read-only.
+        what you trust. Executors get every tool you turn on; planners and reviewers get only the
+        ones you also mark read-only.
       </p>
+
+      {servers.data && !hasPreset && preset.data && (
+        <div className="mcp-preset">
+          <BookMarked size={18} aria-hidden />
+          <div className="mcp-preset__text">
+            <strong>Project memory with projectmem</strong>
+            <span className="field__hint" id={`${id}-preset-hint`}>
+              {preset.data.available ? (
+                "Agents learn what already failed in a folder. Read tools run on Auto, write tools on Ask."
+              ) : (
+                <>
+                  Not installed. Run <code>{CMD}</code> in{" "}
+                  <code>backend/</code>, then restart AgentForge.
+                </>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            disabled={!preset.data.available || busy === PRESET}
+            aria-describedby={`${id}-preset-hint`}
+            onClick={() => void act(PRESET, api.addProjectmemPreset)}
+          >
+            {busy === PRESET ? "Adding…" : "Add projectmem"}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="notice notice--error" role="alert">
@@ -181,9 +236,39 @@ export function McpServers() {
                         {label}
                       </label>
                     ))}
+                    <label
+                      className="mcp__read-only"
+                      title="Also give this tool to planners and reviewers. Mark only tools that change nothing."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={tool.read_only}
+                        disabled={busy === server.id}
+                        onChange={(e) =>
+                          void act(server.id, () =>
+                            api.setMcpToolReadOnly(server.id, { [tool.name]: e.target.checked }),
+                          )
+                        }
+                      />
+                      Read-only
+                    </label>
                   </div>
                 </fieldset>
               ))}
+            </div>
+          )}
+          {(server.record_outcomes || server.tools.some((t) => t.name === "record_fix")) && (
+            <div className="mcp__record">
+              <Switch
+                label="Record task outcomes"
+                isChecked={server.record_outcomes}
+                isDisabled={busy === server.id}
+                onChange={(record) => recordOutcomes(server, record)}
+              />
+              <span className="field__hint">
+                Saves reviewer send-backs, approved results and your rejection notes to this
+                server. Each write follows its tool’s setting above, so Ask still asks.
+              </span>
             </div>
           )}
         </article>

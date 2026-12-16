@@ -3,6 +3,7 @@ import { Check, ExternalLink, ShieldAlert, ShieldCheck, X, XCircle } from "lucid
 import { api, errorMessage } from "../api/client";
 import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
+import { MemoryWarnings } from "../components/MemoryWarnings";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { batchSummary, describeRequest, liveSelection, moveIndex } from "../lib/approvals";
@@ -297,6 +298,7 @@ function InboxRow(props: RowProps) {
           </span>
           <time dateTime={item.created_at}>{relativeTime(item.created_at)}</time>
         </p>
+        <MemoryWarnings warnings={item.warnings ?? []} />
         <RequestDetail item={item} isOpen={isOpen} />
       </div>
       <div className="inbox__actions">

@@ -23,8 +23,9 @@ import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { firstLine, formatBytes, relativeTime, STATUS_LABEL } from "../lib/format";
 import { Drawer } from "./Drawer";
+import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
 
-type Tab = "overview" | "files" | "tasks";
+type Tab = "overview" | "files" | "tasks" | "memory";
 const TOP_TYPES = 6;
 const FIND_DELAY_MS = 250;
 
@@ -49,6 +50,7 @@ export function WorkspaceDetail({ workspace }: Props) {
     { value: "overview", label: "Overview" },
     { value: "files", label: "Files" },
     { value: "tasks", label: `Tasks${overview.data ? ` (${overview.data.run_count})` : ""}` },
+    { value: "memory", label: "Project memory" },
   ];
 
   return (
@@ -98,6 +100,7 @@ export function WorkspaceDetail({ workspace }: Props) {
         {tab === "overview" && <OverviewPanel overview={overview.data} loading={overview.loading} />}
         {tab === "files" && <FilesPanel workspace={workspace} />}
         {tab === "tasks" && <TasksPanel overview={overview.data} />}
+        {tab === "memory" && <ProjectMemoryPanel key={workspace.id} workspace={workspace} />}
       </div>
     </section>
   );

@@ -155,7 +155,8 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
           aria-describedby={`${id}-args-hint`}
         />
         <span className="field__hint" id={`${id}-args-hint`}>
-          One per line. Changing the command or arguments clears the discovered tools.
+          One per line. Changing the command or arguments clears the discovered tools. Write{" "}
+          <code>{"{workspace}"}</code> where the server needs the task’s folder.
         </span>
       </div>
       <div className="field">

@@ -4,22 +4,28 @@ Permissions are explicit at every level (see docs/guides/mcp.md):
 - a server runs only when it is enabled;
 - each discovered tool starts "off"; the user sets it to "ask" or "auto";
 - "ask" tools wait for approval like file changes; "auto" tools run without
-  asking; only executors get MCP tools (planners and reviewers stay read-only);
+  asking; executors get every enabled MCP tool, planners and reviewers only
+  the ones the user also marked "read-only";
+- "{workspace}" in a server's arguments or environment values becomes the task's
+  folder, and such a server is started in that folder;
 - environment values (tokens) are stored like API keys: never returned to the
   browser, never placed in prompts, and scrubbed from error messages.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
+import tempfile
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.tool_base import Tool
 from agentforge.errors import AppError, NotFoundError
-from agentforge.mcp_client import McpClient, McpError
+from agentforge.mcp_client import CALL_TIMEOUT_S, McpClient, McpError
 from agentforge.models import McpServerRecord, McpToolMode, McpToolRecord, utcnow
 from agentforge.storage import Storage
 
@@ -27,6 +33,36 @@ ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 TOOL_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
 MAX_TOOL_NAME = 64
 MAX_ERROR_CHARS = 300
+WORKSPACE_PLACEHOLDER = "{workspace}"
+
+
+def uses_workspace(server: McpServerRecord) -> bool:
+    values = [*server.args, *server.env.values()]
+    return any(WORKSPACE_PLACEHOLDER in value for value in values)
+
+
+def client_for(server: McpServerRecord, workspace: Path) -> McpClient:
+    """A client for `server`, with "{workspace}" resolved to `workspace`."""
+    if not uses_workspace(server):
+        return McpClient(server.command, server.args, server.env)
+
+    def fill(value: str) -> str:
+        return value.replace(WORKSPACE_PLACEHOLDER, str(workspace))
+
+    return McpClient(
+        server.command,
+        [fill(arg) for arg in server.args],
+        {name: fill(value) for name, value in server.env.items()},
+        cwd=str(workspace),
+    )
+
+
+def secrets_of(server: McpServerRecord, workspace: Path | None = None) -> list[str]:
+    """Values to scrub from messages. A value that is only the placeholder is not a secret."""
+    values = [v for v in server.env.values() if v != WORKSPACE_PLACEHOLDER]
+    if workspace is not None:
+        values += [v.replace(WORKSPACE_PLACEHOLDER, str(workspace)) for v in values]
+    return values
 
 
 @dataclass(frozen=True)
@@ -37,6 +73,8 @@ class McpServerInput:
     # Name -> value; None keeps the stored value (values are never sent back).
     env: dict[str, str | None]
     enabled: bool = True
+    # None keeps the stored choice.
+    record_outcomes: bool | None = None
 
 
 def scrub(text: str, secrets: list[str]) -> str:
@@ -75,6 +113,7 @@ class McpService:
             args=data.args,
             env=_merge_env({}, data.env),
             enabled=data.enabled,
+            record_outcomes=bool(data.record_outcomes),
             created_at=now,
             updated_at=now,
         )
@@ -91,6 +130,9 @@ class McpService:
                 "args": data.args,
                 "env": _merge_env(current.env, data.env),
                 "enabled": data.enabled,
+                "record_outcomes": current.record_outcomes
+                if data.record_outcomes is None
+                else data.record_outcomes,
                 # A different program may offer different tools: discover again.
                 "tools": [] if changed_launch else current.tools,
                 "updated_at": utcnow(),
@@ -105,28 +147,35 @@ class McpService:
     async def discover(self, server_id: str) -> McpServerRecord:
         """Start the server, list its tools, stop it. Known tools keep their mode."""
         server = await self.get(server_id)
-        client = McpClient(server.command, server.args, server.env)
-        try:
-            await client.start()
-            found = await client.list_tools()
-        except McpError as exc:
-            failed = server.model_copy(
-                update={
-                    "last_error": scrub(str(exc), list(server.env.values())),
-                    "updated_at": utcnow(),
-                }
-            )
-            await self._storage.save_mcp_server(failed)
-            raise AppError("mcp_discover_failed", failed.last_error or "Discovery failed.") from exc
-        finally:
-            await client.close()
-        modes = {tool.name: tool.mode for tool in server.tools}
+        # There is no task yet, so a "{workspace}" server is listed in an empty folder.
+        with tempfile.TemporaryDirectory(
+            prefix="agentforge-mcp-", ignore_cleanup_errors=True
+        ) as scratch:
+            client = client_for(server, Path(scratch))
+            try:
+                await client.start()
+                found = await client.list_tools()
+            except McpError as exc:
+                failed = server.model_copy(
+                    update={
+                        "last_error": scrub(str(exc), secrets_of(server, Path(scratch))),
+                        "updated_at": utcnow(),
+                    }
+                )
+                await self._storage.save_mcp_server(failed)
+                raise AppError(
+                    "mcp_discover_failed", failed.last_error or "Discovery failed."
+                ) from exc
+            finally:
+                await client.close()
+        known = {tool.name: tool for tool in server.tools}
         tools = [
             McpToolRecord(
                 name=t.name,
                 description=t.description,
                 input_schema=t.input_schema,
-                mode=modes.get(t.name, "off"),
+                mode=known[t.name].mode if t.name in known else "off",
+                read_only=known[t.name].read_only if t.name in known else False,
             )
             for t in found
         ]
@@ -135,24 +184,38 @@ class McpService:
         )
         return await self._storage.save_mcp_server(updated)
 
-    async def set_modes(self, server_id: str, modes: dict[str, McpToolMode]) -> McpServerRecord:
+    async def set_modes(
+        self,
+        server_id: str,
+        modes: dict[str, McpToolMode],
+        read_only: dict[str, bool] | None = None,
+    ) -> McpServerRecord:
         server = await self.get(server_id)
+        flags = read_only or {}
         known = {tool.name for tool in server.tools}
-        unknown = sorted(set(modes) - known)
+        unknown = sorted((set(modes) | set(flags)) - known)
         if unknown:
             raise AppError(
                 "mcp_unknown_tools", f"Unknown tools: {', '.join(unknown)}. Discover first."
             )
-        tools = [t.model_copy(update={"mode": modes.get(t.name, t.mode)}) for t in server.tools]
+        tools = [
+            t.model_copy(
+                update={
+                    "mode": modes.get(t.name, t.mode),
+                    "read_only": flags.get(t.name, t.read_only),
+                }
+            )
+            for t in server.tools
+        ]
         updated = server.model_copy(update={"tools": tools, "updated_at": utcnow()})
         return await self._storage.save_mcp_server(updated)
 
-    async def toolkit(self) -> McpToolkit:
-        """Tools for one run from enabled servers; servers start on first use."""
+    async def toolkit(self, workspace: Path) -> McpToolkit:
+        """Tools for one run in `workspace`, from enabled servers; servers start on first use."""
         servers = [
             s for s in await self.list() if s.enabled and any(t.mode != "off" for t in s.tools)
         ]
-        return McpToolkit(servers)
+        return McpToolkit(servers, workspace)
 
     async def _check_name(self, name: str, own_id: str | None) -> None:
         # Tool names are mcp_<server>_<tool>, so two servers may not share a name.
@@ -177,9 +240,36 @@ def _merge_env(current: dict[str, str], incoming: dict[str, str | None]) -> dict
 class McpToolkit:
     """The MCP tools of one run, with the server processes it started."""
 
-    def __init__(self, servers: list[McpServerRecord]) -> None:
+    def __init__(self, servers: list[McpServerRecord], workspace: Path) -> None:
         self._servers = {s.id: s for s in servers}
+        self._workspace = workspace
         self._clients: dict[str, McpClient] = {}
+        self._starting = asyncio.Lock()  # parallel agents share one process per server
+
+    @property
+    def servers(self) -> tuple[McpServerRecord, ...]:
+        return tuple(self._servers.values())
+
+    @property
+    def recording_servers(self) -> tuple[McpServerRecord, ...]:
+        return tuple(s for s in self._servers.values() if s.record_outcomes)
+
+    async def call(
+        self,
+        server: McpServerRecord,
+        tool: str,
+        args: dict[str, Any],
+        *,
+        timeout_s: float = CALL_TIMEOUT_S,
+    ) -> tuple[bool, str]:
+        """Call one tool; returns (ok, text) with secrets scrubbed from failures."""
+        secrets = secrets_of(server, self._workspace)
+        try:
+            client = await self._client(server)
+            ok, text = await client.call_tool(tool, args, timeout_s=timeout_s)
+        except McpError as exc:
+            return False, scrub(str(exc), secrets)
+        return ok, text if ok else scrub(text, secrets)
 
     @property
     def tools(self) -> tuple[Tool, ...]:
@@ -205,14 +295,9 @@ class McpToolkit:
         async def handler(_workspace: Any, args: dict[str, Any]) -> str:
             if "_invalid_json" in args:
                 raise WorkspaceError("Tool arguments were not valid JSON.")
-            secrets = list(server.env.values())
-            try:
-                client = await self._client(server)
-                ok, text = await client.call_tool(tool.name, args)
-            except McpError as exc:
-                raise WorkspaceError(scrub(str(exc), secrets)) from exc
+            ok, text = await self.call(server, tool.name, args)
             if not ok:
-                raise WorkspaceError(scrub(text, secrets))
+                raise WorkspaceError(text)
             return text
 
         schema = (
@@ -226,12 +311,18 @@ class McpToolkit:
             handler=handler,
             integration="mcp",
             auto_approve=tool.mode == "auto",
+            read_only=tool.read_only,
         )
 
     async def _client(self, server: McpServerRecord) -> McpClient:
-        client = self._clients.get(server.id)
-        if client is None:
-            client = McpClient(server.command, server.args, server.env)
-            await client.start()
-            self._clients[server.id] = client
-        return client
+        async with self._starting:
+            client = self._clients.get(server.id)
+            if client is None:
+                client = client_for(server, self._workspace)
+                try:
+                    await client.start()
+                except BaseException:
+                    await client.close()
+                    raise
+                self._clients[server.id] = client
+            return client

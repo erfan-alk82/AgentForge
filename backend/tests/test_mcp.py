@@ -81,7 +81,7 @@ async def test_discovered_tools_start_off_and_keep_their_modes(service: McpServi
     server_id = await _discovered(service)
     server = await service.get(server_id)
     assert {t.name: t.mode for t in server.tools} == {"echo": "off", "leak": "off"}
-    assert (await service.toolkit()).tools == ()
+    assert (await service.toolkit(Path.cwd())).tools == ()
 
     await service.set_modes(server_id, {"echo": "auto", "leak": "ask"})
     again = await service.discover(server_id)
@@ -93,7 +93,7 @@ async def test_discovered_tools_start_off_and_keep_their_modes(service: McpServi
 @pytest.mark.anyio
 async def test_toolkit_runs_tools_and_scrubs_secrets(service: McpService) -> None:
     await _discovered(service, {"echo": "auto", "leak": "ask"})
-    toolkit = await service.toolkit()
+    toolkit = await service.toolkit(Path.cwd())
     try:
         tools = {t.name: t for t in toolkit.tools}
         echo, leak = tools["mcp_fake_echo"], tools["mcp_fake_leak"]
@@ -109,7 +109,7 @@ async def test_toolkit_runs_tools_and_scrubs_secrets(service: McpService) -> Non
 @pytest.mark.anyio
 async def test_mcp_tools_follow_their_own_mode(service: McpService) -> None:
     await _discovered(service, {"echo": "auto", "leak": "ask"})
-    toolkit = await service.toolkit()
+    toolkit = await service.toolkit(Path.cwd())
     tools = {t.name: t for t in toolkit.tools}
     everything_off = Permissions(files="off", commands="off", github="off")
     assert len(allowed(toolkit.tools, everything_off)) == 2
@@ -121,7 +121,7 @@ async def test_mcp_tools_follow_their_own_mode(service: McpService) -> None:
 async def test_disabled_servers_offer_no_tools(service: McpService) -> None:
     server_id = await _discovered(service, {"echo": "auto"})
     await service.update(server_id, _input(enabled=False, env={"FAKE_TOKEN": None}))
-    assert (await service.toolkit()).tools == ()
+    assert (await service.toolkit(Path.cwd())).tools == ()
 
 
 @pytest.mark.anyio

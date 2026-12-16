@@ -11,6 +11,8 @@ ARG RUST_IMAGE=rust:1-bookworm
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.10
 # 1 = build the optional Rust search engine into the image, 0 = pure Python.
 ARG RUST_SEARCH=1
+# 1 = install the optional projectmem MCP server into the image.
+ARG PROJECTMEM=0
 
 FROM ${UV_IMAGE} AS uv
 
@@ -59,11 +61,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ---------------------------------------------------------------------------
 FROM base AS runtime
+ARG PROJECTMEM
 COPY backend/agentforge ./agentforge
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,from=rust-wheel,source=/wheels,target=/wheels \
     uv sync --locked --no-dev \
-    && if ls /wheels/*.whl >/dev/null 2>&1; then uv pip install --no-deps /wheels/*.whl; fi
+    && if ls /wheels/*.whl >/dev/null 2>&1; then uv pip install --no-deps /wheels/*.whl; fi \
+    && if [ "${PROJECTMEM}" = "1" ]; then uv pip install projectmem==0.3.7; fi
 
 ARG APP_UID=10001
 ARG APP_GID=10001
