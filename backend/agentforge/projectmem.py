@@ -136,9 +136,7 @@ def precheck_warnings(toolkit: McpToolkit) -> WarningLookup | None:
     servers = [
         server
         for server in toolkit.servers
-        if any(
-            t.name == PRECHECK_TOOL and t.mode == "auto" and t.read_only for t in server.tools
-        )
+        if any(t.name == PRECHECK_TOOL and t.mode == "auto" and t.read_only for t in server.tools)
     ]
     if not servers:
         return None
@@ -277,7 +275,13 @@ class OutcomeRecorder:
     async def _result(self, call: ToolCall, ok: bool, output: str, rejected: bool) -> None:
         await self._emit(
             "tool.result",
-            {"call_id": call.id, "tool": call.name, "ok": ok, "rejected": rejected, "output": output},
+            {
+                "call_id": call.id,
+                "tool": call.name,
+                "ok": ok,
+                "rejected": rejected,
+                "output": output,
+            },
         )
 
 
