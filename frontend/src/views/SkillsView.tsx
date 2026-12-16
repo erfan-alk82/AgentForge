@@ -13,6 +13,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { Skill, SkillInput, SkillPreview, SkillUpdate } from "../api/types";
 import { Drawer } from "../components/Drawer";
 import { SkillHistory } from "../components/SkillHistory";
@@ -75,10 +78,16 @@ export function SkillsView() {
     (agents.data ?? []).filter((a) => a.skills.includes(skill.id)).map((a) => a.name);
 
   const remove = async (skill: Skill) => {
-    if (!window.confirm(`Remove the skill “${skill.name}”?`)) return;
+    const confirmed = await confirmAction({
+      message: `Remove the skill “${skill.name}”?`,
+      confirmLabel: "Remove skill",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     try {
       await api.deleteSkill(skill.id);
+      toast("Skill removed");
       await installed.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -141,11 +150,9 @@ export function SkillsView() {
 
       {tab === "installed" && (
         <div role="tabpanel" id="panel-installed" aria-labelledby="tab-installed">
-          {installed.loading && !installed.data && <p className="working">Loading skills…</p>}
+          {installed.loading && !installed.data && <LoadingState label="Loading skills…" />}
           {installed.error && !installed.data && (
-            <div className="notice notice--error" role="alert">
-              <XCircle size={16} aria-hidden /> {installed.error}
-            </div>
+            <LoadError message={installed.error} onRetry={installed.reload} />
           )}
           {installed.data && list.length === 0 && (
             <div className="empty">

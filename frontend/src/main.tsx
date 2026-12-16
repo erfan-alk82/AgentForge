@@ -10,6 +10,7 @@ import "./studio.css";
 import "./chat.css";
 import "./memory.css";
 import "./theme.css";
+import "./system.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

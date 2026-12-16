@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ExternalLink, ShieldAlert, ShieldCheck, X, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
+import { confirmAction } from "../lib/confirm";
 import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
 import { MemoryWarnings } from "../components/MemoryWarnings";
@@ -84,8 +86,14 @@ export function ApprovalsView() {
     void decide([item.id], decision);
   };
 
-  const decideChosen = (decision: Decision) => {
-    if (decision === "approve" && !window.confirm(batchSummary("Approve", chosenItems))) return;
+  const decideChosen = async (decision: Decision) => {
+    if (decision === "approve") {
+      const confirmed = await confirmAction({
+        message: batchSummary("Approve", chosenItems),
+        confirmLabel: "Approve selected",
+      });
+      if (!confirmed) return;
+    }
     void decide(chosen, decision);
   };
 
@@ -141,11 +149,9 @@ export function ApprovalsView() {
       </header>
 
       {inbox.error && !inbox.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> Couldn’t load approvals. {inbox.error}
-        </div>
+        <LoadError message={`Couldn’t load approvals. ${inbox.error}`} onRetry={inbox.reload} />
       )}
-      {inbox.loading && !inbox.data && <p className="working">Loading approvals…</p>}
+      {inbox.loading && !inbox.data && <LoadingState label="Loading approvals…" />}
 
       <div aria-live="polite">
         {message && (
@@ -195,7 +201,7 @@ export function ApprovalsView() {
               type="button"
               className="btn btn--approve"
               disabled={chosen.length === 0 || isBusy}
-              onClick={() => decideChosen("approve")}
+              onClick={() => void decideChosen("approve")}
             >
               <Check size={16} aria-hidden /> Approve selected
             </button>
@@ -203,7 +209,7 @@ export function ApprovalsView() {
               type="button"
               className="btn btn--danger"
               disabled={chosen.length === 0 || isBusy}
-              onClick={() => decideChosen("reject")}
+              onClick={() => void decideChosen("reject")}
             >
               <X size={16} aria-hidden /> Reject selected
             </button>

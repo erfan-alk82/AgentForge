@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { AlertTriangle, Cpu, HardDrive, MemoryStick, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Cpu, HardDrive, MemoryStick, Plus, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
 import type { MonitoringSummary, Resources } from "../api/types";
 import { BudgetsPanel } from "../components/BudgetsPanel";
 import { useResource } from "../hooks/useResource";
@@ -24,21 +25,46 @@ export function MonitoringView() {
           <h1 className="page__title">Monitoring</h1>
           <p className="page__lede">All tasks and sessions, token use, and this machine's resources.</p>
         </div>
+        <a className="btn btn--primary" href={routeHref.newTask}>
+          <Plus size={16} aria-hidden /> New task
+        </a>
       </header>
       {summary.error && !summary.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {summary.error}
+        <LoadError message={summary.error} onRetry={summary.reload} />
+      )}
+      {summary.loading && !summary.data && <LoadingState label="Loading activity…" />}
+      {summary.data && summary.data.pending_approvals > 0 && (
+        <a className="attention" href={routeHref.approvals}>
+          <ShieldAlert size={18} aria-hidden />
+          <span className="attention__text">
+            {summary.data.pending_approvals === 1
+              ? "1 action is waiting for your approval"
+              : `${summary.data.pending_approvals} actions are waiting for your approval`}
+          </span>
+          <span className="attention__action">
+            Review <ArrowRight size={16} aria-hidden />
+          </span>
+        </a>
+      )}
+      {summary.data?.total_runs === 0 && (
+        <div className="empty">
+          <h2 className="empty__title">No tasks yet</h2>
+          <p>Token use, activity per day and failures show up here after your first task.</p>
+          <a className="btn" href={routeHref.newTask}>
+            Start a task
+          </a>
         </div>
       )}
-      {summary.data && <SummaryPanel data={summary.data} />}
+      {summary.data && summary.data.total_runs > 0 && <SummaryPanel data={summary.data} />}
       {budgets.data && <BudgetsPanel data={budgets.data} />}
       <h2 className="section-title">Resources</h2>
-      {resources.error && !resources.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {resources.error}
-        </div>
+      {resources.data ? (
+        <ResourcePanel data={resources.data} />
+      ) : resources.error ? (
+        <LoadError message={resources.error} onRetry={resources.reload} />
+      ) : (
+        <LoadingState label="Measuring…" />
       )}
-      {resources.data ? <ResourcePanel data={resources.data} /> : <p className="working">Measuring…</p>}
     </div>
   );
 }

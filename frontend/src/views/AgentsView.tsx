@@ -1,6 +1,9 @@
 import { lazy, Suspense, useState } from "react";
 import { Bot, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
 import { AgentPackages } from "../components/AgentPackages";
@@ -74,10 +77,16 @@ export function AgentsView({ providers }: Props) {
   };
 
   const deleteAgent = async (agent: Agent) => {
-    if (!window.confirm(`Delete the agent “${agent.name}”?`)) return;
+    const confirmed = await confirmAction({
+      message: `Delete the agent “${agent.name}”?`,
+      confirmLabel: "Delete agent",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     try {
       await api.deleteAgent(agent.id);
+      toast("Agent deleted");
       await agents.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -148,11 +157,9 @@ export function AgentsView({ providers }: Props) {
           className="wf-layout"
         >
           <nav className="wf-list" aria-label="Workflows">
-            {workflows.loading && !workflows.data && <p className="working">Loading workflows…</p>}
+            {workflows.loading && !workflows.data && <LoadingState label="Loading workflows…" rows={2} />}
             {workflows.error && !workflows.data && (
-              <p className="notice notice--error" role="alert">
-                {workflows.error}
-              </p>
+              <LoadError message={workflows.error} onRetry={workflows.reload} />
             )}
             {flowList.map((flow) => (
               <button
@@ -217,11 +224,9 @@ export function AgentsView({ providers }: Props) {
 
       {tab === "agents" && (
         <div role="tabpanel" id="panel-agents" aria-labelledby="tab-agents">
-          {agents.loading && !agents.data && <p className="working">Loading agents…</p>}
+          {agents.loading && !agents.data && <LoadingState label="Loading agents…" />}
           {agents.error && !agents.data && (
-            <div className="notice notice--error" role="alert">
-              <XCircle size={16} aria-hidden /> {agents.error}
-            </div>
+            <LoadError message={agents.error} onRetry={agents.reload} />
           )}
           <ul className="agent-grid">
             {agentList.map((agent) => {

@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { CheckCircle2, Gauge, Shuffle, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { ConnectionTest, Provider, ProviderHealth, ProviderInput } from "../api/types";
 import { CapabilitySummary } from "../components/Capabilities";
 import { ProviderForm } from "../components/ProviderForm";
@@ -74,11 +77,9 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
       )}
 
       {providers.error && !providers.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {providers.error}
-        </div>
+        <LoadError message={providers.error} onRetry={providers.reload} />
       )}
-      {providers.loading && !providers.data && <p className="working">Loading providers…</p>}
+      {providers.loading && !providers.data && <LoadingState label="Loading providers…" />}
 
       {list.length > 0 && (
         <>
@@ -129,9 +130,15 @@ function ProviderRow({ provider, fallback, health, onEdit, onDeleted }: RowProps
   };
 
   const remove = async () => {
-    if (!window.confirm(`Remove “${provider.name}”? Its saved API key is deleted too.`)) return;
+    const confirmed = await confirmAction({
+      message: `Remove “${provider.name}”? Its saved API key is deleted too.`,
+      confirmLabel: "Remove provider",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       await api.deleteProvider(provider.id);
+      toast("Provider removed");
       await onDeleted();
     } catch (err) {
       setTest({ error: errorMessage(err) });

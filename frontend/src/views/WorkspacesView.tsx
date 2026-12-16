@@ -12,6 +12,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadError, LoadingState } from "../components/States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { Workspace } from "../api/types";
 import { Drawer } from "../components/Drawer";
 import { FolderBrowser } from "../components/FolderBrowser";
@@ -61,11 +64,18 @@ export function WorkspacesView({ workspaces, roots }: Props) {
     setSelectedId(created.id);
   };
 
-  const forget = (workspace: Workspace) => {
-    const question = `Forget “${workspace.name}”? The folder and its files stay on disk.`;
-    if (!window.confirm(question)) return;
+  const forget = async (workspace: Workspace) => {
+    const confirmed = await confirmAction({
+      message: `Forget “${workspace.name}”? The folder and its files stay on disk.`,
+      confirmLabel: "Forget workspace",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setSelectedId(null);
-    void act(() => api.deleteWorkspace(workspace.id));
+    void act(async () => {
+      await api.deleteWorkspace(workspace.id);
+      toast("Workspace forgotten");
+    });
   };
 
   return (
@@ -99,11 +109,9 @@ export function WorkspacesView({ workspaces, roots }: Props) {
         </div>
       )}
       {workspaces.error && !workspaces.data && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {workspaces.error}
-        </div>
+        <LoadError message={workspaces.error} onRetry={workspaces.reload} />
       )}
-      {workspaces.loading && !workspaces.data && <p className="working">Loading workspaces…</p>}
+      {workspaces.loading && !workspaces.data && <LoadingState label="Loading workspaces…" />}
 
       {list.length > 0 && (
         <div className="ws-layout">

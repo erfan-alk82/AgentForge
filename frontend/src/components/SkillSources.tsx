@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { AlertTriangle, FolderOpen, GitBranch, Globe, Plus, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { SkillSource, SkillSourceInput, SkillSourceKind } from "../api/types";
 import { Drawer } from "./Drawer";
 
@@ -85,10 +87,16 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
 
   const remove = async (source: SkillSource) => {
     const note = "Installed skills from it stay, but stop getting updates.";
-    if (!window.confirm(`Remove the source “${source.name}”? ${note}`)) return;
+    const confirmed = await confirmAction({
+      message: `Remove the source “${source.name}”? ${note}`,
+      confirmLabel: "Remove source",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setError(null);
     try {
       await api.removeSkillSource(source.id);
+      toast("Skill source removed");
       await onChanged();
     } catch (err) {
       setError(errorMessage(err));

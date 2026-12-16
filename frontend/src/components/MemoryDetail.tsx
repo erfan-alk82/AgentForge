@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Link2, RotateCcw, ShieldQuestion, Trash2, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { MemoryDetail as Detail, MemoryItem, MemoryLinkKind, MemoryStatus } from "../api/types";
 import { relativeTime } from "../lib/format";
 import { KIND_LABEL, LINK_KINDS, LINK_LABEL, sourceLabel, STATUS_LABEL } from "../lib/memory";
@@ -99,11 +101,18 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
     void act(() => api.updateMemory(itemId, toInput(draft)));
   };
 
-  const remove = () => {
+  const remove = async () => {
     if (!detail) return;
-    const question = `Delete “${detail.item.title}”? Agents stop seeing it; its history is kept.`;
-    if (!window.confirm(question)) return;
-    void act(() => api.deleteMemory(detail.item.id), true);
+    const confirmed = await confirmAction({
+      message: `Delete “${detail.item.title}”? Agents stop seeing it; its history is kept.`,
+      confirmLabel: "Delete memory",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    void act(async () => {
+      await api.deleteMemory(detail.item.id);
+      toast("Memory deleted");
+    }, true);
   };
 
   const item = detail?.item;

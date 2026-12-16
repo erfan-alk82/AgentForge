@@ -40,6 +40,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
 import type { Agent, Provider, Workflow, WorkflowInput, WorkflowNode } from "../api/types";
 import { initHistory, record, redo, undo, type History } from "../lib/history";
 import { forget, readKept, writeKept } from "../lib/persist";
@@ -318,9 +320,16 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
   };
 
   const remove = async () => {
-    if (!workflow || !window.confirm(`Delete the workflow “${workflow.name}”?`)) return;
+    if (!workflow) return;
+    const confirmed = await confirmAction({
+      message: `Delete the workflow “${workflow.name}”?`,
+      confirmLabel: "Delete workflow",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     try {
       await api.deleteWorkflow(workflow.id);
+      toast("Workflow deleted");
       onDeleted();
     } catch (err) {
       setError(errorMessage(err));

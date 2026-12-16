@@ -1,0 +1,341 @@
+/* Design-system layer: scales that are not colours, plus the shared feedback components.
+   Colour tokens live in styles.css. */
+
+:root {
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --icon-lg: 20px;
+
+  --control-sm: 32px;
+  --control-md: 36px;
+  --control-lg: 44px;
+
+  --font-regular: 400;
+  --font-medium: 550;
+  --font-semibold: 600;
+
+  --elevation-1: var(--shadow-sm);
+  --elevation-2: var(--shadow-lg);
+
+  /* Stacking order. Modal <dialog>s use the browser's top layer and need no value. */
+  --z-sticky: 20;
+  --z-backdrop: 30;
+  --z-drawer: 40;
+  --z-skip-link: 50;
+  --z-toast: 60;
+
+  --info: #1d5a99;
+  --info-bg: #e1ecf8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --info: #84b9f0;
+    --info-bg: #12263b;
+  }
+}
+
+:root[data-theme="dark"] {
+  --info: #84b9f0;
+  --info-bg: #12263b;
+}
+
+.notice--info {
+  border-color: var(--info);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+/* ---- Confirmation dialog ---------------------------------------------------- */
+
+.confirm {
+  width: min(440px, calc(100vw - 2 * var(--space-4)));
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--elevation-2);
+}
+
+.confirm[open] {
+  animation: confirm-in var(--dur-normal) var(--ease-out);
+}
+
+.confirm::backdrop {
+  background: var(--overlay);
+  animation: fade var(--dur-normal) var(--ease-out);
+}
+
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.confirm__body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.confirm__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.confirm[data-tone="danger"] .confirm__icon {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.confirm__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--font-semibold);
+}
+
+.confirm__message {
+  margin-top: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.btn--destructive {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.btn--destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 86%, var(--text));
+}
+
+/* ---- Toasts ----------------------------------------------------------------- */
+
+.toasts {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: var(--z-toast);
+  display: grid;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border: 1px solid var(--rail-border);
+  border-radius: var(--radius-lg);
+  background: var(--rail);
+  color: var(--rail-text);
+  font-size: var(--text-sm);
+  box-shadow: var(--elevation-2);
+  pointer-events: auto;
+  animation: toast-in var(--dur-normal) var(--ease-out);
+}
+
+.toast > svg {
+  flex: none;
+  color: var(--rail-accent);
+}
+
+.toast__message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast__close {
+  color: var(--rail-text-2);
+}
+
+.toast__close:hover:not(:disabled) {
+  background: var(--rail-2);
+  color: var(--rail-text);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---- Load states ------------------------------------------------------------ */
+
+.load-error {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.notice.load-error svg {
+  margin-top: 0;
+}
+
+.load-error__message {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.load-error__retry {
+  color: var(--text);
+}
+
+.loading-state {
+  display: grid;
+  gap: var(--space-3);
+  /* Fast responses never flash a skeleton. */
+  animation: fade 200ms var(--ease-out) 120ms backwards;
+}
+
+.loading-state__rows {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.skeleton.loading-state__row {
+  height: 48px;
+  border-radius: var(--radius);
+}
+
+/* ---- Connection banner ------------------------------------------------------ */
+
+.connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  border-bottom: 1px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.connection svg {
+  flex: none;
+}
+
+.connection__message {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection__retry {
+  flex: none;
+  min-height: var(--control-sm);
+  color: var(--text);
+}
+
+/* ---- Page entrance ---------------------------------------------------------- */
+/* Opacity only: a transform here would break sticky and fixed children. */
+
+.main > .page {
+  animation: fade var(--dur-normal) var(--ease-out);
+}
+
+/* ---- Attention strip and dashboard ------------------------------------------ */
+
+.attention {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--gate-border);
+  border-radius: var(--radius-lg);
+  background: var(--gate-bg);
+  color: var(--gate);
+  font-size: var(--text-sm);
+  font-weight: var(--font-semibold);
+  text-decoration: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.attention:hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gate-border) 18%, transparent);
+}
+
+.attention__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.attention__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+/* ---- Data-heavy content on small screens ------------------------------------ */
+
+@media (max-width: 640px) {
+  .data-table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table th,
+  .data-table td {
+    white-space: nowrap;
+  }
+
+  .page__header .btn {
+    align-self: stretch;
+  }
+
+  .provider-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .provider-row__actions {
+    flex-wrap: wrap;
+  }
+
+  .confirm__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .confirm__actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm__actions .btn {
+    min-height: var(--control-lg);
+  }
+
+  .connection {
+    padding: var(--space-2) var(--space-3);
+    flex-wrap: wrap;
+  }
+
+  .attention {
+    flex-wrap: wrap;
+  }
+}
