@@ -16,6 +16,7 @@ from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
+from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
 from agentforge.storage import INTERRUPTED, Storage
@@ -41,6 +42,7 @@ class Services:
     chats: ChatService
     mcp: McpService
     memory: MemoryService
+    health: HealthMonitor
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -61,6 +63,7 @@ class Services:
             providers=providers,
             runs=RunManager(storage, providers, settings, github, mcp, memory),
             memory=memory,
+            health=HealthMonitor(storage, http, providers.health, settings.health_interval_s),
             mcp=mcp,
             github=github,
             agents=agents,
@@ -100,8 +103,10 @@ class Services:
         await self.workspaces.ensure_default()
         await self.agents.ensure_defaults()
         await self.workflows.ensure_default()
+        self.health.start()
 
     async def shutdown(self) -> None:
+        await self.health.stop()
         await self.runs.shutdown()
         await self.http.aclose()
         self.storage.close()

@@ -52,6 +52,7 @@ class AgentInput:
     skills: list[str] = field(default_factory=list)
     requirements: ModelRequirements = field(default_factory=ModelRequirements)
     params: ModelParams = field(default_factory=ModelParams)
+    fallback_provider_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -243,6 +244,8 @@ class AgentService:
             raise AppError("unknown_tools", f"Unknown tools: {', '.join(unknown)}.")
         if data.provider_id:
             await self._providers.get(data.provider_id)
+        for fallback_id in data.fallback_provider_ids:
+            await self._providers.get(fallback_id)
         missing = set(data.skills) - {s.id for s in await self._storage.get_skills(data.skills)}
         if missing:
             raise AppError("unknown_skills", f"Unknown skills: {', '.join(sorted(missing))}.")
@@ -260,5 +263,6 @@ class AgentService:
             skills=list(dict.fromkeys(data.skills)),
             requirements=data.requirements,
             params=data.params,
+            fallback_provider_ids=list(dict.fromkeys(data.fallback_provider_ids)),
         )
         return await self._storage.save_agent(record)

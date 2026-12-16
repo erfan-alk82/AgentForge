@@ -14,6 +14,7 @@ from agentforge.api.schemas import (
     AgentOut,
     AgentTestIn,
     AgentTestOut,
+    ProviderHealthOut,
     ApprovalDecision,
     ApprovalOut,
     BatchDecision,
@@ -313,6 +314,28 @@ async def browse_folders(
         directories=[DirectoryEntryOut(name=d.name, path=d.path) for d in listing.directories],
         truncated=listing.truncated,
     )
+
+
+# -- provider health ------------------------------------------------------------
+
+
+@router.get("/api/v1/provider-health", response_model=list[ProviderHealthOut])
+async def provider_health(services: ServicesDep) -> list[ProviderHealthOut]:
+    return await _health(services)
+
+
+@router.post("/api/v1/provider-health/check", response_model=list[ProviderHealthOut])
+async def check_provider_health(services: ServicesDep) -> list[ProviderHealthOut]:
+    await services.health.check_all()
+    return await _health(services)
+
+
+async def _health(services: Services) -> list[ProviderHealthOut]:
+    tracker = services.providers.health
+    return [
+        ProviderHealthOut(provider_id=p.id, **vars(tracker.get(p.id)))
+        for p in await services.providers.list()
+    ]
 
 
 # -- agents and team ------------------------------------------------------------

@@ -213,6 +213,7 @@ COLUMN_MIGRATIONS = (
     ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
     ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
     ("agents", "params", "TEXT NOT NULL DEFAULT '{}'"),
+    ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 INTERRUPTED = "Interrupted by server restart."
@@ -598,8 +599,8 @@ class Storage:
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
         await self._run(
             "INSERT OR REPLACE INTO agents (id, name, role, provider_id, instructions, tools,"
-            " max_steps, created_at, description, skills, requirements, params)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " max_steps, created_at, description, skills, requirements, params,"
+            " fallback_provider_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 agent.id,
                 agent.name,
@@ -613,6 +614,7 @@ class Storage:
                 json.dumps(agent.skills),
                 agent.requirements.model_dump_json(),
                 agent.params.model_dump_json(exclude_defaults=True),
+                json.dumps(agent.fallback_provider_ids),
             ),
         )
         return agent
@@ -939,4 +941,5 @@ def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data["skills"] = json.loads(data.get("skills") or "[]")
     data["requirements"] = json.loads(data.get("requirements") or "{}")
     data["params"] = json.loads(data.get("params") or "{}")
+    data["fallback_provider_ids"] = json.loads(data.get("fallback_provider_ids") or "[]")
     return AgentRecord(**data)

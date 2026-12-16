@@ -287,6 +287,8 @@ export interface Agent {
   skills: string[];
   requirements: ModelRequirements;
   params?: ModelParams;
+  /** Providers to try, in order, when the agent's model can't answer. */
+  fallback_provider_ids?: string[];
 }
 
 /** How an agent calls its model. Unset values use the provider's defaults. */
@@ -304,6 +306,16 @@ export interface AgentTestResult {
   message: string;
   input_tokens?: number;
   output_tokens?: number;
+}
+
+export interface ProviderHealth {
+  provider_id: string;
+  status: "unknown" | "healthy" | "degraded" | "down";
+  message: string;
+  checked_at: string | null;
+  latency_ms: number | null;
+  consecutive_failures: number;
+  circuit_open: boolean;
 }
 
 /** What an agent needs from its model; used to pick a provider when none is fixed. */

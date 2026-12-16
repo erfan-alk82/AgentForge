@@ -1,4 +1,4 @@
-"""Per-agent model settings (#21)."""
+"""Per-agent model settings (#21), provider health, circuit breaking and fallback order (#14)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,13 @@ from fastapi.testclient import TestClient
 from agentforge.app import create_app
 from agentforge.config import Settings
 from agentforge.models import ModelParams, ProviderKind, ProviderRecord, utcnow
+from agentforge.provider_health import (
+    FAILURE_THRESHOLD,
+    OPEN_FOR_S,
+    HealthTracker,
+    MonitoredProvider,
+    probe,
+)
 from agentforge.providers import (
     AssistantTurn,
     Message,
@@ -21,6 +28,7 @@ from agentforge.providers import (
 )
 from agentforge.providers.litellm_adapter import LiteLLMProvider
 from agentforge.providers.params import fit
+from agentforge.quota import FallbackProvider
 
 
 def _record(id_: str = "p1", fallback: str | None = None, **fields: Any) -> ProviderRecord:
@@ -150,6 +158,147 @@ def test_a_request_that_cannot_fit_is_refused() -> None:
         fit(_conversation(1, 40_000), [], ModelParams(context_limit=1024))
 
 
+# -- circuit breaker ---------------------------------------------------------
+
+
+class Clock:
+    now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class Scripted:
+    def __init__(self, *outcomes: ProviderError | str) -> None:
+        self.outcomes = list(outcomes)
+        self.calls = 0
+
+    async def chat(self, messages: Any, tools: Any) -> AssistantTurn:
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, ProviderError):
+            raise outcome
+        return AssistantTurn(text=outcome)
+
+
+DOWN = ProviderError("provider_unreachable", "no route", retryable=True)
+
+
+@pytest.mark.anyio
+async def test_circuit_opens_after_repeated_outages_and_closes_after_a_good_trial() -> None:
+    clock = Clock()
+    tracker = HealthTracker(clock)
+    inner = Scripted(*[DOWN] * FAILURE_THRESHOLD, "back")
+    provider = MonitoredProvider(inner, _record(), tracker)
+    for _ in range(FAILURE_THRESHOLD):
+        with pytest.raises(ProviderError, match="no route"):
+            await provider.chat([], [])
+    assert tracker.get("p1").status == "down" and tracker.get("p1").circuit_open
+
+    with pytest.raises(ProviderError) as refused:
+        await provider.chat([], [])
+    assert refused.value.code == "provider_circuit_open"
+    assert inner.calls == FAILURE_THRESHOLD
+
+    clock.now += OPEN_FOR_S + 1
+    assert (await provider.chat([], [])).text == "back"
+    assert tracker.get("p1").status == "healthy"
+
+
+def test_only_one_trial_call_is_let_through() -> None:
+    clock = Clock()
+    tracker = HealthTracker(clock)
+    for _ in range(FAILURE_THRESHOLD):
+        tracker.failure("p1", "down")
+    clock.now += OPEN_FOR_S + 1
+    tracker.acquire(_record())
+    with pytest.raises(ProviderError):
+        tracker.acquire(_record())
+    tracker.release("p1")
+    tracker.acquire(_record())
+
+
+@pytest.mark.anyio
+async def test_bad_requests_do_not_count_against_health() -> None:
+    tracker = HealthTracker()
+    errors = [ProviderError("provider_bad_request", "nope")] * 5
+    provider = MonitoredProvider(Scripted(*errors), _record(), tracker)
+    for _ in range(5):
+        with pytest.raises(ProviderError):
+            await provider.chat([], [])
+    assert tracker.get("p1").status == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(200, "healthy"), (404, "healthy"), (401, "degraded"), (503, "degraded")],
+)
+@pytest.mark.anyio
+async def test_probe(status: int, expected: str) -> None:
+    tracker = HealthTracker()
+    transport = httpx.MockTransport(lambda _request: httpx.Response(status, json={}))
+    async with httpx.AsyncClient(transport=transport) as client:
+        await probe(client, _record(), tracker)
+    assert tracker.get("p1").status == expected
+
+
+# -- fallback order ----------------------------------------------------------
+
+
+def _chain(
+    clients: dict[str, Scripted],
+    records: dict[str, ProviderRecord],
+    order: tuple[str, ...],
+    refused: frozenset[str] = frozenset(),
+) -> FallbackProvider:
+    async def resolve(id_: str) -> ProviderRecord | None:
+        return records.get(id_)
+
+    return FallbackProvider(
+        records["cloud"],
+        lambda record: clients[record.id],
+        resolve,
+        order=order,
+        accept=lambda record: record.id not in refused,
+    )
+
+
+@pytest.mark.anyio
+async def test_agent_order_is_tried_before_the_providers_own_fallback() -> None:
+    records = {
+        "cloud": _record("cloud", fallback="paid"),
+        "paid": _record("paid"),
+        "local": _record("local"),
+    }
+    clients = {
+        "cloud": Scripted(DOWN),
+        "local": Scripted(ProviderError("provider_circuit_open", "paused")),
+        "paid": Scripted("from paid"),
+    }
+    provider = _chain(clients, records, order=("local", "paid"))
+    assert (await provider.chat([], [])).text == "from paid"
+    assert [clients[n].calls for n in ("cloud", "local", "paid")] == [1, 1, 1]
+
+
+@pytest.mark.parametrize("code", ["provider_auth", "provider_bad_request", "provider_context"])
+@pytest.mark.anyio
+async def test_errors_that_are_not_outages_do_not_fall_back(code: str) -> None:
+    records = {"cloud": _record("cloud"), "local": _record("local")}
+    clients = {"cloud": Scripted(ProviderError(code, "no")), "local": Scripted("local")}
+    with pytest.raises(ProviderError, match="no"):
+        await _chain(clients, records, order=("local",)).chat([], [])
+    assert clients["local"].calls == 0
+
+
+@pytest.mark.anyio
+async def test_a_refused_fallback_is_skipped() -> None:
+    records = {"cloud": _record("cloud"), "other": _record("other"), "local": _record("local")}
+    clients = {"cloud": Scripted(DOWN), "other": Scripted("leak"), "local": Scripted("safe")}
+    provider = _chain(clients, records, ("other", "local"), refused=frozenset({"other"}))
+    assert (await provider.chat([], [])).text == "safe"
+    assert clients["other"].calls == 0
+
+
 # -- API ---------------------------------------------------------------------
 
 
@@ -178,17 +327,22 @@ def _add_provider(api: TestClient, name: str = "Mock") -> str:
 
 def test_agent_settings_round_trip(settings: Settings) -> None:
     with TestClient(create_app(settings, _model([]))) as api:
+        backup = _add_provider(api, "Backup")
         body = {
             "name": "Careful",
             "role": "executor",
             "params": {"temperature": 0.1, "context_limit": 8000, "truncation": "error"},
+            "fallback_provider_ids": [backup],
         }
         created = api.post("/api/v1/agents", json=body)
         assert created.status_code == 201, created.text
         stored = next(a for a in api.get("/api/v1/agents").json() if a["name"] == "Careful")
         assert stored["params"]["temperature"] == 0.1
         assert stored["params"]["truncation"] == "error"
+        assert stored["fallback_provider_ids"] == [backup]
 
+        unknown = api.post("/api/v1/agents", json={**body, "fallback_provider_ids": ["nope"]})
+        assert unknown.status_code == 404
         hot = api.post("/api/v1/agents", json={**body, "params": {"temperature": 9}})
         assert hot.status_code == 422
 
@@ -207,3 +361,12 @@ def test_try_a_prompt_with_unsaved_settings(settings: Settings) -> None:
     assert (result["input_tokens"], result["output_tokens"]) == (7, 2)
     assert seen[-1]["temperature"] == 0.3 and seen[-1]["max_tokens"] == 50
     assert seen[-1]["messages"][0] == {"role": "system", "content": "Be brief."}
+
+
+def test_health_api(settings: Settings) -> None:
+    with TestClient(create_app(settings, _model([]))) as api:
+        provider_id = _add_provider(api)
+        [before] = api.get("/api/v1/provider-health").json()
+        assert before["provider_id"] == provider_id and before["status"] == "unknown"
+        [after] = api.post("/api/v1/provider-health/check").json()
+        assert after["status"] == "healthy" and after["checked_at"]

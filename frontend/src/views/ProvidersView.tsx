@@ -1,11 +1,19 @@
 import { useState } from "react";
 import { CheckCircle2, Gauge, Shuffle, KeyRound, Loader2, Pencil, Plus, Trash2, XCircle, Zap } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { ConnectionTest, Provider, ProviderInput } from "../api/types";
+import type { ConnectionTest, Provider, ProviderHealth, ProviderInput } from "../api/types";
 import { CapabilitySummary } from "../components/Capabilities";
 import { ProviderForm } from "../components/ProviderForm";
 import { useResource, type Resource } from "../hooks/useResource";
 import { limitsSummary } from "../lib/limits";
+
+const HEALTH_POLL_MS = 30_000;
+const HEALTH_LABEL: Record<ProviderHealth["status"], string> = {
+  unknown: "Not checked yet",
+  healthy: "Healthy",
+  degraded: "Having problems",
+  down: "Down",
+};
 
 type Props = {
   providers: Resource<Provider[]>;
@@ -20,6 +28,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
   const list = providers.data ?? [];
   const [form, setForm] = useState<FormState>({ mode: "closed" });
   const registry = useResource(api.providerRegistry);
+  const health = useResource(api.providerHealth, HEALTH_POLL_MS);
   const isFormOpen = form.mode !== "closed" || (providers.data !== undefined && list.length === 0);
 
   const save = async (input: ProviderInput) => {
@@ -80,6 +89,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
                 key={provider.id}
                 provider={provider}
                 fallback={list.find((p) => p.id === provider.fallback_provider_id)}
+                health={health.data?.find((h) => h.provider_id === provider.id)}
                 onEdit={() => setForm({ mode: "edit", provider })}
                 onDeleted={async () => {
                   await providers.reload();
@@ -94,9 +104,15 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
   );
 }
 
-type RowProps = { provider: Provider; fallback?: Provider; onEdit: () => void; onDeleted: () => Promise<void> };
+type RowProps = {
+  provider: Provider;
+  fallback?: Provider;
+  health?: ProviderHealth;
+  onEdit: () => void;
+  onDeleted: () => Promise<void>;
+};
 
-function ProviderRow({ provider, fallback, onEdit, onDeleted }: RowProps) {
+function ProviderRow({ provider, fallback, health, onEdit, onDeleted }: RowProps) {
   const [test, setTest] = useState<ConnectionTest | { error: string } | null>(null);
   const [isTesting, setTesting] = useState(false);
 
@@ -129,7 +145,16 @@ function ProviderRow({ provider, fallback, onEdit, onDeleted }: RowProps) {
   return (
     <li className="provider-row">
       <div>
-        <div className="provider-row__name">{provider.name}</div>
+        <div className="provider-row__name">
+          {provider.name}
+          {health && (
+            <span className="health" data-status={health.status} title={health.message || undefined}>
+              <span className="health__dot" aria-hidden />
+              {health.circuit_open ? "Paused after failures" : HEALTH_LABEL[health.status]}
+            </span>
+          )}
+        </div>
+        {health?.message && <p className="field__hint">{health.message}</p>}
         <div className="provider-row__meta">
           <span className="mono">{provider.model}</span>
           <span>{provider.base_url}</span>
@@ -146,7 +171,8 @@ function ProviderRow({ provider, fallback, onEdit, onDeleted }: RowProps) {
         )}
         {fallback && (
           <p className="field__hint provider-limits">
-            <Shuffle size={12} aria-hidden /> When its quota runs out, tasks switch to {fallback.name}
+            <Shuffle size={12} aria-hidden /> When it is down or its quota runs out, tasks switch to{" "}
+            {fallback.name}
           </p>
         )}
       </div>

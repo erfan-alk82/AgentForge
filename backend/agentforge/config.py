@@ -23,6 +23,8 @@ class Settings:
     # Workflow branches that may run at the same time in one task (1 = one after another).
     max_parallel_agents: int = 3
     provider_timeout_s: float = 120.0
+    # Seconds between token-free provider health probes; 0 turns them off.
+    health_interval_s: float = 0.0
     command_timeout_s: float = 120.0
     max_tool_output_chars: int = 16_000
     # "auto" uses the optional Rust extension when installed, else pure Python.
@@ -70,6 +72,7 @@ class Settings:
             provider_timeout_s=float(
                 env.get("AGENTFORGE_PROVIDER_TIMEOUT_S", defaults.provider_timeout_s)
             ),
+            health_interval_s=float(env.get("AGENTFORGE_HEALTH_INTERVAL_S", "300")),
             command_timeout_s=float(
                 env.get("AGENTFORGE_COMMAND_TIMEOUT_S", defaults.command_timeout_s)
             ),

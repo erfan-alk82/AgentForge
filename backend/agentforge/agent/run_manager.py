@@ -39,6 +39,7 @@ from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
+    ModelRequirements,
     Permissions,
     ProviderRecord,
     RunEvent,
@@ -347,12 +348,20 @@ class RunManager:
             )
 
         agent = assignment.agent
+        requirements = agent.requirements if agent else ModelRequirements()
+
+        def accept(candidate: ProviderRecord) -> bool:
+            # "Local only" is a privacy promise: an outage must not move the task to the cloud.
+            return not requirements.local_only or self._providers.capabilities(candidate).local
+
         try:
             provider = self._providers.run_provider(
                 assignment.provider,
                 spend or RunSpend(),
                 on_switch,
                 params=agent.params if agent else None,
+                order=agent.fallback_provider_ids if agent else (),
+                accept=accept,
             )
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc

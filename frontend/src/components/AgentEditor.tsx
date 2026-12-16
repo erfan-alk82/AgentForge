@@ -38,6 +38,7 @@ function toInput(agent: Agent | AgentInput): AgentInput {
     skills: agent.skills ?? [],
     requirements: agent.requirements ?? NO_REQUIREMENTS,
     params: agent.params ?? {},
+    fallback_provider_ids: agent.fallback_provider_ids ?? [],
   };
 }
 
@@ -267,10 +268,12 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
 
           <AgentModelSettings
             params={draft.params ?? {}}
+            fallbacks={draft.fallback_provider_ids ?? []}
             providerId={draft.provider_id}
             instructions={draft.instructions}
             providers={providers}
             onParamsChange={(params) => update({ params })}
+            onFallbacksChange={(fallback_provider_ids) => update({ fallback_provider_ids })}
           />
 
           <section className="form-section" aria-labelledby={`${id}-skills`}>

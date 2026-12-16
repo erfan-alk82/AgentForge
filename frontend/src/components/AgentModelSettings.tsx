@@ -1,16 +1,20 @@
 import { useId, useState } from "react";
-import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, Loader2, Play, X, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { AgentTestResult, ModelParams, Provider } from "../api/types";
 
 type Props = {
   params: ModelParams;
+  fallbacks: readonly string[];
   /** The agent's fixed provider, if it has one. */
   providerId: string | null;
   instructions: string;
   providers: readonly Provider[];
   onParamsChange: (params: ModelParams) => void;
+  onFallbacksChange: (ids: string[]) => void;
 };
+
+const MAX_FALLBACKS = 5;
 
 const TRUNCATION = [
   { value: "drop_oldest", label: "Drop the oldest exchanges" },
@@ -24,11 +28,22 @@ const numberOrNull = (text: string): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
-/** Per-agent model parameters and a prompt to try them with. */
+/** Per-agent model parameters, fallback order and a prompt to try them with. */
 export function AgentModelSettings(props: Props) {
-  const { params, providers, onParamsChange } = props;
+  const { params, fallbacks, providers, onParamsChange, onFallbacksChange } = props;
   const id = useId();
   const patch = (change: Partial<ModelParams>) => onParamsChange({ ...params, ...change });
+  const nameOf = (providerId: string) =>
+    providers.find((p) => p.id === providerId)?.name ?? "Removed provider";
+  const available = providers.filter(
+    (p) => p.id !== props.providerId && !fallbacks.includes(p.id),
+  );
+  const move = (index: number, delta: number) => {
+    const next = [...fallbacks];
+    [next[index], next[index + delta]] = [next[index + delta], next[index]];
+    onFallbacksChange(next);
+  };
+
   const numbers = [
     { key: "temperature", label: "Temperature", min: 0, max: 2, step: 0.1 },
     { key: "max_output_tokens", label: "Max output tokens", min: 1, max: 1_000_000, step: 1 },
@@ -104,6 +119,76 @@ export function AgentModelSettings(props: Props) {
             </span>
           </div>
         </div>
+      </section>
+
+      <section className="form-section" aria-labelledby={`${id}-fallbacks`}>
+        <h3 className="form-section__title" id={`${id}-fallbacks`}>
+          Fallback order
+        </h3>
+        <p className="field__hint">
+          Tried from top to bottom when the model is down, rate limited or out of credit. An agent
+          that requires a local model only falls back to local providers.
+        </p>
+        {fallbacks.length > 0 && (
+          <ol className="fallback-list">
+            {fallbacks.map((providerId, index) => (
+              <li key={providerId} className="fallback-list__item">
+                <span>
+                  {index + 1}. {nameOf(providerId)}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={index === 0}
+                  aria-label={`Move ${nameOf(providerId)} up`}
+                  onClick={() => move(index, -1)}
+                >
+                  <ArrowUp size={15} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={index === fallbacks.length - 1}
+                  aria-label={`Move ${nameOf(providerId)} down`}
+                  onClick={() => move(index, 1)}
+                >
+                  <ArrowDown size={15} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Remove ${nameOf(providerId)}`}
+                  onClick={() => onFallbacksChange(fallbacks.filter((x) => x !== providerId))}
+                >
+                  <X size={15} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {fallbacks.length < MAX_FALLBACKS && available.length > 0 && (
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-add`}>
+              Add a fallback
+            </label>
+            <select
+              id={`${id}-add`}
+              className="select"
+              value=""
+              onChange={(e) => e.target.value && onFallbacksChange([...fallbacks, e.target.value])}
+            >
+              <option value="">Choose a provider…</option>
+              {available.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.model}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {fallbacks.length === 0 && available.length === 0 && (
+          <p className="field__hint">Add another AI provider to use it as a fallback.</p>
+        )}
       </section>
 
       <TryPrompt
