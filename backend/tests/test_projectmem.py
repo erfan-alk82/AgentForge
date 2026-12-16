@@ -18,6 +18,7 @@ from agentforge.agent.loop import AgentLoop, Decision
 from agentforge.agent.roles import Member, Review, parse_review
 from agentforge.agent.tools import CORE_TOOLS
 from agentforge.agent.workspace import Workspace
+from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.mcp_service import (
     McpServerInput,
@@ -540,7 +541,7 @@ async def test_preset_explains_how_to_install(
     service: McpService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(projectmem, "is_available", lambda: False)
-    with pytest.raises(AppError, match="uv pip install projectmem"):
+    with pytest.raises(AppError, match="uv sync"):
         await projectmem.add_preset(service)
 
 
@@ -587,6 +588,126 @@ def test_workspace_api_reports_project_memory(
     refused = client.post(url)
     assert refused.status_code == 400
     assert not (folder / ".projectmem").exists()
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> Iterator[Storage]:
+    store = Storage(tmp_path / "default.db")
+    yield store
+    store.close()
+
+
+def _fake_discovery(service: McpService, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def discover(server_id: str) -> McpServerRecord:
+        server = await service.get(server_id)
+        tools = [McpToolRecord(name="get_summary"), McpToolRecord(name="record_fix")]
+        return await service._storage.save_mcp_server(server.model_copy(update={"tools": tools}))
+
+    monkeypatch.setattr(projectmem, "is_available", lambda: True)
+    monkeypatch.setattr(service, "discover", discover)
+
+
+@pytest.mark.anyio
+async def test_the_server_is_added_on_first_start(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mcp = McpService(storage)
+    _fake_discovery(mcp, monkeypatch)
+    await projectmem.ensure_default(mcp, storage)
+    [server] = await mcp.list()
+    assert server.enabled and not server.record_outcomes
+    assert {t.name: t.mode for t in server.tools} == {"get_summary": "auto", "record_fix": "ask"}
+
+
+@pytest.mark.anyio
+async def test_a_deleted_server_is_not_added_again(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mcp = McpService(storage)
+    _fake_discovery(mcp, monkeypatch)
+    await projectmem.ensure_default(mcp, storage)
+    [server] = await mcp.list()
+    await mcp.delete(server.id)
+    await projectmem.ensure_default(mcp, storage)
+    assert await mcp.list() == []
+
+
+@pytest.mark.anyio
+async def test_an_existing_server_is_left_alone(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mcp = McpService(storage)
+    mine = await mcp.create(McpServerInput(name="projectmem", command="mine", args=[], env={}))
+    monkeypatch.setattr(projectmem, "is_available", lambda: True)
+    await projectmem.ensure_default(mcp, storage)
+    assert await mcp.list() == [mine]
+
+
+@pytest.mark.anyio
+async def test_a_failed_first_start_is_retried(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mcp = McpService(storage)
+
+    async def broken(_server_id: str) -> McpServerRecord:
+        raise AppError("mcp_discover_failed", "nope")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(projectmem, "is_available", lambda: True)
+        patch.setattr(mcp, "discover", broken)
+        await projectmem.ensure_default(mcp, storage)
+    assert await mcp.list() == []
+    _fake_discovery(mcp, monkeypatch)
+    await projectmem.ensure_default(mcp, storage)
+    assert len(await mcp.list()) == 1
+
+
+@pytest.mark.anyio
+async def test_nothing_is_added_when_projectmem_is_missing(
+    storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(projectmem, "is_available", lambda: False)
+    mcp = McpService(storage)
+    await projectmem.ensure_default(mcp, storage)
+    assert await mcp.list() == []
+    assert not await storage.get_setting(projectmem.DEFAULT_ADDED_SETTING)
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [(["-m", "projectmem.mcp_server", "--root", "{workspace}"], 1), (["other.py"], 0)],
+)
+@pytest.mark.anyio
+async def test_a_task_folder_is_initialized_only_for_a_projectmem_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], expected: int
+) -> None:
+    roots: list[Path] = []
+
+    async def initialize(root: Path) -> None:
+        roots.append(root)
+
+    monkeypatch.setattr(projectmem, "initialize", initialize)
+    await projectmem.ensure_workspace(McpToolkit([_server(args=args)], tmp_path), tmp_path)
+    assert len(roots) == expected
+
+
+@pytest.mark.anyio
+async def test_a_failed_init_does_not_stop_the_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def initialize(_root: Path) -> None:
+        raise AppError("projectmem_init_failed", "read-only folder")
+
+    monkeypatch.setattr(projectmem, "initialize", initialize)
+    server = _server(args=["-m", "projectmem.mcp_server"])
+    await projectmem.ensure_workspace(McpToolkit([server], tmp_path), tmp_path)
+
+
+def test_auto_setup_is_on_by_default_and_can_be_turned_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENTFORGE_PROJECTMEM", raising=False)
+    assert Settings.from_env().projectmem_auto
+    monkeypatch.setenv("AGENTFORGE_PROJECTMEM", "0")
+    assert not Settings.from_env().projectmem_auto
 
 
 def test_preset_api_reports_availability(

@@ -3,24 +3,14 @@
 [projectmem](https://github.com/riponcm/projectmem) keeps a log of issues, failed
 attempts, fixes, decisions and notes in `.projectmem/` inside a repository and serves
 it over MCP. AgentForge can use it so agents don't repeat what already went wrong in
-a folder. It is optional and off until you add it.
-
-## Install
-
-In `backend/`:
-
-```sh
-uv pip install projectmem==0.3.7
-```
-
-The version is pinned because projectmem is young. A later `uv sync` removes packages
-that are not in the lockfile; run the command again, or sync with `--inexact`.
-
-With Docker, build the backend image with `--build-arg PROJECTMEM=1`.
+a folder.
 
 ## Set up
 
-1. **Integrations → MCP servers → Add projectmem.** This adds the server with
+There is nothing to do. projectmem is installed with AgentForge (Docker, `uv sync`,
+`uv tool install`), and:
+
+1. **On first start** AgentForge adds it under **Integrations → MCP servers**, with
    `--root {workspace}`, so each task talks to the memory of its own folder:
 
    | Tools | Mode | Read-only (planners, reviewers) |
@@ -29,9 +19,13 @@ With Docker, build the backend image with `--build-arg PROJECTMEM=1`.
    | `log_issue`, `record_attempt`, `record_fix`, `add_decision`, `add_note` | Ask | no |
    | anything else | Off | no |
 
-2. **Workspaces → your folder → Project memory → Initialize project memory.** This runs
-   `pjm init` with git hooks, the file watcher, history import, global notes and
-   `CLAUDE.md` changes switched off. Run `pjm init` yourself if you want those.
+2. **When a task starts in a folder** that has no `.projectmem/` yet, AgentForge creates
+   it by running `pjm init` with git hooks, the file watcher, history import, global notes
+   and `CLAUDE.md` changes switched off. You can also do this ahead of time from
+   **Workspaces → your folder → Project memory**.
+
+To turn it off, switch the server off or remove it (a removed server is not added again).
+`AGENTFORGE_PROJECTMEM=0` disables both automatic steps.
 
 ## What you get
 

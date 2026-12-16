@@ -16,7 +16,7 @@ import { McpServerForm } from "./McpServerForm";
 import { Switch } from "./Switch";
 
 const PRESET = "projectmem";
-const CMD = "uv pip install projectmem==0.3.7";
+const CMD = "uv sync";
 
 const MODES: { mode: McpToolMode; label: string; hint: string }[] = [
   { mode: "off", label: "Off", hint: "Agents never see this tool" },
@@ -117,8 +117,8 @@ export function McpServers() {
                 "Agents learn what already failed in a folder. Read tools run on Auto, write tools on Ask."
               ) : (
                 <>
-                  Not installed. Run <code>{CMD}</code> in{" "}
-                  <code>backend/</code>, then restart AgentForge.
+                  Missing from this installation. Run <code>{CMD}</code> in{" "}
+                  <code>backend/</code> or rebuild the Docker image, then restart AgentForge.
                 </>
               )}
             </span>

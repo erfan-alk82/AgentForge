@@ -53,8 +53,8 @@ export function ProjectMemoryPanel({ workspace }: { workspace: Workspace }) {
             </>
           ) : (
             <p>
-              projectmem is not installed. Run <code>uv pip install projectmem==0.3.7</code> in{" "}
-              <code>backend/</code>, then restart AgentForge.
+              projectmem is missing from this installation. Run <code>uv sync</code> in{" "}
+              <code>backend/</code> or rebuild the Docker image, then restart AgentForge.
             </p>
           )}
         </div>

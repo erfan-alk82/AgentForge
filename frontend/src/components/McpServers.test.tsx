@@ -80,7 +80,7 @@ describe("McpServers", () => {
     vi.spyOn(api, "projectmemPreset").mockResolvedValue({ available: false });
     render(<McpServers />);
 
-    expect(await screen.findByText("uv pip install projectmem==0.3.7")).toBeInTheDocument();
+    expect(await screen.findByText("uv sync")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add projectmem" })).toBeDisabled();
   });
 

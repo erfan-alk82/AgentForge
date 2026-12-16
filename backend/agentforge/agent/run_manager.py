@@ -49,7 +49,7 @@ from agentforge.models import (
     SkillRecord,
     utcnow,
 )
-from agentforge.projectmem import OutcomeRecorder, precheck_warnings
+from agentforge.projectmem import OutcomeRecorder, ensure_workspace, precheck_warnings
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.providers.base import ChatProvider
@@ -228,6 +228,8 @@ class RunManager:
         connected = frozenset({"github"} if github else set())
         toolkit = await self._mcp.toolkit(root) if self._mcp else None
         extra = toolkit.tools if toolkit else ()
+        if toolkit is not None and self._settings.projectmem_auto:
+            await ensure_workspace(toolkit, root)
         recorder = (
             OutcomeRecorder(
                 toolkit,

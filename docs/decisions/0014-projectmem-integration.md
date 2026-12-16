@@ -10,8 +10,9 @@ events in the repository itself and already ships summaries and pre-action check
 
 ## Decision
 
-- Integrate projectmem as an ordinary stdio MCP server. No import, no required
-  dependency. The generic additions are a `{workspace}` placeholder and a per-tool,
+- Integrate projectmem as an ordinary stdio MCP server, never imported. It is a pinned
+  dependency and is set up automatically, so it works without manual steps
+  (`AGENTFORGE_PROJECTMEM=0` opts out). The generic additions are a `{workspace}` placeholder and a per-tool,
   user-set read-only flag.
 - The two memories stay separate. **projectmem** is the per-workspace *experience* log
   (what was tried and how it went), shared with other tools working in the repository.

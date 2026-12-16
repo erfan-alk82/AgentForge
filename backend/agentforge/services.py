@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import httpx
 from fastapi import Request
 
+from agentforge import projectmem
 from agentforge.agent.run_manager import RunManager
 from agentforge.agent.scan import load_scanner
 from agentforge.agents_service import AgentService
@@ -115,6 +116,8 @@ class Services:
         await self.workspaces.ensure_default()
         await self.agents.ensure_defaults()
         await self.workflows.ensure_default()
+        if self.settings.projectmem_auto:
+            await projectmem.ensure_default(self.mcp, self.storage)
         self.health.start()
 
     async def shutdown(self) -> None:
