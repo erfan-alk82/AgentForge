@@ -2,7 +2,7 @@
 
 projectmem (https://github.com/riponcm/projectmem) keeps a per-repository event log in
 `.projectmem/` and serves it over MCP. AgentForge talks to it as an ordinary MCP server;
-it is an optional dependency (`uv pip install projectmem==0.3.7`) and is never imported here.
+it is installed with AgentForge, runs as a separate process and is never imported here.
 See docs/guides/projectmem.md and ADR 0014.
 """
 
@@ -26,6 +26,7 @@ from agentforge.errors import AppError
 from agentforge.mcp_service import McpServerInput, McpService, McpToolkit, tool_name
 from agentforge.models import McpServerRecord, McpToolMode
 from agentforge.providers import ToolCall
+from agentforge.storage import Storage
 
 if TYPE_CHECKING:
     from agentforge.agent.loop import Emit, RequestApproval
@@ -33,6 +34,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 SERVER_NAME = "projectmem"
+SERVER_MODULE = "projectmem.mcp_server"
+# Set once the server has been offered, so deleting it is respected on later starts.
+DEFAULT_ADDED_SETTING = "projectmem_default_added"
 MEMORY_DIR = ".projectmem"
 READ_TOOLS = frozenset(
     {
@@ -75,6 +79,7 @@ INIT_FLAGS = (
     "--no-mcp-config",
 )
 MAX_SUMMARY_BYTES = 256 * 1024
+_init_lock = asyncio.Lock()
 
 
 def is_available() -> bool:
@@ -86,8 +91,8 @@ def _require_installed() -> None:
     if not is_available():
         raise AppError(
             "projectmem_not_installed",
-            "projectmem is not installed. Run `uv pip install projectmem==0.3.7` in backend/ "
-            "and restart AgentForge.",
+            "projectmem is missing from this installation. Run `uv sync` in backend/ "
+            "(or rebuild the Docker image) and restart AgentForge.",
         )
 
 
@@ -107,7 +112,7 @@ async def add_preset(mcp: McpService) -> McpServerRecord:
         McpServerInput(
             name=SERVER_NAME,
             command=sys.executable,
-            args=["-m", "projectmem.mcp_server", "--root", "{workspace}"],
+            args=["-m", SERVER_MODULE, "--root", "{workspace}"],
             env={},
         )
     )
@@ -122,6 +127,36 @@ async def add_preset(mcp: McpService) -> McpServerRecord:
         {name: _preset_mode(name) for name in names},
         {name: name in READ_TOOLS for name in names},
     )
+
+
+async def ensure_default(mcp: McpService, storage: Storage) -> None:
+    """Add the projectmem server the first time AgentForge starts with it installed.
+
+    Never stops AgentForge from starting: a failure is logged and tried again next time.
+    """
+    if not is_available() or await storage.get_setting(DEFAULT_ADDED_SETTING):
+        return
+    try:
+        if not any(s.name.lower() == SERVER_NAME for s in await mcp.list()):
+            await add_preset(mcp)
+    except Exception:
+        logger.warning("Could not add the projectmem MCP server automatically", exc_info=True)
+        return
+    await storage.set_setting(DEFAULT_ADDED_SETTING, True)
+
+
+async def ensure_workspace(toolkit: McpToolkit, root: Path) -> None:
+    """Create `.projectmem/` in a task's folder if a projectmem server will serve it.
+
+    Memory is a help, so a failure is logged and the task still starts.
+    """
+    if not any(SERVER_MODULE in server.args for server in toolkit.servers):
+        return
+    try:
+        async with _init_lock:  # two tasks may start in the same folder at once
+            await initialize(root)
+    except Exception:
+        logger.warning("Could not initialize project memory in %s", root, exc_info=True)
 
 
 # -- warnings shown with an approval ---------------------------------------

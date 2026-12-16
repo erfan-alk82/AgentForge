@@ -35,6 +35,7 @@ services:
       AGENTFORGE_COMMAND_TIMEOUT_S: ${AGENTFORGE_COMMAND_TIMEOUT_S:-120}
       AGENTFORGE_PROVIDER_TIMEOUT_S: ${AGENTFORGE_PROVIDER_TIMEOUT_S:-120}
       AGENTFORGE_SEARCH_ENGINE: ${AGENTFORGE_SEARCH_ENGINE:-auto}
+      AGENTFORGE_PROJECTMEM: ${AGENTFORGE_PROJECTMEM:-1}
     volumes:
       - agentforge-data:/data
       # The only host folder the agent can see. In the UI, use paths under /workspaces.
