@@ -204,8 +204,6 @@
   border-radius: var(--radius-sm);
   font-size: 0.6875rem;
   font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 

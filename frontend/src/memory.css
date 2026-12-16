@@ -9,8 +9,6 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--kind);
 }
 
@@ -467,18 +465,18 @@
 }
 
 .health[data-status="healthy"] .health__dot {
-  background: #2e7d4f;
-  border-color: #2e7d4f;
+  background: var(--ok);
+  border-color: var(--ok);
 }
 
 .health[data-status="degraded"] .health__dot {
-  background: #b7791f;
-  border-color: #b7791f;
+  background: var(--gate-border);
+  border-color: var(--gate-border);
 }
 
 .health[data-status="down"] .health__dot {
-  background: #b83b3b;
-  border-color: #b83b3b;
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 .fallback-list {

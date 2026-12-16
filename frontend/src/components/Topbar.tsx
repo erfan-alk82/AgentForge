@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Menu, ShieldAlert } from "lucide-react";
 import type { Run } from "../api/types";
 import { routeHref, type Route } from "../hooks/useHashRoute";
@@ -32,6 +33,12 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
   const current = route.name === "run" ? runs.find((r) => r.id === route.runId) : undefined;
   const running = runs.filter((r) => r.status === "running").length;
   const waiting = runs.filter((r) => r.status === "awaiting_approval");
+  const place = current ? firstLine(current.task) : SECTION[route.name];
+
+  // Name the browser tab after the page, for tab switching and screen readers.
+  useEffect(() => {
+    document.title = `${place} · AgentForge`;
+  }, [place]);
 
   return (
     <header className="topbar">
