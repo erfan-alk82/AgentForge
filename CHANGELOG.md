@@ -6,7 +6,16 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 ## [Unreleased]
 
+### Security
+- Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
+
 ### Added
+- projectmem integration: per-workspace project memory over MCP, `{workspace}` in MCP server settings, read-only MCP tools for planners and reviewers, and warnings in approval prompts (#51, ADR 0014).
+- Model settings per agent: temperature, max output tokens, context limit with a truncation strategy, reasoning effort, and a test prompt (#21).
+- Provider health on the AI providers page, a fallback order per agent, and a circuit breaker that pauses a provider after repeated outages. Agents that require a local model never fall back to a remote one (#14).
+- Agent packages: share agents with their skills, workflows and evaluation tests; review before installing; SSH-signed packages (#29).
+- `agentforge backup` and `agentforge restore`, an automatic backup before database migrations, and prebuilt wheels for the optional Rust extension (#22).
+- Release process, compatibility policy and signed build attestations for releases (#28).
 - Team tasks survive a restart: they save a checkpoint after every finished agent and plan step, and an interrupted task shows **Resume**, which continues after the last finished step (approvals that were waiting are asked again). `POST /api/v1/runs/{id}/resume` (#9, ADR 0013).
 - Independent workflow branches run at the same time (up to `AGENTFORGE_MAX_PARALLEL_AGENTS`, default 3). Their approvals are queued and name the asking agent (#10, ADR 0012).
 - Budgets also stop a task before a model call whose input alone would pass a token or cost budget (estimated from length, ~0.3 ms per request; no tokenizer needed) (#15).

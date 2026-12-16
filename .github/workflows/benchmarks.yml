@@ -1,0 +1,25 @@
+name: Benchmarks
+
+# Informational: timings on shared runners are noisy, so nothing fails on a slow run.
+# Run by hand before a release and compare with docs/benchmarks/.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-vs-python:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --group rust
+      - run: uv run --group rust python benchmarks/bench_search.py --files 1000 --repeat 3
+      - run: uv run --group rust python benchmarks/bench_memory.py --sizes 10000,100000 --repeat 3
