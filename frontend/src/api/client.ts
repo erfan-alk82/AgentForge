@@ -36,6 +36,7 @@ import type {
   McpToolMode,
   AgentTestResult,
   ModelParams,
+  ProviderHealth,
   ProjectMemory,
   MonitoringSummary,
   Resources,
@@ -169,6 +170,9 @@ export const api = {
     instructions: string;
     params: ModelParams;
   }) => request<AgentTestResult>("/api/v1/agents/test", json("POST", input)),
+  providerHealth: () => request<ProviderHealth[]>("/api/v1/provider-health"),
+  checkProviderHealth: () =>
+    request<ProviderHealth[]>("/api/v1/provider-health/check", json("POST")),
   agentTemplates: () => request<AgentTemplate[]>("/api/v1/agents/templates"),
   addAgentTemplate: (key: string) =>
     request<AddedTemplate>(`/api/v1/agents/templates/${encodeURIComponent(key)}`, json("POST")),

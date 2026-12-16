@@ -372,6 +372,9 @@ class AgentIn(BaseModel):
     skills: list[str] = Field(default_factory=list, max_length=12)
     requirements: ModelRequirements = Field(default_factory=ModelRequirements)
     params: ModelParams = Field(default_factory=ModelParams)
+    fallback_provider_ids: list[Annotated[str, StringConstraints(max_length=64)]] = Field(
+        default_factory=list, max_length=5
+    )
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -385,6 +388,7 @@ class AgentIn(BaseModel):
             self.skills,
             self.requirements,
             self.params,
+            self.fallback_provider_ids,
         )
 
 
@@ -401,6 +405,7 @@ class AgentOut(BaseModel):
     skills: list[str]
     requirements: ModelRequirements
     params: ModelParams
+    fallback_provider_ids: list[str]
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:
@@ -420,6 +425,16 @@ class AgentTestOut(BaseModel):
     message: str
     input_tokens: int = 0
     output_tokens: int = 0
+
+
+class ProviderHealthOut(BaseModel):
+    provider_id: str
+    status: Literal["unknown", "healthy", "degraded", "down"]
+    message: str
+    checked_at: datetime | None
+    latency_ms: int | None
+    consecutive_failures: int
+    circuit_open: bool
 
 
 class TeamOut(BaseModel):

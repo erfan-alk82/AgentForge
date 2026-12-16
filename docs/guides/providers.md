@@ -147,3 +147,21 @@ use the provider's defaults.
 
 **Run test prompt** makes one call without tools using the settings on screen, saved or
 not. It counts against the provider's budget.
+
+## Health, fallback order and circuit breaking
+
+Each provider on the **AI providers** page shows its health. It comes from the calls
+your tasks make and from a probe every 5 minutes that lists the provider's models
+(no tokens used). Set `AGENTFORGE_HEALTH_INTERVAL_S` to change the interval, or to `0`
+to turn the probe off. LiteLLM providers are not probed.
+
+An agent moves to a fallback when its provider times out, is unreachable, returns a
+server error, is rate limited after retries, or is out of quota, credit or budget.
+Bad requests and authentication errors do not trigger a fallback.
+
+The order is: the agent's own **Fallback order** (up to 5), then the fallback set on the
+provider. An agent that requires a **local** model never falls back to a remote one.
+
+After 3 outage failures in a row a provider is paused for 60 seconds, so tasks go to
+the fallback at once instead of waiting for another timeout. After that, one call is
+let through to see whether it is back.

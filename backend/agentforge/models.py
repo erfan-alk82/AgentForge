@@ -198,6 +198,8 @@ class AgentRecord(BaseModel):
     skills: list[str] = Field(default_factory=list)
     requirements: ModelRequirements = Field(default_factory=ModelRequirements)
     params: ModelParams = Field(default_factory=ModelParams)
+    # Providers to try, in order, when the agent's own provider can't answer (quota.py).
+    fallback_provider_ids: list[str] = Field(default_factory=list)
 
 
 class RunAgent(BaseModel):

@@ -448,7 +448,59 @@
   }
 }
 
-/* Result of an agent's test prompt. */
+/* Provider health and per-agent fallback order. */
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.health__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.health[data-status="healthy"] .health__dot {
+  background: #2e7d4f;
+  border-color: #2e7d4f;
+}
+
+.health[data-status="degraded"] .health__dot {
+  background: #b7791f;
+  border-color: #b7791f;
+}
+
+.health[data-status="down"] .health__dot {
+  background: #b83b3b;
+  border-color: #b83b3b;
+}
+
+.fallback-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fallback-list__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.fallback-list__item > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .try-result {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

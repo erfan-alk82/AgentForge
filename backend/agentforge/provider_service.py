@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ from agentforge.models import (
     ProviderRecord,
     utcnow,
 )
+from agentforge.provider_health import HealthTracker, MonitoredProvider
 from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
 from agentforge.providers.params import ContextLimitedProvider
@@ -74,6 +76,7 @@ class ProviderService:
         self._timeout_s = timeout_s
         self._in_container = in_container
         self.guard = BudgetGuard(storage, _cost_of)
+        self.health = HealthTracker()
 
     async def list(self) -> list[ProviderRecord]:
         return await self._storage.list_providers()
@@ -133,6 +136,7 @@ class ProviderService:
     async def delete(self, provider_id: str) -> None:
         await self.get(provider_id)
         await self._storage.delete_provider(provider_id)
+        self.health.forget(provider_id)
 
     @staticmethod
     def capabilities(record: ProviderRecord) -> ResolvedCapabilities:
@@ -150,17 +154,21 @@ class ProviderService:
         on_switch: OnSwitch | None = None,
         *,
         params: ModelParams | None = None,
+        order: Sequence[str] = (),
+        accept: Callable[[ProviderRecord], bool] = lambda _record: True,
     ) -> ChatProvider:
-        """An agent's client: its parameters, budgets and fallbacks."""
+        """An agent's client: its parameters, health tracking, budgets and fallbacks."""
 
         def make(current: ProviderRecord) -> ChatProvider:
-            raw = self._raw_provider(current, params)
-            guarded: ChatProvider = GuardedProvider(raw, current, self.guard, run)
+            monitored = MonitoredProvider(self._raw_provider(current, params), current, self.health)
+            guarded: ChatProvider = GuardedProvider(monitored, current, self.guard, run)
             if params is not None and params.context_limit is not None:
                 return ContextLimitedProvider(guarded, params)
             return guarded
 
-        return FallbackProvider(record, make, self._storage.get_provider, on_switch)
+        return FallbackProvider(
+            record, make, self._storage.get_provider, on_switch, order=order, accept=accept
+        )
 
     def _raw_provider(
         self, record: ProviderRecord, params: ModelParams | None = None
