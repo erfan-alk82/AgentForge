@@ -13,7 +13,6 @@ from agentforge.app import create_app
 from agentforge.config import Settings
 from agentforge.models import ModelParams, ProviderKind, ProviderRecord, utcnow
 from agentforge.providers import (
-    AssistantTurn,
     Message,
     ProviderError,
     ToolCall,
