@@ -26,5 +26,7 @@ def test_a_tag_that_does_not_match_is_reported() -> None:
     check = _load()
     found = {"a": "1.2.3", "b": "1.2.3"}
     assert check.problems(found, "v1.2.3") == []
-    assert check.problems(found, "v1.3.0") == ["a says 1.2.3, expected 1.3.0",
-                                               "b says 1.2.3, expected 1.3.0"]
+    assert check.problems(found, "v1.3.0") == [
+        "a says 1.2.3, expected 1.3.0",
+        "b says 1.2.3, expected 1.3.0",
+    ]
