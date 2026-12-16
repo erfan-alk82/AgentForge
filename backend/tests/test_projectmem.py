@@ -263,7 +263,7 @@ async def test_approval_carries_warnings_and_a_rejection_note_reaches_the_hook(
 
     loop = AgentLoop(
         ScriptedProvider(),  # type: ignore[arg-type]
-        Workspace(tmp_path),
+        Workspace(tmp_path, max_output_chars=10_000, command_timeout_s=5),
         emit=emit,
         request_approval=reject,
         max_steps=3,
@@ -291,7 +291,7 @@ async def test_a_failing_warning_lookup_does_not_block_the_approval(tmp_path: Pa
 
     loop = AgentLoop(
         ScriptedProvider(),  # type: ignore[arg-type]
-        Workspace(tmp_path),
+        Workspace(tmp_path, max_output_chars=10_000, command_timeout_s=5),
         emit=emit,
         request_approval=approve,
         max_steps=3,
@@ -473,7 +473,7 @@ async def test_the_supervisor_reports_outcomes(
     workflow = GraphWorkflow(
         stages,
         [("e", "r")],
-        Workspace(tmp_path),
+        Workspace(tmp_path, max_output_chars=10_000, command_timeout_s=5),
         emit=emit,
         request_approval=approve,
         outcomes=outcomes,
