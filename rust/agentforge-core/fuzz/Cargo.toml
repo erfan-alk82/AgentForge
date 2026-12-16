@@ -1,0 +1,27 @@
+# cargo-fuzz targets. Not part of normal builds; needs nightly and `cargo install cargo-fuzz`.
+[package]
+name = "agentforge-core-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+agentforge-core = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "search"
+path = "fuzz_targets/search.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "scan"
+path = "fuzz_targets/scan.rs"
+test = false
+doc = false

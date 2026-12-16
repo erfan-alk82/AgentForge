@@ -66,6 +66,8 @@ def decode_uploads(raw: list[tuple[str, str]]) -> list[Upload]:
 def _save(root: Path, uploads: list[Upload]) -> list[str]:
     stamp = f"{utcnow():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
     folder = root / UPLOAD_DIR / stamp
+    # Checked before creating anything: `.agentforge` could be a link out of the workspace.
+    inside(root, f"{UPLOAD_DIR}/{stamp}")
     folder.mkdir(parents=True, exist_ok=True)
     saved, used = [], set()
     for upload in uploads:

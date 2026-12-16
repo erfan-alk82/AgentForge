@@ -72,18 +72,22 @@ async def pending_items(storage: Storage) -> list[InboxItem]:
 
 def _call_context(events: list[RunEvent]) -> dict[str, dict[str, Any]]:
     """approval_id → data of the tool.call it asks about (the latest before the request)."""
-    last_call: dict[str, dict[str, Any]] = {}
+    # Call ids are only unique per agent: parallel branches can both send "call_0".
+    last_call: dict[tuple[Any, str], dict[str, Any]] = {}
+    latest: dict[str, dict[str, Any]] = {}  # for requests recorded without an agent
     context: dict[str, dict[str, Any]] = {}
     for event in events:
         call_id = event.data.get("call_id")
         if not isinstance(call_id, str):
             continue
         if event.type == "tool.call":
-            last_call[call_id] = event.data
+            last_call[event.data.get("node"), call_id] = latest[call_id] = event.data
         elif event.type == "approval.requested":
             approval_id = event.data.get("approval_id")
             if isinstance(approval_id, str):
-                context[approval_id] = last_call.get(call_id, {})
+                node = event.data.get("node")
+                found = last_call.get((node, call_id)) if node else latest.get(call_id)
+                context[approval_id] = found or {}
     return context
 
 

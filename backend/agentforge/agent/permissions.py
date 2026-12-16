@@ -14,17 +14,26 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from agentforge.agent.tool_base import Tool
 from agentforge.models import Permissions
 
-# Commands that always ask, even in "auto" mode: destructive or hard to undo.
+# Folders whose files can make git or an editor run commands. Changing them always asks.
+PROTECTED_DIRS = frozenset({".git", ".husky", ".vscode"})
+
+# Commands that always ask, even in "auto" mode: destructive or hard to undo. This is a
+# safety net for common mistakes, not a boundary: a shell has endless spellings.
 RISKY_COMMAND = re.compile(
     r"""
       \brm\s+(-\w*\s+)*-\w*[rf]      # rm -rf, rm -r, rm -f
-    | \brmdir\s+/s | \bdel\s+/[sfq]  # Windows recursive deletes
-    | \bRemove-Item\b.*-Recurse
+    | \brm\b.*\s--(recursive|force)\b
+    | \bfind\b.*\s-delete\b
+    | \b(rmdir|rd)\s+/s | \bdel\s+/[sfq]  # Windows recursive deletes
+    | \b(Remove-Item|ri)\b.*-Recurse
+    | \s-(e|enc|EncodedCommand)\s+[A-Za-z0-9+/=]{8,}
+    | \bgit\s+checkout\s+--\s
     | \bformat\s+[a-z]: | \bmkfs | \bdd\s+if=
     | \bshutdown\b | \breboot\b | \bsudo\b | \bchmod\s+-R\b | \bchown\s+-R\b
     | \bgit\s+push\b.*(--force|-f\b) | \bgit\s+reset\s+--hard | \bgit\s+clean\s+-\w*f
@@ -58,6 +67,18 @@ def allowed(tools: Iterable[Tool], permissions: Permissions) -> tuple[Tool, ...]
 def is_risky(arguments: dict[str, Any]) -> bool:
     command = arguments.get("command")
     return isinstance(command, str) and bool(RISKY_COMMAND.search(command))
+
+
+def is_protected_path(root: Path, raw: object) -> bool:
+    """Whether a file path, once resolved, is inside a folder that can execute code."""
+    if not isinstance(raw, str):
+        return False
+    resolved = (root / raw).resolve()
+    if not resolved.is_relative_to(root):
+        return False  # refused by the workspace itself
+    # Windows ignores case and trailing dots and spaces in names.
+    parts = {part.rstrip(". ").casefold() for part in resolved.relative_to(root).parts}
+    return not parts.isdisjoint(PROTECTED_DIRS)
 
 
 def needs_approval(tool: Tool, arguments: dict[str, Any], permissions: Permissions | None) -> bool:

@@ -119,7 +119,9 @@ def _run_git(ws: Any, argv: list[str], cwd: Any) -> str:
     env = {**os.environ, **client.git_env()}
     try:
         done = subprocess.run(
-            ["git", *argv],
+            # The repository is untrusted and `env` carries the token: none of its hooks
+            # or fsmonitor programs may run in this process tree.
+            ["git", "-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", *argv],
             cwd=cwd,
             env=env,
             capture_output=True,
