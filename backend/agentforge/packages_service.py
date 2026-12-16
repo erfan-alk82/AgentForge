@@ -333,9 +333,7 @@ class PackageService:
                 )
         return results
 
-    async def export(
-        self, name: str, version: str, description: str, agent_ids: list[str]
-    ) -> str:
+    async def export(self, name: str, version: str, description: str, agent_ids: list[str]) -> str:
         """An unsigned package document containing the given agents and their skills."""
         agents, skills = [], {}
         for index, agent_id in enumerate(dict.fromkeys(agent_ids), start=1):

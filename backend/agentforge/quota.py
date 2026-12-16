@@ -76,7 +76,6 @@ class FallbackProvider:
         self._record, self._current = fallback, self._make(fallback)
         return True
 
-
     async def _next(self) -> ProviderRecord | None:
         """The agent's own fallbacks first, then the current provider's."""
         for candidate in (*self._order, self._record.fallback_provider_id):

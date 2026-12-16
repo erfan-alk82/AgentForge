@@ -30,9 +30,7 @@ def estimate_tokens(messages: list[Message], tools: list[ToolSpec]) -> int:
     return chars // CHARS_PER_TOKEN
 
 
-def fit(
-    messages: list[Message], tools: list[ToolSpec], params: ModelParams
-) -> list[Message]:
+def fit(messages: list[Message], tools: list[ToolSpec], params: ModelParams) -> list[Message]:
     """The messages to send under `params.context_limit`. The input is not changed.
 
     System messages, the first user message (the task) and the latest exchange are
