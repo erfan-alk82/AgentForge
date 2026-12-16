@@ -1,69 +1,107 @@
-# Installation Guide
+# Installing and upgrading AgentForge
 
-> This guide describes the intended installation. Commands will be finalized as the first runnable release is implemented.
+Pick one:
 
-## Requirements
+| | Best for | You need |
+| --- | --- | --- |
+| [Docker](#docker) | Using AgentForge with its web UI | Docker |
+| [uv tool](#uv-tool-api-only) | Running the backend as a command | [uv](https://docs.astral.sh/uv/) |
+| [From source](#from-source) | Development | Python 3.11+, uv, Node.js 22+, Git |
 
-- Windows 11, a supported Linux distribution, or macOS.
-- Python 3.12+.
-- Node.js LTS and npm for frontend development.
-- Git.
-- Ollama for local model inference.
-- Rust stable + Cargo only if building the optional Rust extension.
-- Docker Desktop is optional.
+There is no desktop app yet; it is tracked in [#5](https://github.com/erfan-alk82/AgentForge/issues/5).
 
-## Clone
+## Docker
 
-```bash
-git clone https://github.com/<your-account>/AgentForge.git
+```sh
+git clone https://github.com/erfan-alk82/AgentForge.git
 cd AgentForge
+docker compose up -d --wait
 ```
 
-## Python backend
+Open <http://localhost:8080>. Details: [docker.md](docker.md).
 
-Create a virtual environment and install the project once packaging metadata is available:
+## uv tool (API only)
 
-```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
+Installs the `agentforge` command in its own environment. This is the backend and its
+HTTP API; the web UI is served by Docker or by the frontend dev server.
+
+```sh
+uv tool install "git+https://github.com/erfan-alk82/AgentForge.git#subdirectory=backend"
+agentforge --version
+agentforge
 ```
 
-## Frontend
+The API listens on <http://127.0.0.1:8000>; check it with `GET /health`. Data is stored
+in `./data` unless you set `AGENTFORGE_DATA_DIR`.
 
-Once the React workspace is initialized:
+## From source
 
-```bash
-cd frontend
-npm install
+```sh
+git clone https://github.com/erfan-alk82/AgentForge.git
+cd AgentForge/backend
+uv sync
+uv run agentforge
+```
+
+In a second terminal:
+
+```sh
+cd AgentForge/frontend
+npm ci
 npm run dev
 ```
 
-## Ollama
+Open <http://localhost:5173>.
 
-Install Ollama from its official website and verify that its local service is running:
+### Optional: the Rust accelerators
 
-```bash
-ollama --version
-ollama list
+AgentForge works without them. Each release attaches prebuilt `agentforge-core` wheels
+for Windows, macOS and Linux (one wheel per platform for Python 3.11 and newer), so no
+Rust toolchain is needed:
+
+```sh
+uv pip install ./agentforge_core-<version>-cp311-abi3-<platform>.whl
 ```
 
-Pull a small model suitable for your hardware only after checking available RAM and VRAM. Model choice, quantization, and context size affect memory use.
+If no wheel matches your platform, keep the pure-Python default or build it with
+`uv sync --group rust` (needs Rust).
 
-## Configuration
+## Upgrading
 
-Copy `.env.example` to `.env` and edit local values. Never commit `.env`.
+1. Read the [changelog](../../CHANGELOG.md), especially anything under **Breaking**.
+2. Make a backup: `agentforge backup` (from source: `uv run agentforge backup`).
+3. Stop AgentForge and update it:
+   - Docker: `git pull`, then `docker compose up -d --build --wait`
+   - uv tool: `uv tool upgrade agentforge`
+   - Source: `git pull`, then `uv sync` in `backend/` and `npm ci` in `frontend/`
+4. Start it again.
 
-The backend should bind to `127.0.0.1` by default. Do not expose it to a LAN or the public internet without authentication, TLS, and a reviewed security configuration.
+On the first start after an upgrade that changes the database, AgentForge copies the old
+database to `backups/before-upgrade-*.db` in the data folder before touching it. The
+newest five of these are kept.
 
-## Verify
+Backups contain your provider API keys, like the database itself. Keep them private.
 
-The first release will provide a CLI health command and an API health endpoint. Until then, this section is a placeholder for the v0.1.0 implementation.
+## Rolling back
+
+1. Stop AgentForge.
+2. Install the previous version (check out the previous tag, or use the previous image).
+3. Restore the database from before the upgrade:
+
+   ```sh
+   agentforge restore data/backups/before-upgrade-v0-20261216-101500-000000.db
+   ```
+
+   The database being replaced is saved first (`before-restore-*.db`), so this can be
+   undone. In Docker, run it in the backend container against `/data`.
+4. Start AgentForge.
+
+Work done after the upgrade is not in the restored database. A version of AgentForge
+that has schema versioning refuses to open a database written by a newer one and tells
+you so, instead of risking your data.
 
 ## Troubleshooting
 
-- If Ollama is unavailable, verify that its service is running and that the configured URL is correct.
-- If Docker cannot connect, start Docker Desktop and wait for the Linux engine to become ready.
-- If a local model fails to load, check free system RAM, VRAM, context length, and other GPU applications.
-- On Windows, keep model weights and container data on a drive with sufficient free space. HDD storage works but model loading will be slower than SSD storage.
+- **Ollama is unreachable from Docker:** use `http://host.docker.internal:11434/v1`.
+- **"was written by a newer AgentForge":** upgrade AgentForge, or restore a backup as above.
+- **A local model fails to load:** check free RAM, VRAM and the context size.

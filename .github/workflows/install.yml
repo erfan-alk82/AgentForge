@@ -1,0 +1,74 @@
+name: Install paths
+
+# Proves the documented installs work, and builds the prebuilt Rust wheels.
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "rust/**"
+      - ".github/workflows/install.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  uv-tool:
+    name: uv tool install (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Install and run the command
+        shell: bash
+        env:
+          AGENTFORGE_DATA_DIR: ${{ runner.temp }}/agentforge-data
+          AGENTFORGE_HEALTH_INTERVAL_S: "0"
+        run: |
+          uv tool install ./backend
+          export PATH="$(uv tool dir --bin):$PATH"
+          agentforge --version
+          agentforge &
+          pid=$!
+          ok=0
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$pid" || true
+          test "$ok" = 1
+
+  wheels:
+    name: agentforge-core wheel (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --strip --out dist --manifest-path rust/agentforge-core/Cargo.toml
+          manylinux: auto
+      - name: The wheel imports
+        shell: bash
+        run: |
+          python -m pip install --no-index --find-links dist agentforge-core
+          python -c "import agentforge_core"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error

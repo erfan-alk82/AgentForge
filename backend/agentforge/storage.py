@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
+from agentforge import db_upgrade
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -228,8 +229,14 @@ class Storage:
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
         with self._lock:
+            try:
+                db_upgrade.prepare(self._conn, self._path, COLUMN_MIGRATIONS)
+            except Exception:
+                self._conn.close()
+                raise
             self._conn.executescript(SCHEMA)
             self._migrate()
+            db_upgrade.finish(self._conn)
             self._conn.commit()
 
     def _migrate(self) -> None:
