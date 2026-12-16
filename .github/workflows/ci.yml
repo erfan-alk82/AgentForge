@@ -75,7 +75,7 @@ jobs:
       - name: Validate compose files
         run: |
           docker compose config -q
-          docker compose -f compose.yaml -f compose.dev.yaml config -q
+          docker compose -f docker-compose.yaml -f docker-compose.dev.yaml config -q
       - name: Build images
         run: docker compose build
       - name: Start stack
