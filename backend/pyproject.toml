@@ -5,8 +5,8 @@ description = "Local-first multi-agent AI platform — backend API and agent run
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 dependencies = [
-    "fastapi>=0.166.0",
-    "uvicorn>=0.56.0",
+    "fastapi>=0.168.1",
+    "uvicorn>=0.58.0",
     "httpx>=0.27",
     "psutil>=6",
     # Per-workspace project memory, run as a stdio MCP server (ADR 0014).
@@ -20,13 +20,13 @@ agentforge = "agentforge.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.6",
+    "ruff>=0.17.7",
 ]
 # Optional native accelerators. Needs a Rust toolchain: `uv sync --group rust`.
 rust = ["agentforge-core"]
 # Optional: many more model providers through LiteLLM. `uv sync --group litellm`.
 # Pinned exactly: a large dependency that changes often; review before upgrading.
-litellm = ["litellm==1.113.0"]
+litellm = ["litellm==1.113.5"]
 
 [tool.uv]
 default-groups = ["dev"]
