@@ -180,6 +180,5 @@ def _describe_target(url: str, report: MigrationReport) -> None:
         report.notes.append("The target already holds this data: nothing to do.")
     else:
         report.notes.append(
-            "The target already has other data: the copy would be refused. "
-            "Use an empty database."
+            "The target already has other data: the copy would be refused. Use an empty database."
         )
