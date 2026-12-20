@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from "reac
 import { AlertCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { PasswordInput } from "./ui/PasswordInput";
+import { Select } from "./ui/Select";
 import type {
   ModelCapabilities,
   Provider,
@@ -37,6 +38,12 @@ type Props = {
 
 type Errors = Partial<Record<"name" | "base_url" | "model" | "capabilities" | "limits" | "form", string>>;
 type Flag = "" | "yes" | "no";
+
+const CAPABILITY_FLAGS: { value: Flag; label: string }[] = [
+  { value: "", label: "Built-in / unknown" },
+  { value: "yes", label: "Supported" },
+  { value: "no", label: "Not supported" },
+];
 
 /** Form text for the user's own capability values; "" means "use the built-in value". */
 export type CapabilityDraft = {
@@ -194,22 +201,28 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
       <div className="form-grid">
         {!editing && presets.length > 0 && (
           <Field id={`${id}-preset`} label="Provider" className="form-grid__full">
-            <select id={`${id}-preset`} className="select" value={presetKey} onChange={(e) => applyPreset(e.target.value)}>
-              {presets.map((p) => (
-                <option key={p.key} value={p.key}>{p.label}</option>
-              ))}
-            </select>
+            <Select
+              id={`${id}-preset`}
+              value={presetKey}
+              options={presets.map((p) => ({ value: p.key, label: p.label }))}
+              onChange={applyPreset}
+            />
           </Field>
         )}
         <Field id={`${id}-name`} label="Name" error={errors.name}>
           <input id={`${id}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} />
         </Field>
         <Field id={`${id}-kind`} label="API format">
-          <select id={`${id}-kind`} className="select" value={kind} onChange={(e) => setKind(e.target.value as ProviderKind)}>
-            <option value="openai_compatible">OpenAI-compatible</option>
-            <option value="anthropic">Anthropic Messages</option>
-            <option value="litellm">LiteLLM (any provider)</option>
-          </select>
+          <Select
+            id={`${id}-kind`}
+            value={kind}
+            options={[
+              { value: "openai_compatible", label: "OpenAI-compatible" },
+              { value: "anthropic", label: "Anthropic Messages" },
+              { value: "litellm", label: "LiteLLM (any provider)" },
+            ]}
+            onChange={(next) => setKind(next as ProviderKind)}
+          />
         </Field>
         {kind === "litellm" && !litellmAvailable && (
           <div className="notice notice--error form-grid__full" role="alert">
@@ -255,18 +268,20 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           {errors.capabilities && <p className="field__error" role="alert">{errors.capabilities}</p>}
           <div className="form-grid">
             <Field id={`${id}-tools`} label="Tool calling">
-              <select id={`${id}-tools`} className="select" value={draft.tool_calling} onChange={(e) => setFlag("tool_calling", e.target.value)}>
-                <option value="">Built-in / unknown</option>
-                <option value="yes">Supported</option>
-                <option value="no">Not supported</option>
-              </select>
+              <Select
+                id={`${id}-tools`}
+                value={draft.tool_calling}
+                options={CAPABILITY_FLAGS}
+                onChange={(next) => setFlag("tool_calling", next)}
+              />
             </Field>
             <Field id={`${id}-vision`} label="Images (vision)">
-              <select id={`${id}-vision`} className="select" value={draft.vision} onChange={(e) => setFlag("vision", e.target.value)}>
-                <option value="">Built-in / unknown</option>
-                <option value="yes">Supported</option>
-                <option value="no">Not supported</option>
-              </select>
+              <Select
+                id={`${id}-vision`}
+                value={draft.vision}
+                options={CAPABILITY_FLAGS}
+                onChange={(next) => setFlag("vision", next)}
+              />
             </Field>
             <Field id={`${id}-ctx`} label="Context window (tokens)">
               <input id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
@@ -294,14 +309,15 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           label="When its quota runs out, switch to"
           hint="For tasks: used after a quota, credit or rate-limit error, or a used-up budget. Free tiers can change or end at any time."
         >
-          <select id={`${id}-fallback`} className="input" value={fallbackId} onChange={(e) => setFallbackId(e.target.value)}>
-            <option value="">Nothing (the task stops)</option>
-            {others.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · {p.model}
-              </option>
-            ))}
-          </select>
+          <Select
+            id={`${id}-fallback`}
+            value={fallbackId}
+            options={[
+              { value: "", label: "Nothing (the task stops)" },
+              ...others.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
+            ]}
+            onChange={setFallbackId}
+          />
         </Field>
       )}
 

@@ -41,8 +41,9 @@ describe("ProviderForm fallback", () => {
     render(<ProviderForm editing={free} presets={[]} inContainer={false} others={[local]} onSubmit={onSubmit} />);
 
     const select = screen.getByLabelText("When its quota runs out, switch to");
-    expect(select).toHaveValue("");
-    await userEvent.selectOptions(select, "Ollama · llama3");
+    expect(select).toHaveTextContent("Nothing (the task stops)");
+    await userEvent.click(select);
+    await userEvent.click(screen.getByRole("option", { name: "Ollama · llama3" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ fallback_provider_id: "p2" }));

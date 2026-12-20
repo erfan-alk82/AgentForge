@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { MemoryInput, MemoryKind } from "../api/types";
+import { Select } from "./ui/Select";
 import {
   confidenceLabel,
   MAX_BODY,
@@ -60,19 +61,13 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
         <label className="field__label" htmlFor={`${id}-kind`}>
           Kind
         </label>
-        <select
+        <Select
           id={`${id}-kind`}
-          className="select"
           value={draft.kind}
+          options={MEMORY_KINDS.map((k) => ({ value: k.value, label: k.label }))}
           aria-describedby={`${id}-kind-hint`}
-          onChange={(e) => set("kind", e.target.value as MemoryKind)}
-        >
-          {MEMORY_KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => set("kind", next as MemoryKind)}
+        />
         <span className="field__hint" id={`${id}-kind-hint`}>
           {kindHint}
         </span>

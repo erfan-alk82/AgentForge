@@ -56,10 +56,12 @@ describe("model requirements", () => {
     const onSave = open(BLANK);
 
     expect(screen.queryByText("Requirements")).not.toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByLabelText("Model"), "Pick by requirements");
+    await userEvent.click(screen.getByLabelText("Model"));
+    await userEvent.click(screen.getByRole("option", { name: "Pick by requirements" }));
     expect(screen.getByRole("checkbox", { name: /tool calling/i })).toBeChecked();
     await userEvent.click(screen.getByRole("checkbox", { name: /local only/i }));
-    await userEvent.selectOptions(screen.getByLabelText("Context window"), "128K tokens or more");
+    await userEvent.click(screen.getByLabelText("Context window"));
+    await userEvent.click(screen.getByRole("option", { name: "128K tokens or more" }));
 
     const price = screen.getByLabelText(/max input price/i);
     await userEvent.type(price, "-1");
@@ -81,8 +83,9 @@ describe("model requirements", () => {
   it("drops requirements when switching back to the task's model", async () => {
     const onSave = open({ ...BLANK, requirements: { ...NO_REQUIREMENTS, local_only: true } });
 
-    expect(screen.getByLabelText("Model")).toHaveValue("__pick");
-    await userEvent.selectOptions(screen.getByLabelText("Model"), "Use the task's model");
+    expect(screen.getByLabelText("Model")).toHaveTextContent("Pick by requirements");
+    await userEvent.click(screen.getByLabelText("Model"));
+    await userEvent.click(screen.getByRole("option", { name: "Use the task's model" }));
     await userEvent.click(screen.getByRole("button", { name: "Create agent" }));
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ requirements: NO_REQUIREMENTS }));
@@ -90,7 +93,8 @@ describe("model requirements", () => {
 
   it("asks for at least one requirement", async () => {
     const onSave = open(BLANK);
-    await userEvent.selectOptions(screen.getByLabelText("Model"), "Pick by requirements");
+    await userEvent.click(screen.getByLabelText("Model"));
+    await userEvent.click(screen.getByRole("option", { name: "Pick by requirements" }));
     await userEvent.click(screen.getByRole("checkbox", { name: /tool calling/i }));
     await userEvent.click(screen.getByRole("button", { name: "Create agent" }));
 

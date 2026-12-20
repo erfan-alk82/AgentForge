@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ClearButton } from "./ui/ClearButton";
+import { Select } from "./ui/Select";
 import type { CatalogSkill, Skill, SkillPreview } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
@@ -150,60 +151,49 @@ export function MarketplacePanel({ installed, onPreview }: PanelProps) {
         <label className="visually-hidden" htmlFor="catalog-source">
           Source
         </label>
-        <select
+        <Select
           id="catalog-source"
-          className="input select catalog-bar__source"
+          className="catalog-bar__source"
           value={sources.some((s) => s.id === sourceFilter) ? sourceFilter : ALL}
-          onChange={(e) => {
-            setSourceFilter(e.target.value);
+          options={[
+            { value: ALL, label: "All sources" },
+            ...sources.map((s) => ({ value: s.id, label: `${s.name} (${s.count ?? 0})` })),
+          ]}
+          onChange={(next) => {
+            setSourceFilter(next);
             setLimit(CATALOG_PAGE);
           }}
-        >
-          <option value={ALL}>All sources</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} ({s.count ?? 0})
-            </option>
-          ))}
-        </select>
+        />
         {tags.length > 0 && (
           <>
             <label className="visually-hidden" htmlFor="catalog-tag">
               Tag
             </label>
-            <select
+            <Select
               id="catalog-tag"
-              className="input select catalog-bar__source"
+              className="catalog-bar__source"
               value={activeTag}
-              onChange={(e) => {
-                setTagFilter(e.target.value);
+              options={[
+                { value: ALL, label: "All tags" },
+                ...tags.map((t) => ({ value: t, label: t })),
+              ]}
+              onChange={(next) => {
+                setTagFilter(next);
                 setLimit(CATALOG_PAGE);
               }}
-            >
-              <option value={ALL}>All tags</option>
-              {tags.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
+            />
           </>
         )}
         <label className="visually-hidden" htmlFor="catalog-sort">
           Sort by
         </label>
-        <select
+        <Select
           id="catalog-sort"
-          className="input select catalog-bar__source"
+          className="catalog-bar__source"
           value={sort}
-          onChange={(e) => setSort(e.target.value as CatalogSort)}
-        >
-          {SORTS.map((o) => (
-            <option key={o.value} value={o.value}>
-              Sort: {o.label}
-            </option>
-          ))}
-        </select>
+          options={SORTS.map((o) => ({ value: o.value, label: `Sort: ${o.label}` }))}
+          onChange={(next) => setSort(next as CatalogSort)}
+        />
         <button
           type="button"
           className="btn btn--ghost"

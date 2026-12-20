@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage, streamChatMessage } from "../api/client";
 import { CopyButton } from "../components/ui/CopyButton";
+import { Select } from "../components/ui/Select";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { ChatDetail, ChatMessage, Provider } from "../api/types";
@@ -231,18 +232,13 @@ function Conversation({
         <label className="visually-hidden" htmlFor={`${id}-model`}>
           Model
         </label>
-        <select
+        <Select
           id={`${id}-model`}
-          className="select chat__model"
+          className="chat__model"
           value={providerId}
-          onChange={(e) => void switchModel(e.target.value)}
-        >
-          {providers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} · {p.model}
-            </option>
-          ))}
-        </select>
+          options={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
+          onChange={(next) => void switchModel(next)}
+        />
         {chat && (
           <button
             type="button"

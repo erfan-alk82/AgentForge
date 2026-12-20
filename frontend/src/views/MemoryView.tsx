@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BookMarked, Check, Plus, Search, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ClearButton } from "../components/ui/ClearButton";
+import { Select } from "../components/ui/Select";
 import type { MemoryItem, MemoryKind, MemoryList, MemoryStatus, Workspace } from "../api/types";
 import { MemoryCreate } from "../components/MemoryCreate";
 import { MemoryDetail } from "../components/MemoryDetail";
@@ -122,18 +123,12 @@ export function MemoryView({ workspaces }: Props) {
               <label className="field__label" htmlFor={`${id}-ws`}>
                 Workspace
               </label>
-              <select
+              <Select
                 id={`${id}-ws`}
-                className="select"
                 value={workspace}
-                onChange={(e) => chooseWorkspace(e.target.value)}
-              >
-                {list.map((w) => (
-                  <option key={w.id} value={w.path}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+                options={list.map((w) => ({ value: w.path, label: w.name }))}
+                onChange={chooseWorkspace}
+              />
             </div>
             {data && (
               <p className="field__hint">
@@ -210,18 +205,13 @@ export function MemoryView({ workspaces }: Props) {
                 <label className="visually-hidden" htmlFor={`${id}-status`}>
                   Show
                 </label>
-                <select
+                <Select
                   id={`${id}-status`}
-                  className="select memory-filters__status"
+                  className="memory-filters__status"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as MemoryStatus | "")}
-                >
-                  {STATUS_FILTERS.map((f) => (
-                    <option key={f.value} value={f.value}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
+                  options={STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
+                  onChange={(next) => setStatus(next as MemoryStatus | "")}
+                />
                 <div className="memory-kinds" role="group" aria-label="Kind">
                   <button
                     type="button"

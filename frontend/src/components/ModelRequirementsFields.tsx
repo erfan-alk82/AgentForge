@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { ModelRequirements } from "../api/types";
 import { CONTEXT_CHOICES, parsePrice } from "../lib/requirements";
+import { Select } from "./ui/Select";
 
 type Props = {
   value: ModelRequirements;
@@ -52,18 +53,17 @@ export function ModelRequirementsFields({ value, onChange, onValidityChange }: P
           <label className="field__label" htmlFor={`${id}-context`}>
             Context window
           </label>
-          <select
+          <Select
             id={`${id}-context`}
-            className="select"
-            value={value.min_context ?? ""}
-            onChange={(e) => onChange({ ...value, min_context: e.target.value ? Number(e.target.value) : null })}
-          >
-            {CONTEXT_CHOICES.map((choice) => (
-              <option key={choice.label} value={choice.value ?? ""}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
+            value={value.min_context == null ? "" : String(value.min_context)}
+            options={CONTEXT_CHOICES.map((choice) => ({
+              value: choice.value === null ? "" : String(choice.value),
+              label: choice.label,
+            }))}
+            onChange={(next) =>
+              onChange({ ...value, min_context: next ? Number(next) : null })
+            }
+          />
         </div>
         <div className="field">
           <label className="field__label" htmlFor={`${id}-price`}>
