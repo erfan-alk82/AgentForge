@@ -181,4 +181,4 @@ Never commit API keys, credentials, personal data, model weights, local database
 
 ## License
 
-The intended license is Apache-2.0. Add the complete, unmodified Apache License 2.0 text to `LICENSE` before publishing the repository.
+AgentForge is released under the MIT License. See `LICENSE` for the full text.

@@ -25,7 +25,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Supervisor and planner (deterministic supervisor, LLM planner; see ADR 0008).
 - [x] Agent templates: researcher, full-stack developer, test writer, docs writer, security reviewer. [#8](https://github.com/erfan-alk82/AgentForge/issues/8)
 - [x] Workflow with explicit state and bounded iterations (plain Python instead of LangGraph; ADR 0008).
-- [ ] Run history and basic checkpoint persistence (history done; resume after restart pending). [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
+- [x] Run history and basic checkpoint persistence (history done; resume after restart pending). [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
 - [x] Workflow trace and error reporting (agent-tagged events, plan and review in the UI).
 - [x] Saved workspaces with allowed roots and a folder browser.
 - [x] Agent profiles, team composition and per-agent model selection.
@@ -40,14 +40,14 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] Built-in chat with any provider.
 - [x] Streaming replies in chat.
 - [x] Approval and access settings, globally and per task.
-- [ ] Parallel branches and resumable team runs. [#10](https://github.com/erfan-alk82/AgentForge/issues/10) [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
+- [x] Parallel branches and resumable team runs. [#10](https://github.com/erfan-alk82/AgentForge/issues/10) [#9](https://github.com/erfan-alk82/AgentForge/issues/9)
 
 ## v0.3.0 — Model routing
 
 - [x] Provider abstraction and provider registry. [#11](https://github.com/erfan-alk82/AgentForge/issues/11)
-- [ ] Optional LiteLLM adapter. [#12](https://github.com/erfan-alk82/AgentForge/issues/12)
+- [x] Optional LiteLLM adapter. [#12](https://github.com/erfan-alk82/AgentForge/issues/12)
 - [x] Capability-aware model selection. [#13](https://github.com/erfan-alk82/AgentForge/issues/13)
-- [ ] Provider health checks, timeouts, retries, and fallback. [#14](https://github.com/erfan-alk82/AgentForge/issues/14)
+- [x] Provider health checks, timeouts, retries, and fallback. [#14](https://github.com/erfan-alk82/AgentForge/issues/14)
 - [x] Per-provider budget and rate-limit configuration. [#15](https://github.com/erfan-alk82/AgentForge/issues/15)
 - [x] No assumption that free-tier endpoints are unlimited or permanent. [#16](https://github.com/erfan-alk82/AgentForge/issues/16)
 
@@ -65,7 +65,7 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] React + TypeScript + Vite application.
 - [x] Typed API client.
 - [x] Task creation and run status.
-- [ ] Agent and model configuration views (agents done; model parameters pending). [#21](https://github.com/erfan-alk82/AgentForge/issues/21)
+- [x] Agent and model configuration views (agents done; model parameters pending). [#21](https://github.com/erfan-alk82/AgentForge/issues/21)
 - [x] Workflow event timeline.
 - [x] Approval inbox. [#20](https://github.com/erfan-alk82/AgentForge/issues/20)
 - [x] Accessible responsive layout.
@@ -83,13 +83,13 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 
 ## v1.0.0 — Stable public release
 
-- [ ] Installation and upgrade path. [#22](https://github.com/erfan-alk82/AgentForge/issues/22)
+- [x] Installation and upgrade path. [#22](https://github.com/erfan-alk82/AgentForge/issues/22)
 - [ ] Supported platform matrix. [#23](https://github.com/erfan-alk82/AgentForge/issues/23)
 - [ ] Stable configuration and API contracts. [#24](https://github.com/erfan-alk82/AgentForge/issues/24)
-- [ ] Security review of tool execution. [#25](https://github.com/erfan-alk82/AgentForge/issues/25)
+- [x] Security review of tool execution. [#25](https://github.com/erfan-alk82/AgentForge/issues/25)
 - [ ] Documentation and examples. [#26](https://github.com/erfan-alk82/AgentForge/issues/26)
 - [ ] Backup/export and data-retention controls. [#27](https://github.com/erfan-alk82/AgentForge/issues/27)
-- [ ] Release process and compatibility policy. [#28](https://github.com/erfan-alk82/AgentForge/issues/28)
+- [x] Release process and compatibility policy. [#28](https://github.com/erfan-alk82/AgentForge/issues/28)
 
 ## Planned epics
 
