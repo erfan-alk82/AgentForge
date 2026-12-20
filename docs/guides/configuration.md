@@ -48,6 +48,16 @@ security:
 
 Use `.env.example` to document variable names without real credentials. The backend should validate required values at startup and provide actionable errors.
 
+## Database
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `AGENTFORGE_DATA_DIR` | `data` | Folder for the SQLite file (`agentforge.db`), backups and uploads. |
+| `AGENTFORGE_DATABASE_URL` | empty | A `postgresql://` URL for a shared database. Empty uses the SQLite file. |
+
+One setting switches between the embedded file, a local PostgreSQL server and a hosted one.
+See [Database](database.md) for the URL format, TLS, and `agentforge doctor`.
+
 ## Local-only mode
 
 When enabled, the router must reject cloud providers even if they are configured. It must not silently send prompts, files, or tool output to external services.

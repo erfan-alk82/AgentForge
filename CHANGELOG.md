@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- `AGENTFORGE_DATABASE_URL` picks the database: unset keeps the SQLite file, a `postgresql://` URL uses a local or hosted PostgreSQL (TLS by default for remote servers). Checked at startup with actionable errors, the password is never logged or sent to the browser, and the new `agentforge doctor` command reports on the database (#65).
 - PostgreSQL backend for a shared database, with versioned forward-only migrations (`schema_migrations`) replacing the ad-hoc column upgrades. Optional driver, an optional `postgres` Compose profile, and `docs/guides/database.md`. Existing SQLite installs upgrade in place (#64, ADR 0015).
 - Storage contract (`StorageBackend`) that services depend on instead of the SQLite class, shared behaviour tests for every backend, and ADR 0015 choosing the data layer for a shared PostgreSQL database. No change for existing installs (#63).
 - projectmem integration: per-workspace project memory over MCP, `{workspace}` in MCP server settings, read-only MCP tools for planners and reviewers, and warnings in approval prompts (#51, ADR 0014).

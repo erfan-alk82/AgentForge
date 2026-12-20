@@ -14,7 +14,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 Row = dict[str, Any]
 SQLITE = "sqlite"
@@ -152,15 +154,10 @@ class PostgresDatabase(Database):
     dialect = POSTGRESQL
 
     def __init__(self, url: str, *, min_size: int = 1, max_size: int = 10) -> None:
-        try:
-            import psycopg
-            from psycopg.rows import dict_row
-            from psycopg_pool import ConnectionPool
-        except ImportError as error:
-            raise DatabaseUnavailableError(
-                "PostgreSQL support needs the psycopg package. "
-                'Install it with: pip install "psycopg[binary,pool]>=3.2,<4"'
-            ) from error
+        psycopg = require_psycopg()
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+
         self.integrity_error = psycopg.errors.IntegrityError
         self._pool = ConnectionPool(
             url,
@@ -174,7 +171,7 @@ class PostgresDatabase(Database):
         except Exception as error:
             self._pool.close()
             # psycopg messages can repeat the connection string; show only the reason.
-            raise DatabaseUnavailableError(describe_connection_error(error)) from None
+            raise DatabaseUnavailableError(describe_connection_error(error, url)) from None
 
     @contextmanager
     def transaction(self) -> Iterator[Transaction]:
@@ -185,11 +182,36 @@ class PostgresDatabase(Database):
         self._pool.close()
 
 
-def describe_connection_error(error: BaseException) -> str:
-    """A reason for a failed connection that never includes the URL or the password."""
+def require_psycopg() -> ModuleType:
+    """The psycopg module, or an error that says how to install it."""
+    try:
+        import psycopg
+
+        # The pool is a separate package; check it here, not at the first query.
+        import psycopg_pool  # noqa: F401
+    except ImportError as error:
+        raise DatabaseUnavailableError(
+            "PostgreSQL support needs the psycopg package. "
+            'Install it with: pip install "psycopg[binary,pool]>=3.2,<4"'
+        ) from error
+    return psycopg
+
+
+def scrub_password(text: str, url: str) -> str:
+    """`text` with the password from `url` (as written and percent-decoded) replaced."""
+    password = urlsplit(url).password
+    for secret in {password, unquote(password or "")}:
+        if secret:
+            text = text.replace(secret, "***")
+    return text
+
+
+def describe_connection_error(error: BaseException, url: str) -> str:
+    """A reason for a failed connection that never includes the password."""
     text = " ".join(str(error).split())
-    # Pool timeouts carry no detail; the last connection error is in the message of the cause.
+    # Pool timeouts carry no detail; the last connection error is in the cause.
     cause = error.__cause__ or error.__context__
     if not text and cause is not None:
         text = " ".join(str(cause).split())
-    return f"Could not connect to the PostgreSQL database: {text or type(error).__name__}"
+    reason = scrub_password(text or type(error).__name__, url)
+    return f"Could not connect to the PostgreSQL database: {reason}"

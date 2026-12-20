@@ -68,6 +68,7 @@ async def status(services: ServicesDep) -> StatusResponse:
         in_container=services.settings.in_container,
         workspace_roots=[str(root) for root in services.workspaces.roots],
         litellm_available=litellm_available(),
+        database="postgresql" if services.settings.database_url.strip() else "sqlite",
     )
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from agentforge import db_upgrade, migrations
+from agentforge.config import Settings
 from agentforge.database import (
     POSTGRESQL,
     Database,
@@ -24,6 +25,7 @@ from agentforge.database import (
     Transaction,
     upsert,
 )
+from agentforge.db_config import database_target
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -43,7 +45,7 @@ from agentforge.models import (
     utcnow,
 )
 from agentforge.schema import COLUMN_MIGRATIONS
-from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT
+from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT, StorageBackend
 
 T = TypeVar("T")
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
@@ -819,3 +821,15 @@ class PostgresStorage(SqlStorage):
 
 # The name services and tests have always used.
 Storage = SqliteStorage
+
+
+def open_storage(settings: Settings) -> StorageBackend:
+    """PostgreSQL when AGENTFORGE_DATABASE_URL is set, otherwise the SQLite file in the data folder.
+
+    Raises DatabaseConfigError for a bad URL and DatabaseUnavailableError when the server
+    can't be reached; both messages are safe to show.
+    """
+    target = database_target(settings)
+    if target is None:
+        return SqliteStorage(settings.db_path)
+    return PostgresStorage(target.url)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -46,6 +46,9 @@ class Settings:
     skills_raw_base: str = "https://raw.githubusercontent.com"
     # Optional community index of agent packages (an https:// URL of a JSON file).
     packages_index_url: str = ""
+    # A PostgreSQL URL for a shared database; empty uses the embedded SQLite file. It holds the
+    # password, so it stays out of repr() and never goes to the browser (db_config.py).
+    database_url: str = field(default="", repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -92,5 +95,6 @@ class Settings:
             skills_ref=env.get("AGENTFORGE_SKILLS_REF", defaults.skills_ref),
             skills_raw_base=env.get("AGENTFORGE_SKILLS_RAW_BASE", defaults.skills_raw_base),
             packages_index_url=env.get("AGENTFORGE_PACKAGES_INDEX_URL", ""),
+            database_url=env.get("AGENTFORGE_DATABASE_URL", "").strip(),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

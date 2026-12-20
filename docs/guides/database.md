@@ -10,6 +10,44 @@ AgentForge stores providers, agents, workflows, tasks, chats and memory in one d
 Both run the same code and the same tests. The choice is explained in
 [ADR 0015](../decisions/0015-storage-interface.md).
 
+## Choose the database
+
+One setting decides, and the same build runs on all three:
+
+| `AGENTFORGE_DATABASE_URL` | Database |
+| --- | --- |
+| not set | The SQLite file in the data folder (`AGENTFORGE_DATA_DIR`) |
+| `postgresql://agentforge:PASSWORD@localhost:5432/agentforge` | PostgreSQL on this machine |
+| `postgresql://agentforge:PASSWORD@db.example.com:5432/agentforge` | A hosted PostgreSQL |
+
+- Create the database and a user first; AgentForge creates its own tables.
+- Percent-encode special characters in the password (`@` is `%40`, `/` is `%2F`).
+- **TLS.** A server that isn't on this machine is reached with `sslmode=require` unless the
+  URL names another mode. Use `sslmode=verify-full` with a certificate you trust for hosted
+  databases. `sslmode=disable` (for example for a container in the same Compose network) must
+  be written out; AgentForge logs a warning for it.
+- **The password stays secret.** It is never logged, never in an error message and never sent
+  to the browser. The status page only reports which backend is in use.
+- The setting is checked when AgentForge starts. A wrong URL, a missing driver, an unreachable
+  server or a schema from a newer AgentForge stops the start with a message that says what to
+  change.
+
+Check the setup without starting the server:
+
+```powershell
+agentforge doctor
+```
+
+```text
+[ok] Database: PostgreSQL at agentforge@db.example.com:5432/agentforge
+       PostgreSQL 16.4
+       connection encrypted with TLS
+       schema version 1 (up to date)
+```
+
+`agentforge backup` and `agentforge restore` work on the SQLite file only. For PostgreSQL use
+`pg_dump` and `pg_restore`.
+
 ## Install the PostgreSQL driver
 
 PostgreSQL support is optional, so the driver is not installed by default and is not in
