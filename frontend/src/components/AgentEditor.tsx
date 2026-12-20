@@ -8,6 +8,7 @@ import { AgentModelSettings } from "./AgentModelSettings";
 import { Drawer } from "./Drawer";
 import { CharCount } from "./ui/CharCount";
 import { ModelRequirementsFields } from "./ModelRequirementsFields";
+import { Select } from "./ui/Select";
 
 type Props = {
   /** The agent to edit, a blank draft for a new one, or null when closed. */
@@ -171,19 +172,13 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-role`}>
                   Role
                 </label>
-                <select
+                <Select
                   id={`${id}-role`}
-                  className="select"
                   value={draft.role}
-                  onChange={(e) => update({ role: e.target.value as AgentRole })}
+                  options={ROLES.map((r) => ({ value: r.value, label: r.label }))}
+                  onChange={(next) => update({ role: next as AgentRole })}
                   aria-describedby={`${id}-role-hint`}
-                >
-                  {ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
+                />
                 <span className="field__hint" id={`${id}-role-hint`}>
                   {ROLES.find((r) => r.value === draft.role)?.hint}
                 </span>
@@ -213,20 +208,16 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-provider`}>
                   Model
                 </label>
-                <select
+                <Select
                   id={`${id}-provider`}
-                  className="select"
                   value={draft.provider_id ?? (isPicking ? PICK : "")}
-                  onChange={(e) => changeModel(e.target.value)}
-                >
-                  <option value="">Use the task's model</option>
-                  <option value={PICK}>Pick by requirements</option>
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.model}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Use the task's model" },
+                    { value: PICK, label: "Pick by requirements" },
+                    ...providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
+                  ]}
+                  onChange={changeModel}
+                />
               </div>
               {isPicking && (
                 <ModelRequirementsFields

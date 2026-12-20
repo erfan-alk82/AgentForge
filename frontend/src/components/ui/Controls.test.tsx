@@ -11,6 +11,7 @@ import { CharCount } from "./CharCount";
 import { ClearButton } from "./ClearButton";
 import { CopyButton } from "./CopyButton";
 import { PasswordInput } from "./PasswordInput";
+import { Select } from "./Select";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -81,6 +82,75 @@ describe("CharCount", () => {
     expect(container.querySelector(".char-count")).toHaveAttribute("data-near", "false");
     rerender(<CharCount length={95} max={100} />);
     expect(container.querySelector(".char-count")).toHaveAttribute("data-near", "true");
+  });
+});
+
+describe("Select", () => {
+  function Field() {
+    const [value, setValue] = useState("a");
+    return (
+      <div>
+        <label htmlFor="choice">Choice</label>
+        <Select
+          id="choice"
+          value={value}
+          options={[
+            { value: "a", label: "Alpha" },
+            { value: "b", label: "Beta" },
+            { value: "c", label: "Gamma" },
+          ]}
+          onChange={setValue}
+        />
+        <button type="button">Outside</button>
+      </div>
+    );
+  }
+
+  it("opens, selects an option and closes", async () => {
+    const user = userEvent.setup();
+    render(<Field />);
+    const trigger = screen.getByLabelText("Choice");
+    expect(trigger).toHaveTextContent("Alpha");
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("option", { name: "Alpha" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.click(screen.getByRole("option", { name: "Beta" }));
+    expect(trigger).toHaveTextContent("Beta");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("navigates with the keyboard and commits with Enter", async () => {
+    const user = userEvent.setup();
+    render(<Field />);
+    const trigger = screen.getByLabelText("Choice");
+
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(trigger).toHaveTextContent("Beta");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("closes on Escape and on an outside click", async () => {
+    const user = userEvent.setup();
+    render(<Field />);
+    const trigger = screen.getByLabelText("Choice");
+
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("button", { name: "Outside" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 });
 

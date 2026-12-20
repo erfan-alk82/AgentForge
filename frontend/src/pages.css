@@ -107,27 +107,66 @@
   font-weight: 600;
 }
 
-.picker {
+.skill-picker {
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--surface);
 }
 
-.picker__summary {
+.skill-picker__summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 38px;
-  padding: 0 var(--space-3);
+  min-height: 42px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: calc(var(--radius) - 1px);
+  color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
+  list-style: none;
+  user-select: none;
 }
 
-.picker .check-list {
+.skill-picker__summary::-webkit-details-marker {
+  display: none;
+}
+
+.skill-picker__summary:hover {
+  background: var(--surface-2);
+}
+
+.skill-picker__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.skill-picker__summary > svg:first-child {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.skill-picker__label {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-picker__chevron {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.skill-picker[open] .skill-picker__chevron {
+  transform: rotate(180deg);
+}
+
+.skill-picker .check-list {
   margin: 0;
-  padding: 0 var(--space-1) var(--space-2);
+  padding: var(--space-1);
   max-height: 240px;
   overflow-y: auto;
+  border-top: 1px solid var(--border);
 }
 
 /* ---- Workflows ------------------------------------------------------------------ */

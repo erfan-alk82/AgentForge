@@ -13,6 +13,7 @@ import {
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "./States";
 import { CopyButton } from "./ui/CopyButton";
+import { Select } from "./ui/Select";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type {
@@ -333,18 +334,12 @@ function InstalledPackage({
       <div className="provider-row__actions">
         {tests > 0 && providers.length > 0 && (
           <>
-            <select
-              className="select"
+            <Select
               aria-label={`Model to test ${info.name} with`}
-              value={target}
-              onChange={(e) => setChosen(e.target.value)}
-            >
-              {providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              value={target ?? ""}
+              options={providers.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={setChosen}
+            />
             <button type="button" className="btn" disabled={isRunning} onClick={() => void evaluate()}>
               <FlaskConical size={15} aria-hidden />
               {isRunning ? "Running…" : `Run ${tests} ${tests === 1 ? "test" : "tests"}`}

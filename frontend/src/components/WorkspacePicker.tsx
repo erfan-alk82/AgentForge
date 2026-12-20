@@ -3,6 +3,7 @@ import { FolderOpen } from "lucide-react";
 import { api } from "../api/client";
 import type { Workspace } from "../api/types";
 import { FolderBrowser } from "./FolderBrowser";
+import { Select } from "./ui/Select";
 
 type Props = {
   workspaces: readonly Workspace[];
@@ -32,19 +33,13 @@ export function WorkspacePicker({ workspaces, value, onChange, onCreated }: Prop
         Workspace
       </label>
       <div className="picker">
-        <select
+        <Select
           id={`${id}-ws`}
-          className="select"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
+          onChange={onChange}
           aria-describedby={`${id}-path`}
-        >
-          {workspaces.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
+        />
         <button
           type="button"
           className="icon-btn icon-btn--bordered"

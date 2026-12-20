@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, Loader2, Play, X, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { AgentTestResult, ModelParams, Provider } from "../api/types";
+import { Select } from "./ui/Select";
 
 type Props = {
   params: ModelParams;
@@ -80,40 +81,34 @@ export function AgentModelSettings(props: Props) {
             <label className="field__label" htmlFor={`${id}-truncation`}>
               When over the context limit
             </label>
-            <select
+            <Select
               id={`${id}-truncation`}
-              className="select"
               value={params.truncation ?? "drop_oldest"}
               disabled={params.context_limit == null}
-              onChange={(e) => patch({ truncation: e.target.value as ModelParams["truncation"] })}
-            >
-              {TRUNCATION.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              options={TRUNCATION.map((option) => ({ value: option.value, label: option.label }))}
+              onChange={(next) => patch({ truncation: next as ModelParams["truncation"] })}
+            />
           </div>
           <div className="field">
             <label className="field__label" htmlFor={`${id}-effort`}>
               Reasoning effort
             </label>
-            <select
+            <Select
               id={`${id}-effort`}
-              className="select"
               value={params.reasoning_effort ?? ""}
+              options={[
+                { value: "", label: "Default" },
+                { value: "low", label: "Low" },
+                { value: "medium", label: "Medium" },
+                { value: "high", label: "High" },
+              ]}
               aria-describedby={`${id}-effort-hint`}
-              onChange={(e) =>
+              onChange={(next) =>
                 patch({
-                  reasoning_effort: (e.target.value || null) as ModelParams["reasoning_effort"],
+                  reasoning_effort: (next || null) as ModelParams["reasoning_effort"],
                 })
               }
-            >
-              <option value="">Default</option>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
+            />
             <span className="field__hint" id={`${id}-effort-hint`}>
               For OpenAI-compatible and LiteLLM models that support it.
             </span>
@@ -171,19 +166,18 @@ export function AgentModelSettings(props: Props) {
             <label className="field__label" htmlFor={`${id}-add`}>
               Add a fallback
             </label>
-            <select
+            <Select
               id={`${id}-add`}
-              className="select"
               value=""
-              onChange={(e) => e.target.value && onFallbacksChange([...fallbacks, e.target.value])}
-            >
-              <option value="">Choose a provider…</option>
-              {available.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.model}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Choose a provider…" },
+                ...available.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} · ${p.model}`,
+                })),
+              ]}
+              onChange={(next) => next && onFallbacksChange([...fallbacks, next])}
+            />
           </div>
         )}
         {fallbacks.length === 0 && available.length === 0 && (
@@ -241,18 +235,15 @@ function TryPrompt({
               <label className="field__label" htmlFor={`${id}-provider`}>
                 Try with
               </label>
-              <select
+              <Select
                 id={`${id}-provider`}
-                className="select"
-                value={target}
-                onChange={(e) => setChosen(e.target.value)}
-              >
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.model}
-                  </option>
-                ))}
-              </select>
+                value={target ?? ""}
+                options={providers.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} · ${p.model}`,
+                }))}
+                onChange={setChosen}
+              />
             </div>
           )}
           <div className="field form-grid__full">

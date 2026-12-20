@@ -1,5 +1,13 @@
 import { useId, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { AlertCircle, ArrowRight, Cable, Play, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Cable,
+  ChevronDown,
+  Play,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type {
   Permissions,
@@ -15,6 +23,7 @@ import { PermissionsPicker, permissionSummary } from "../components/PermissionsP
 import { Switch } from "../components/Switch";
 import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
+import { Select } from "../components/ui/Select";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
 import { takeDraft, type Draft } from "../lib/draft";
@@ -350,40 +359,35 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                     <label className="field__label" htmlFor={`${id}-agent`}>
                       Agent
                     </label>
-                    <select
+                    <Select
                       id={`${id}-agent`}
-                      className="select"
                       value={selectedAgent}
-                      onChange={(e) => setAgentId(e.target.value)}
-                    >
-                      <option value="">Default agent</option>
-                      {executors.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "Default agent" },
+                        ...executors.map((a) => ({ value: a.id, label: a.name })),
+                      ]}
+                      onChange={setAgentId}
+                    />
                   </div>
                 ) : (
                   <div className="field">
                     <label className="field__label" htmlFor={`${id}-flow`}>
                       Workflow
                     </label>
-                    <select
+                    <Select
                       id={`${id}-flow`}
-                      className="select"
                       value={selectedFlow}
-                      onChange={(e) => setWorkflowId(e.target.value)}
+                      options={
+                        flowList.length === 0
+                          ? [{ value: "", label: "Classic team" }]
+                          : flowList.map((w) => ({
+                              value: w.id,
+                              label: `${w.name}${w.is_default ? " (default)" : ""}`,
+                            }))
+                      }
+                      onChange={setWorkflowId}
                       disabled={flowList.length === 0}
-                    >
-                      {flowList.length === 0 && <option value="">Classic team</option>}
-                      {flowList.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                          {w.is_default ? " (default)" : ""}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     {flow && <FlowSummary flow={flow} agents={agents.data ?? []} />}
                   </div>
                 )}
@@ -392,19 +396,16 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 <label className="field__label" htmlFor={`${id}-provider`}>
                   Model
                 </label>
-                <select
+                <Select
                   id={`${id}-provider`}
-                  className="select"
                   value={selectedProvider}
-                  onChange={(e) => setProviderId(e.target.value)}
+                  options={providerList.map((p) => ({
+                    value: p.id,
+                    label: `${p.name} · ${p.model}`,
+                  }))}
+                  onChange={setProviderId}
                   aria-describedby={`${id}-provider-hint`}
-                >
-                  {providerList.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.model}
-                    </option>
-                  ))}
-                </select>
+                />
                 <span className="field__hint" id={`${id}-provider-hint`}>
                   Used by agents that have no model of their own.
                 </span>
@@ -508,10 +509,12 @@ function SkillPicker({
   }
   const isFull = value.length >= MAX_TASK_SKILLS;
   return (
-    <details className="picker" open={value.length > 0}>
-      <summary className="picker__summary">
-        <Sparkles size={14} aria-hidden /> Apply skills to this task
+    <details className="skill-picker" open={value.length > 0}>
+      <summary className="skill-picker__summary">
+        <Sparkles size={14} aria-hidden />
+        <span className="skill-picker__label">Apply skills to this task</span>
         {value.length > 0 && <span className="count">{value.length}</span>}
+        <ChevronDown size={16} aria-hidden className="skill-picker__chevron" />
       </summary>
       <div className="check-list">
         {skills.map((skill) => {

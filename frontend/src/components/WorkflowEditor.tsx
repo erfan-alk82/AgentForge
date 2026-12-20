@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ClearButton } from "./ui/ClearButton";
+import { Select } from "./ui/Select";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Agent, Provider, Workflow, WorkflowInput, WorkflowNode } from "../api/types";
@@ -635,18 +636,15 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
               <label className="field__label" htmlFor={`${id}-agent`}>
                 Agent
               </label>
-              <select
+              <Select
                 id={`${id}-agent`}
-                className="select"
                 value={editing.agent_id}
-                onChange={(e) => updateNode(editing.id, { agent_id: e.target.value })}
-              >
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {ROLE_LABEL[a.role]}
-                  </option>
-                ))}
-              </select>
+                options={agents.map((a) => ({
+                  value: a.id,
+                  label: `${a.name} · ${ROLE_LABEL[a.role]}`,
+                }))}
+                onChange={(next) => updateNode(editing.id, { agent_id: next })}
+              />
             </div>
             <div className="field">
               <label className="field__label" htmlFor={`${id}-job`}>

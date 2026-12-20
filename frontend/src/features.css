@@ -296,6 +296,10 @@
 
 /* ---- Integrations ---------------------------------------------------------- */
 
+.page--integrations > .panel + .panel {
+  margin-top: var(--section-gap);
+}
+
 .integration__head {
   display: flex;
   align-items: center;

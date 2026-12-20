@@ -55,7 +55,7 @@ export function IntegrationsView() {
   };
 
   return (
-    <div className="page">
+    <div className="page page--integrations">
       <header className="page__header">
         <div>
           <h1 className="page__title">Integrations</h1>

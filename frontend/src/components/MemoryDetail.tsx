@@ -8,6 +8,7 @@ import { relativeTime } from "../lib/format";
 import { KIND_LABEL, LINK_KINDS, LINK_LABEL, sourceLabel, STATUS_LABEL } from "../lib/memory";
 import { Drawer } from "./Drawer";
 import { draftProblems, MemoryForm, toInput, type MemoryDraft } from "./MemoryForm";
+import { Select } from "./ui/Select";
 
 type Props = {
   itemId: string | null;
@@ -217,34 +218,24 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
                 Link kind
               </label>
               <span className="field__hint">This</span>
-              <select
+              <Select
                 id={`${id}-link-kind`}
-                className="select"
                 value={linkKind}
-                onChange={(e) => setLinkKind(e.target.value as MemoryLinkKind)}
-              >
-                {LINK_KINDS.map((k) => (
-                  <option key={k.value} value={k.value}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
+                options={LINK_KINDS.map((k) => ({ value: k.value, label: k.label }))}
+                onChange={(next) => setLinkKind(next as MemoryLinkKind)}
+              />
               <label className="visually-hidden" htmlFor={`${id}-link-target`}>
                 Linked item
               </label>
-              <select
+              <Select
                 id={`${id}-link-target`}
-                className="select"
                 value={linkTarget}
-                onChange={(e) => setLinkTarget(e.target.value)}
-              >
-                <option value="">Choose an item…</option>
-                {linkable.map((other) => (
-                  <option key={other.id} value={other.id}>
-                    {other.title}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Choose an item…" },
+                  ...linkable.map((other) => ({ value: other.id, label: other.title })),
+                ]}
+                onChange={setLinkTarget}
+              />
               <button
                 type="button"
                 className="btn"

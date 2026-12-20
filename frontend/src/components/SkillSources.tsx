@@ -5,6 +5,7 @@ import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { SkillSource, SkillSourceInput, SkillSourceKind } from "../api/types";
 import { Drawer } from "./Drawer";
+import { Select } from "./ui/Select";
 
 export const KINDS: Record<
   SkillSourceKind,
@@ -168,18 +169,15 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
           <label className="field__label" htmlFor={`${id}-kind`}>
             Kind
           </label>
-          <select
+          <Select
             id={`${id}-kind`}
-            className="input select"
             value={kind}
-            onChange={(e) => setKind(e.target.value as SkillSourceKind)}
-          >
-            {(Object.keys(KINDS) as SkillSourceKind[]).map((k) => (
-              <option key={k} value={k}>
-                {KINDS[k].label}
-              </option>
-            ))}
-          </select>
+            options={(Object.keys(KINDS) as SkillSourceKind[]).map((k) => ({
+              value: k,
+              label: KINDS[k].label,
+            }))}
+            onChange={(next) => setKind(next as SkillSourceKind)}
+          />
         </div>
         <div className="field">
           <label className="field__label" htmlFor={`${id}-name`}>
