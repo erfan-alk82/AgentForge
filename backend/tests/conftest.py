@@ -72,9 +72,7 @@ def pg_schema_url() -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
-def storage_backend(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[None]:
+def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
     """With AGENTFORGE_TEST_BACKEND=postgres, every `Storage(path)` is PostgreSQL instead.
 
     Each distinct path gets its own schema, so reopening a path sees the same data and two
@@ -99,10 +97,13 @@ def storage_backend(
         opened.append(storage)
         return storage
 
-    monkeypatch.setattr(SqliteStorage, "__new__", staticmethod(open_postgres))
+    # Not monkeypatch: the class has no __new__ of its own, and putting object.__new__ back
+    # (which is what monkeypatch would do) breaks SqliteStorage(path) in every later test.
+    SqliteStorage.__new__ = staticmethod(open_postgres)  # type: ignore[method-assign,assignment]
     try:
         yield
     finally:
+        del SqliteStorage.__new__
         for storage in opened:
             storage.close()
         for schema in schemas.values():
