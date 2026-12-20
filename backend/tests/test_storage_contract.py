@@ -14,6 +14,15 @@ from pathlib import Path
 
 import pytest
 
+from agentforge.memory.models import (
+    EdgeKind,
+    MemoryEdge,
+    MemoryItem,
+    MemoryKind,
+    MemorySource,
+    MemoryStatus,
+    SourceType,
+)
 from agentforge.models import (
     AgentRecord,
     AgentRole,
@@ -304,3 +313,103 @@ async def test_workspaces_are_found_by_path_and_listed_by_recent_use(
     assert listed[-1].id == "never"
     assert {w.id for w in listed[:2]} == {"old", "new"}
     assert found is not None and found.id == "never"
+
+
+def _memory_item(
+    item_id: str, status: MemoryStatus = MemoryStatus.ACTIVE, minute: int = 0
+) -> MemoryItem:
+    return MemoryItem(
+        id=item_id,
+        workspace="/ws",
+        kind=MemoryKind.DECISION,
+        title=f"Item {item_id}",
+        body="because",
+        paths=["src/"],
+        source=MemorySource(type=SourceType.USER),
+        confidence=0.8,
+        status=status,
+        created_at=_at(minute),
+        updated_at=_at(minute),
+    )
+
+
+def _memory_edge(edge_id: str, src: str, dst: str, minute: int = 0) -> MemoryEdge:
+    return MemoryEdge(
+        id=edge_id,
+        workspace="/ws",
+        src=src,
+        dst=dst,
+        kind=EdgeKind.RELATES_TO,
+        source=MemorySource(type=SourceType.USER),
+        created_at=_at(minute),
+    )
+
+
+@pytest.mark.anyio
+async def test_memory_items_keep_a_history_of_their_changes(storage: StorageBackend) -> None:
+    first = _memory_item("m1")
+    await storage.save_memory_item(first, actor="user", action="created", at=_at(0))
+    edited = first.model_copy(update={"title": "New title", "updated_at": _at(5)})
+    await storage.save_memory_item(edited, actor="agent", action="edited", before=first, at=_at(5))
+
+    stored = await storage.get_memory_item("m1")
+    history = await storage.memory_history("m1")
+
+    assert stored is not None and stored.title == "New title"
+    assert stored.source == first.source and stored.paths == ["src/"]
+    assert [change.action for change in history] == ["edited", "created"]
+    assert history[0].before is not None and history[0].before["title"] == "Item m1"
+    assert history[0].after is not None and history[0].after["title"] == "New title"
+    assert history[1].before is None
+
+
+@pytest.mark.anyio
+async def test_deleted_memory_items_are_hidden_unless_asked_for(storage: StorageBackend) -> None:
+    await storage.save_memory_item(_memory_item("old", minute=0), actor="u", action="a", at=_at(0))
+    await storage.save_memory_item(_memory_item("new", minute=9), actor="u", action="a", at=_at(9))
+    gone = _memory_item("gone", MemoryStatus.DELETED, minute=5)
+    await storage.save_memory_item(gone, actor="u", action="a", at=_at(5))
+
+    visible = await storage.list_memory_items("/ws")
+    everything = await storage.list_memory_items("/ws", include_deleted=True)
+
+    assert [item.id for item in visible] == ["new", "old"]
+    assert [item.id for item in everything] == ["new", "gone", "old"]
+    assert await storage.list_memory_items("/elsewhere") == []
+
+
+@pytest.mark.anyio
+async def test_purging_a_memory_item_leaves_only_the_record_of_the_purge(
+    storage: StorageBackend,
+) -> None:
+    for item_id in ("m1", "m2"):
+        await storage.save_memory_item(_memory_item(item_id), actor="u", action="a", at=_at(0))
+    await storage.add_memory_edge(_memory_edge("e1", "m1", "m2"))
+    await storage.add_memory_edge(_memory_edge("e2", "m2", "m1"))
+    await storage.add_memory_edge(_memory_edge("e3", "m2", "m3"))
+
+    await storage.purge_memory_item("m1", actor="user", at=_at(7))
+
+    history = await storage.memory_history("m1")
+    assert await storage.get_memory_item("m1") is None
+    assert await storage.get_memory_item("m2") is not None
+    assert [edge.id for edge in await storage.list_memory_edges("/ws")] == ["e3"]
+    assert [change.action for change in history] == ["purged"]
+    assert history[0].before is None and history[0].after is None
+
+
+@pytest.mark.anyio
+async def test_memory_links_are_unique_and_can_be_removed(storage: StorageBackend) -> None:
+    added = await storage.add_memory_edge(_memory_edge("e1", "a", "b", minute=2))
+    again = await storage.add_memory_edge(_memory_edge("e2", "a", "b", minute=3))
+    await storage.add_memory_edge(_memory_edge("e3", "b", "c", minute=1))
+
+    listed = await storage.list_memory_edges("/ws")
+    removed = await storage.remove_memory_edge("e1")
+    missing = await storage.remove_memory_edge("e1")
+
+    assert (added, again) == (True, False)
+    assert [edge.id for edge in listed] == ["e3", "e1"]
+    assert removed is not None and (removed.src, removed.dst) == ("a", "b")
+    assert missing is None
+    assert [edge.id for edge in await storage.list_memory_edges("/ws")] == ["e3"]

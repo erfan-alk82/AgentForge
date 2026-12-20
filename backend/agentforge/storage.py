@@ -26,6 +26,13 @@ from agentforge.database import (
     upsert,
 )
 from agentforge.db_config import database_target
+from agentforge.memory.models import (
+    MemoryChange,
+    MemoryEdge,
+    MemoryItem,
+    MemorySource,
+    MemoryStatus,
+)
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -51,6 +58,10 @@ T = TypeVar("T")
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 # Two writers can pick the same next event number; the loser tries again.
 EVENT_ATTEMPTS = 5
+
+MEMORY_ITEM_COLUMNS = (
+    "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at"
+)
 
 # The few places where the two databases need different SQL.
 _AVG_DURATION = {
@@ -79,7 +90,7 @@ class SqlStorage:
     async def _upsert(self, table: str, values: dict[str, Any], key: tuple[str, ...]) -> None:
         await self._run(*upsert(table, values, key))
 
-    async def transact(self, work: Callable[[Transaction], T]) -> T:
+    async def _transact(self, work: Callable[[Transaction], T]) -> T:
         """Run `work` on a transaction, in a worker thread."""
 
         def run() -> T:
@@ -736,6 +747,100 @@ class SqlStorage:
             )
         return [_approval(row) for row in rows]
 
+    # -- memory graph --------------------------------------------------------
+
+    async def save_memory_item(
+        self,
+        item: MemoryItem,
+        *,
+        actor: str,
+        action: str,
+        before: MemoryItem | None = None,
+        at: datetime,
+    ) -> MemoryItem:
+        def work(tx: Transaction) -> None:
+            tx.execute(*upsert("memory_items", _memory_item_values(item), ("id",)))
+            _record_memory_change(tx, item.id, at, actor, action, before, item)
+
+        await self._transact(work)
+        return item
+
+    async def get_memory_item(self, item_id: str) -> MemoryItem | None:
+        rows = await self._run(
+            f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE id=?", (item_id,)
+        )
+        return _memory_item(rows[0]) if rows else None
+
+    async def list_memory_items(
+        self, workspace: str, *, include_deleted: bool = False
+    ) -> list[MemoryItem]:
+        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE workspace=?"
+        if not include_deleted:
+            sql += f" AND status != '{MemoryStatus.DELETED.value}'"
+        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace,))
+        return [_memory_item(row) for row in rows]
+
+    async def purge_memory_item(self, item_id: str, *, actor: str, at: datetime) -> None:
+        def work(tx: Transaction) -> None:
+            tx.execute("DELETE FROM memory_items WHERE id=?", (item_id,))
+            tx.execute("DELETE FROM memory_history WHERE item_id=?", (item_id,))
+            tx.execute("DELETE FROM memory_edges WHERE src=? OR dst=?", (item_id, item_id))
+            _record_memory_change(tx, item_id, at, actor, "purged", None, None)
+
+        await self._transact(work)
+
+    async def memory_history(self, item_id: str) -> list[MemoryChange]:
+        rows = await self._run(
+            "SELECT id, item_id, at, actor, action, before, after FROM memory_history"
+            " WHERE item_id=? ORDER BY id DESC",
+            (item_id,),
+        )
+        return [
+            MemoryChange(
+                id=row["id"],
+                item_id=row["item_id"],
+                at=datetime.fromisoformat(row["at"]),
+                actor=row["actor"],
+                action=row["action"],
+                before=json.loads(row["before"]) if row["before"] else None,
+                after=json.loads(row["after"]) if row["after"] else None,
+            )
+            for row in rows
+        ]
+
+    async def add_memory_edge(self, edge: MemoryEdge) -> bool:
+        result = await asyncio.to_thread(
+            self._db.execute,
+            "INSERT INTO memory_edges (id, workspace, src, dst, kind, source, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+            (
+                edge.id,
+                edge.workspace,
+                edge.src,
+                edge.dst,
+                edge.kind.value,
+                edge.source.model_dump_json(exclude_none=True),
+                edge.created_at.isoformat(),
+            ),
+        )
+        return result.rowcount > 0
+
+    async def remove_memory_edge(self, edge_id: str) -> MemoryEdge | None:
+        def work(tx: Transaction) -> MemoryEdge | None:
+            rows = tx.execute("SELECT * FROM memory_edges WHERE id=?", (edge_id,)).rows
+            if not rows:
+                return None
+            tx.execute("DELETE FROM memory_edges WHERE id=?", (edge_id,))
+            return _memory_edge(rows[0])
+
+        return await self._transact(work)
+
+    async def list_memory_edges(self, workspace: str) -> list[MemoryEdge]:
+        rows = await self._run(
+            "SELECT * FROM memory_edges WHERE workspace=? ORDER BY created_at", (workspace,)
+        )
+        return [_memory_edge(row) for row in rows]
+
 
 def _approval(row: Row) -> ApprovalRecord:
     data = dict(row)
@@ -786,6 +891,65 @@ def _agent_record(row: Row) -> AgentRecord:
     data["params"] = json.loads(data.get("params") or "{}")
     data["fallback_provider_ids"] = json.loads(data.get("fallback_provider_ids") or "[]")
     return AgentRecord(**data)
+
+
+def _record_memory_change(
+    tx: Transaction,
+    item_id: str,
+    at: datetime,
+    actor: str,
+    action: str,
+    before: MemoryItem | None,
+    after: MemoryItem | None,
+) -> None:
+    tx.execute(
+        "INSERT INTO memory_history (item_id, at, actor, action, before, after)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            item_id,
+            at.isoformat(),
+            actor,
+            action,
+            _memory_snapshot(before),
+            _memory_snapshot(after),
+        ),
+    )
+
+
+def _memory_snapshot(item: MemoryItem | None) -> str | None:
+    if item is None:
+        return None
+    fields = {"kind", "title", "body", "paths", "confidence", "status"}
+    return item.model_dump_json(include=fields)
+
+
+def _memory_item_values(item: MemoryItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "workspace": item.workspace,
+        "kind": item.kind.value,
+        "title": item.title,
+        "body": item.body,
+        "paths": json.dumps(item.paths),
+        "source": item.source.model_dump_json(exclude_none=True),
+        "confidence": item.confidence,
+        "status": item.status.value,
+        "created_at": item.created_at.isoformat(),
+        "updated_at": item.updated_at.isoformat(),
+    }
+
+
+def _memory_item(row: Row) -> MemoryItem:
+    data = dict(row)
+    data["paths"] = json.loads(data["paths"])
+    data["source"] = MemorySource.model_validate_json(data["source"])
+    return MemoryItem.model_validate(data)
+
+
+def _memory_edge(row: Row) -> MemoryEdge:
+    data = dict(row)
+    data["source"] = MemorySource.model_validate_json(data["source"])
+    return MemoryEdge.model_validate(data)
 
 
 class SqliteStorage(SqlStorage):
