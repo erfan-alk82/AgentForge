@@ -1,22 +1,29 @@
-"""The embedded SQLite implementation of the storage contract (storage_contract.py).
+"""The SQL implementation of the storage contract, for SQLite and PostgreSQL.
 
-Calls run in a worker thread so the event loop is never blocked. This module
-and memory/store.py (which uses `ensure_schema` and `transact`) are the only
-ones that know about SQL; other backends implement the same contract.
+Calls run in a worker thread so the event loop is never blocked. The SQL is written once, with
+`?` placeholders and the subset of SQL both databases accept (ADR 0015); `database.py` adapts it
+to the driver, and `schema.py` / `migrations.py` own the tables.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import sqlite3
-import threading
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TypeVar
 
-from agentforge import db_upgrade
+from agentforge import db_upgrade, migrations
+from agentforge.database import (
+    POSTGRESQL,
+    Database,
+    PostgresDatabase,
+    Row,
+    SqliteDatabase,
+    Transaction,
+    upsert,
+)
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -35,249 +42,47 @@ from agentforge.models import (
     WorkspaceRecord,
     utcnow,
 )
+from agentforge.schema import COLUMN_MIGRATIONS
 from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS providers (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    base_url TEXT NOT NULL,
-    model TEXT NOT NULL,
-    api_key TEXT,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS provider_usage (
-    provider_id TEXT NOT NULL,
-    day TEXT NOT NULL,
-    requests INTEGER NOT NULL DEFAULT 0,
-    input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0,
-    cost REAL NOT NULL DEFAULT 0,
-    PRIMARY KEY (provider_id, day)
-);
-CREATE TABLE IF NOT EXISTS runs (
-    id TEXT PRIMARY KEY,
-    task TEXT NOT NULL,
-    provider_id TEXT NOT NULL,
-    workspace TEXT NOT NULL,
-    status TEXT NOT NULL,
-    result TEXT,
-    error TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0,
-    mode TEXT NOT NULL DEFAULT 'single',
-    agents TEXT NOT NULL DEFAULT '[]',
-    parent_run_id TEXT,
-    context_run_ids TEXT NOT NULL DEFAULT '[]'
-);
--- Where a team run is, so it can resume after a restart (agent/graph.py, ADR 0013).
-CREATE TABLE IF NOT EXISTS run_checkpoints (
-    run_id TEXT PRIMARY KEY,
-    setup TEXT NOT NULL,
-    state TEXT NOT NULL DEFAULT '{}',
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS events (
-    run_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    type TEXT NOT NULL,
-    data TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (run_id, seq)
-);
-CREATE TABLE IF NOT EXISTS approvals (
-    id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL,
-    tool TEXT NOT NULL,
-    arguments TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    decided_at TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
-CREATE TABLE IF NOT EXISTS agents (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL,
-    provider_id TEXT,
-    instructions TEXT NOT NULL DEFAULT '',
-    tools TEXT NOT NULL DEFAULT '[]',
-    max_steps INTEGER NOT NULL DEFAULT 25,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS app_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS workflows (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    nodes TEXT NOT NULL DEFAULT '[]',
-    edges TEXT NOT NULL DEFAULT '[]',
-    delegation INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS skills (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL,
-    body TEXT NOT NULL,
-    source TEXT NOT NULL,
-    source_url TEXT,
-    installed_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS skill_versions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    skill_id TEXT NOT NULL,
-    saved_at TEXT NOT NULL,
-    data TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS skill_versions_by_skill ON skill_versions (skill_id, id);
-CREATE TABLE IF NOT EXISTS skill_sources (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    location TEXT NOT NULL,
-    ref TEXT NOT NULL,
-    path TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chats (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    provider_id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id TEXT PRIMARY KEY,
-    chat_id TEXT NOT NULL,
-    role TEXT NOT NULL,
-    content TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    input_tokens INTEGER NOT NULL DEFAULT 0,
-    output_tokens INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, created_at);
-CREATE TABLE IF NOT EXISTS mcp_servers (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    command TEXT NOT NULL,
-    args TEXT NOT NULL DEFAULT '[]',
-    env TEXT NOT NULL DEFAULT '{}',
-    enabled INTEGER NOT NULL DEFAULT 1,
-    tools TEXT NOT NULL DEFAULT '[]',
-    last_error TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    record_outcomes INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS workspaces (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    path TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL,
-    last_used_at TEXT
-);
-"""
-
 T = TypeVar("T")
-# (table, column, definition) added after v0.1; applied to older databases.
-COLUMN_MIGRATIONS = (
-    ("runs", "input_tokens", "INTEGER NOT NULL DEFAULT 0"),
-    ("runs", "output_tokens", "INTEGER NOT NULL DEFAULT 0"),
-    ("runs", "mode", "TEXT NOT NULL DEFAULT 'single'"),
-    ("runs", "agents", "TEXT NOT NULL DEFAULT '[]'"),
-    ("runs", "parent_run_id", "TEXT"),
-    ("runs", "context_run_ids", "TEXT NOT NULL DEFAULT '[]'"),
-    ("runs", "workflow_id", "TEXT"),
-    ("runs", "workflow_name", "TEXT"),
-    ("runs", "skills", "TEXT NOT NULL DEFAULT '[]'"),
-    ("runs", "files", "TEXT NOT NULL DEFAULT '[]'"),
-    ("runs", "permissions", "TEXT NOT NULL DEFAULT '{}'"),
-    ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
-    ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
-    ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
-    ("agents", "requirements", "TEXT NOT NULL DEFAULT '{}'"),
-    ("skills", "source_ref", "TEXT"),
-    ("skills", "author", "TEXT"),
-    ("skills", "license", "TEXT"),
-    ("providers", "capabilities", "TEXT NOT NULL DEFAULT '{}'"),
-    ("providers", "limits", "TEXT NOT NULL DEFAULT '{}'"),
-    ("providers", "fallback_provider_id", "TEXT"),
-    ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
-    ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
-    ("agents", "params", "TEXT NOT NULL DEFAULT '{}'"),
-    ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
-)
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
+# Two writers can pick the same next event number; the loser tries again.
+EVENT_ATTEMPTS = 5
+
+# The few places where the two databases need different SQL.
+_AVG_DURATION = {
+    False: "AVG((julianday(updated_at) - julianday(created_at)) * 86400)",
+    True: "AVG(EXTRACT(EPOCH FROM (updated_at::timestamptz - created_at::timestamptz)))",
+}
+# Messages with the same timestamp keep the order they were added in.
+_MESSAGE_ORDER = {False: "created_at, rowid", True: "created_at, id"}
 
 
-class SqliteStorage:
-    def __init__(self, path: Path | str) -> None:
-        self._path = str(path)
-        if self._path != ":memory:":
-            Path(self._path).parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self._path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
-        with self._lock:
-            try:
-                db_upgrade.prepare(self._conn, self._path, COLUMN_MIGRATIONS)
-            except Exception:
-                self._conn.close()
-                raise
-            self._conn.executescript(SCHEMA)
-            self._migrate()
-            db_upgrade.finish(self._conn)
-            self._conn.commit()
+class SqlStorage:
+    """All persistence, over any `Database`."""
 
-    def _migrate(self) -> None:
-        """Add columns introduced after a database was created (additive only)."""
-        for table, column, ddl in COLUMN_MIGRATIONS:
-            existing = {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}
-            if column not in existing:
-                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+    def __init__(self, db: Database) -> None:
+        self._db = db
+        self._postgres = db.dialect == POSTGRESQL
 
     def close(self) -> None:
-        with self._lock:
-            self._conn.close()
+        self._db.close()
 
     # -- low-level helpers -------------------------------------------------
 
-    def _execute(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        with self._lock:
-            rows = self._conn.execute(sql, params).fetchall()
-            self._conn.commit()
-            return rows
+    async def _run(self, sql: str, params: tuple[Any, ...] = ()) -> list[Row]:
+        return await asyncio.to_thread(self._db.query, sql, params)
 
-    async def _run(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        return await asyncio.to_thread(self._execute, sql, params)
+    async def _upsert(self, table: str, values: dict[str, Any], key: tuple[str, ...]) -> None:
+        await self._run(*upsert(table, values, key))
 
-    def ensure_schema(self, script: str) -> None:
-        """Create tables owned by another storage module (CREATE ... IF NOT EXISTS)."""
-        with self._lock:
-            self._conn.executescript(script)
-            self._conn.commit()
-
-    async def transact(self, work: Callable[[sqlite3.Connection], T]) -> T:
-        """Run `work` on the connection as one transaction, in a worker thread."""
+    async def transact(self, work: Callable[[Transaction], T]) -> T:
+        """Run `work` on a transaction, in a worker thread."""
 
         def run() -> T:
-            with self._lock:
-                try:
-                    result = work(self._conn)
-                except BaseException:
-                    self._conn.rollback()
-                    raise
-                self._conn.commit()
-                return result
+            with self._db.transaction() as tx:
+                return work(tx)
 
         return await asyncio.to_thread(run)
 
@@ -327,10 +132,11 @@ class SqliteStorage:
         await self._run(
             "INSERT INTO provider_usage (provider_id, day, requests, input_tokens,"
             " output_tokens, cost) VALUES (?, ?, 1, ?, ?, ?)"
-            " ON CONFLICT (provider_id, day) DO UPDATE SET requests = requests + 1,"
-            " input_tokens = input_tokens + excluded.input_tokens,"
-            " output_tokens = output_tokens + excluded.output_tokens,"
-            " cost = cost + excluded.cost",
+            " ON CONFLICT (provider_id, day) DO UPDATE SET"
+            " requests = provider_usage.requests + 1,"
+            " input_tokens = provider_usage.input_tokens + excluded.input_tokens,"
+            " output_tokens = provider_usage.output_tokens + excluded.output_tokens,"
+            " cost = provider_usage.cost + excluded.cost",
             (provider_id, day, input_tokens, output_tokens, cost),
         )
 
@@ -450,10 +256,15 @@ class SqliteStorage:
     # -- checkpoints ---------------------------------------------------------
 
     async def save_checkpoint_setup(self, run_id: str, setup: dict[str, Any]) -> None:
-        await self._run(
-            "INSERT OR REPLACE INTO run_checkpoints (run_id, setup, state, updated_at) "
-            "VALUES (?, ?, '{}', ?)",
-            (run_id, json.dumps(setup), utcnow().isoformat()),
+        await self._upsert(
+            "run_checkpoints",
+            {
+                "run_id": run_id,
+                "setup": json.dumps(setup),
+                "state": "{}",
+                "updated_at": utcnow().isoformat(),
+            },
+            ("run_id",),
         )
 
     async def save_checkpoint_state(self, run_id: str, state: dict[str, Any]) -> None:
@@ -478,19 +289,27 @@ class SqliteStorage:
 
     async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent:
         def insert() -> RunEvent:
-            with self._lock:
-                (seq,) = self._conn.execute(
-                    "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id=?", (run_id,)
-                ).fetchone()
-                event = RunEvent(
-                    run_id=run_id, seq=seq, type=event_type, data=data, created_at=utcnow()
-                )
-                self._conn.execute(
-                    "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
-                    (run_id, seq, event_type, json.dumps(data), event.created_at.isoformat()),
-                )
-                self._conn.commit()
-                return event
+            attempt = 0
+            while True:
+                try:
+                    with self._db.transaction() as tx:
+                        seq = tx.execute(
+                            "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM events WHERE run_id=?",
+                            (run_id,),
+                        ).rows[0]["seq"]
+                        event = RunEvent(
+                            run_id=run_id, seq=seq, type=event_type, data=data, created_at=utcnow()
+                        )
+                        created = event.created_at.isoformat()
+                        tx.execute(
+                            "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+                            (run_id, seq, event_type, json.dumps(data), created),
+                        )
+                        return event
+                except self._db.integrity_error:
+                    attempt += 1
+                    if attempt >= EVENT_ATTEMPTS:
+                        raise
 
         return await asyncio.to_thread(insert)
 
@@ -540,60 +359,77 @@ class SqliteStorage:
         """Aggregates for the monitoring page (one round trip per query, all bounded)."""
 
         def query() -> dict[str, Any]:
-            with self._lock:
-                c = self._conn
-                by_status = dict(c.execute("SELECT status, COUNT(*) FROM runs GROUP BY status"))
-                by_mode = dict(c.execute("SELECT mode, COUNT(*) FROM runs GROUP BY mode"))
-                tokens = c.execute(
-                    "SELECT COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM runs"
-                ).fetchone()
-                by_provider = c.execute(
-                    "SELECT p.id, COALESCE(p.name, '(deleted provider)'), COALESCE(p.model, ''),"
-                    " COUNT(*), SUM(r.input_tokens), SUM(r.output_tokens)"
+            with self._db.transaction() as tx:
+                by_status = {
+                    row["status"]: row["n"]
+                    for row in tx.execute(
+                        "SELECT status, COUNT(*) AS n FROM runs GROUP BY status"
+                    ).rows
+                }
+                by_mode = {
+                    row["mode"]: row["n"]
+                    for row in tx.execute("SELECT mode, COUNT(*) AS n FROM runs GROUP BY mode").rows
+                }
+                tokens = tx.execute(
+                    "SELECT COALESCE(SUM(input_tokens), 0) AS tokens_in,"
+                    " COALESCE(SUM(output_tokens), 0) AS tokens_out FROM runs"
+                ).rows[0]
+                by_provider = tx.execute(
+                    "SELECT p.id AS id, COALESCE(p.name, '(deleted provider)') AS name,"
+                    " COALESCE(p.model, '') AS model, COUNT(*) AS runs,"
+                    " SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens"
                     " FROM runs r LEFT JOIN providers p ON p.id = r.provider_id"
-                    " GROUP BY r.provider_id ORDER BY SUM(r.input_tokens + r.output_tokens) DESC"
-                ).fetchall()
-                duration = c.execute(
-                    "SELECT AVG((julianday(updated_at) - julianday(created_at)) * 86400)"
+                    " GROUP BY r.provider_id, p.id, p.name, p.model"
+                    " ORDER BY SUM(r.input_tokens + r.output_tokens) DESC, r.provider_id"
+                ).rows
+                duration = tx.execute(
+                    f"SELECT {_AVG_DURATION[self._postgres]} AS seconds"
                     " FROM runs WHERE status = 'completed'"
-                ).fetchone()[0]
-                activity = c.execute(
-                    "SELECT substr(created_at, 1, 10) AS day, COUNT(*),"
-                    " SUM(status = 'failed'), SUM(input_tokens + output_tokens)"
+                ).rows[0]["seconds"]
+                activity = tx.execute(
+                    "SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS runs,"
+                    " SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,"
+                    " SUM(input_tokens + output_tokens) AS tokens"
                     " FROM runs WHERE substr(created_at, 1, 10) >= ? GROUP BY day ORDER BY day",
                     (since,),
-                ).fetchall()
-                failed = c.execute(
+                ).rows
+                failed = tx.execute(
                     "SELECT id, task, error, updated_at FROM runs WHERE status = 'failed'"
                     " ORDER BY updated_at DESC LIMIT ?",
                     (failures,),
-                ).fetchall()
-                pending = c.execute(
-                    "SELECT COUNT(*) FROM approvals WHERE status = 'pending'"
-                ).fetchone()[0]
+                ).rows
+                pending = tx.execute(
+                    "SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'"
+                ).rows[0]["n"]
             return {
                 "runs_by_status": by_status,
                 "runs_by_mode": by_mode,
                 "total_runs": sum(by_status.values()),
-                "tokens": {"input": tokens[0], "output": tokens[1]},
+                "tokens": {"input": int(tokens["tokens_in"]), "output": int(tokens["tokens_out"])},
                 "by_provider": [
                     {
-                        "provider_id": row[0],
-                        "name": row[1],
-                        "model": row[2],
-                        "runs": row[3],
-                        "input_tokens": row[4] or 0,
-                        "output_tokens": row[5] or 0,
+                        "provider_id": row["id"],
+                        "name": row["name"],
+                        "model": row["model"],
+                        "runs": row["runs"],
+                        "input_tokens": int(row["input_tokens"] or 0),
+                        "output_tokens": int(row["output_tokens"] or 0),
                     }
                     for row in by_provider
                 ],
-                "avg_duration_s": round(duration, 1) if duration is not None else None,
+                "avg_duration_s": round(float(duration), 1) if duration is not None else None,
                 "activity": [
-                    {"day": r[0], "runs": r[1], "failed": r[2] or 0, "tokens": r[3] or 0}
-                    for r in activity
+                    {
+                        "day": row["day"],
+                        "runs": row["runs"],
+                        "failed": int(row["failed"] or 0),
+                        "tokens": int(row["tokens"] or 0),
+                    }
+                    for row in activity
                 ],
                 "recent_failures": [
-                    {"id": r[0], "task": r[1], "error": r[2], "at": r[3]} for r in failed
+                    {"id": r["id"], "task": r["task"], "error": r["error"], "at": r["updated_at"]}
+                    for r in failed
                 ],
                 "pending_approvals": pending,
             }
@@ -603,25 +439,24 @@ class SqliteStorage:
     # -- agents and settings -----------------------------------------------
 
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO agents (id, name, role, provider_id, instructions, tools,"
-            " max_steps, created_at, description, skills, requirements, params,"
-            " fallback_provider_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                agent.id,
-                agent.name,
-                agent.role.value,
-                agent.provider_id,
-                agent.instructions,
-                json.dumps(agent.tools),
-                agent.max_steps,
-                agent.created_at.isoformat(),
-                agent.description,
-                json.dumps(agent.skills),
-                agent.requirements.model_dump_json(),
-                agent.params.model_dump_json(exclude_defaults=True),
-                json.dumps(agent.fallback_provider_ids),
-            ),
+        await self._upsert(
+            "agents",
+            {
+                "id": agent.id,
+                "name": agent.name,
+                "role": agent.role.value,
+                "provider_id": agent.provider_id,
+                "instructions": agent.instructions,
+                "tools": json.dumps(agent.tools),
+                "max_steps": agent.max_steps,
+                "created_at": agent.created_at.isoformat(),
+                "description": agent.description,
+                "skills": json.dumps(agent.skills),
+                "requirements": agent.requirements.model_dump_json(),
+                "params": agent.params.model_dump_json(exclude_defaults=True),
+                "fallback_provider_ids": json.dumps(agent.fallback_provider_ids),
+            },
+            ("id",),
         )
         return agent
 
@@ -641,25 +476,24 @@ class SqliteStorage:
         return json.loads(rows[0]["value"]) if rows else None
 
     async def set_setting(self, key: str, value: Any) -> None:
-        await self._run(
-            "INSERT OR REPLACE INTO app_settings VALUES (?, ?)", (key, json.dumps(value))
-        )
+        await self._upsert("app_settings", {"key": key, "value": json.dumps(value)}, ("key",))
 
     # -- workflows and skills ------------------------------------------------
 
     async def save_workflow(self, workflow: WorkflowRecord) -> WorkflowRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO workflows VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                workflow.id,
-                workflow.name,
-                workflow.description,
-                json.dumps([node.model_dump() for node in workflow.nodes]),
-                json.dumps([edge.model_dump() for edge in workflow.edges]),
-                int(workflow.delegation),
-                workflow.created_at.isoformat(),
-                workflow.updated_at.isoformat(),
-            ),
+        await self._upsert(
+            "workflows",
+            {
+                "id": workflow.id,
+                "name": workflow.name,
+                "description": workflow.description,
+                "nodes": json.dumps([node.model_dump() for node in workflow.nodes]),
+                "edges": json.dumps([edge.model_dump() for edge in workflow.edges]),
+                "delegation": int(workflow.delegation),
+                "created_at": workflow.created_at.isoformat(),
+                "updated_at": workflow.updated_at.isoformat(),
+            },
+            ("id",),
         )
         return workflow
 
@@ -675,23 +509,22 @@ class SqliteStorage:
         await self._run("DELETE FROM workflows WHERE id=?", (workflow_id,))
 
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO skills (id, name, description, body, source, source_url,"
-            " installed_at, source_ref, author, license, pinned)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                skill.id,
-                skill.name,
-                skill.description,
-                skill.body,
-                skill.source,
-                skill.source_url,
-                skill.installed_at.isoformat(),
-                skill.source_ref,
-                skill.author,
-                skill.license,
-                int(skill.pinned),
-            ),
+        await self._upsert(
+            "skills",
+            {
+                "id": skill.id,
+                "name": skill.name,
+                "description": skill.description,
+                "body": skill.body,
+                "source": skill.source,
+                "source_url": skill.source_url,
+                "installed_at": skill.installed_at.isoformat(),
+                "source_ref": skill.source_ref,
+                "author": skill.author,
+                "license": skill.license,
+                "pinned": int(skill.pinned),
+            },
+            ("id",),
         )
         return skill
 
@@ -722,18 +555,18 @@ class SqliteStorage:
         await self._run("DELETE FROM skill_versions WHERE skill_id=?", (skill_id,))
 
     async def save_skill_source(self, source: SkillSourceRecord) -> SkillSourceRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO skill_sources (id, name, kind, location, ref, path,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                source.id,
-                source.name,
-                source.kind,
-                source.location,
-                source.ref,
-                source.path,
-                source.created_at.isoformat(),
-            ),
+        await self._upsert(
+            "skill_sources",
+            {
+                "id": source.id,
+                "name": source.name,
+                "kind": source.kind,
+                "location": source.location,
+                "ref": source.ref,
+                "path": source.path,
+                "created_at": source.created_at.isoformat(),
+            },
+            ("id",),
         )
         return source
 
@@ -776,15 +609,16 @@ class SqliteStorage:
     # -- chats ---------------------------------------------------------------
 
     async def save_chat(self, chat: ChatRecord) -> ChatRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO chats VALUES (?, ?, ?, ?, ?)",
-            (
-                chat.id,
-                chat.title,
-                chat.provider_id,
-                chat.created_at.isoformat(),
-                chat.updated_at.isoformat(),
-            ),
+        await self._upsert(
+            "chats",
+            {
+                "id": chat.id,
+                "title": chat.title,
+                "provider_id": chat.provider_id,
+                "created_at": chat.created_at.isoformat(),
+                "updated_at": chat.updated_at.isoformat(),
+            },
+            ("id",),
         )
         return chat
 
@@ -817,30 +651,31 @@ class SqliteStorage:
 
     async def list_chat_messages(self, chat_id: str) -> list[ChatMessageRecord]:
         rows = await self._run(
-            "SELECT * FROM chat_messages WHERE chat_id=? ORDER BY created_at, rowid", (chat_id,)
+            "SELECT * FROM chat_messages WHERE chat_id=?"
+            f" ORDER BY {_MESSAGE_ORDER[self._postgres]}",
+            (chat_id,),
         )
         return [ChatMessageRecord(**dict(row)) for row in rows]
 
     # -- MCP servers ---------------------------------------------------------
 
     async def save_mcp_server(self, server: McpServerRecord) -> McpServerRecord:
-        await self._run(
-            "INSERT OR REPLACE INTO mcp_servers (id, name, command, args, env, enabled, tools,"
-            " last_error, created_at, updated_at, record_outcomes)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                server.id,
-                server.name,
-                server.command,
-                json.dumps(server.args),
-                json.dumps(server.env),
-                int(server.enabled),
-                json.dumps([tool.model_dump() for tool in server.tools]),
-                server.last_error,
-                server.created_at.isoformat(),
-                server.updated_at.isoformat(),
-                int(server.record_outcomes),
-            ),
+        await self._upsert(
+            "mcp_servers",
+            {
+                "id": server.id,
+                "name": server.name,
+                "command": server.command,
+                "args": json.dumps(server.args),
+                "env": json.dumps(server.env),
+                "enabled": int(server.enabled),
+                "tools": json.dumps([tool.model_dump() for tool in server.tools]),
+                "last_error": server.last_error,
+                "created_at": server.created_at.isoformat(),
+                "updated_at": server.updated_at.isoformat(),
+                "record_outcomes": int(server.record_outcomes),
+            },
+            ("id",),
         )
         return server
 
@@ -900,20 +735,20 @@ class SqliteStorage:
         return [_approval(row) for row in rows]
 
 
-def _approval(row: sqlite3.Row) -> ApprovalRecord:
+def _approval(row: Row) -> ApprovalRecord:
     data = dict(row)
     data["arguments"] = json.loads(data["arguments"])
     return ApprovalRecord(**data)
 
 
-def _provider_record(row: sqlite3.Row) -> ProviderRecord:
+def _provider_record(row: Row) -> ProviderRecord:
     data = dict(row)
     data["capabilities"] = json.loads(data.get("capabilities") or "{}")
     data["limits"] = json.loads(data.get("limits") or "{}")
     return ProviderRecord(**data)
 
 
-def _run_record(row: sqlite3.Row) -> RunRecord:
+def _run_record(row: Row) -> RunRecord:
     data = dict(row)
     data["agents"] = json.loads(data.get("agents") or "[]")
     data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
@@ -924,7 +759,7 @@ def _run_record(row: sqlite3.Row) -> RunRecord:
     return RunRecord(**data)
 
 
-def _mcp_record(row: sqlite3.Row) -> McpServerRecord:
+def _mcp_record(row: Row) -> McpServerRecord:
     data = dict(row)
     for key in ("args", "env", "tools"):
         data[key] = json.loads(data[key])
@@ -933,7 +768,7 @@ def _mcp_record(row: sqlite3.Row) -> McpServerRecord:
     return McpServerRecord(**data)
 
 
-def _workflow_record(row: sqlite3.Row) -> WorkflowRecord:
+def _workflow_record(row: Row) -> WorkflowRecord:
     data = dict(row)
     data["nodes"] = json.loads(data["nodes"])
     data["edges"] = json.loads(data["edges"])
@@ -941,7 +776,7 @@ def _workflow_record(row: sqlite3.Row) -> WorkflowRecord:
     return WorkflowRecord(**data)
 
 
-def _agent_record(row: sqlite3.Row) -> AgentRecord:
+def _agent_record(row: Row) -> AgentRecord:
     data = dict(row)
     data["tools"] = json.loads(data["tools"])
     data["skills"] = json.loads(data.get("skills") or "[]")
@@ -949,6 +784,37 @@ def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data["params"] = json.loads(data.get("params") or "{}")
     data["fallback_provider_ids"] = json.loads(data.get("fallback_provider_ids") or "[]")
     return AgentRecord(**data)
+
+
+class SqliteStorage(SqlStorage):
+    """The embedded database: one file, no service to run."""
+
+    def __init__(self, path: Path | str) -> None:
+        db = SqliteDatabase(path)
+        try:
+            with db.lock:
+                db_upgrade.prepare(db.connection, db.path, COLUMN_MIGRATIONS)
+            migrations.migrate(db)
+            with db.lock:
+                db_upgrade.finish(db.connection)
+                db.connection.commit()
+        except Exception:
+            db.close()
+            raise
+        super().__init__(db)
+
+
+class PostgresStorage(SqlStorage):
+    """A shared PostgreSQL database, local or hosted."""
+
+    def __init__(self, url: str) -> None:
+        db = PostgresDatabase(url)
+        try:
+            migrations.migrate(db)
+        except Exception:
+            db.close()
+            raise
+        super().__init__(db)
 
 
 # The name services and tests have always used.

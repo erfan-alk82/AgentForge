@@ -11,6 +11,8 @@ ARG RUST_IMAGE=rust:1-bookworm
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.10
 # 1 = build the optional Rust search engine into the image, 0 = pure Python.
 ARG RUST_SEARCH=1
+# 1 = include the optional PostgreSQL driver (psycopg). Not in uv.lock: installed on demand.
+ARG WITH_POSTGRES=0
 
 FROM ${UV_IMAGE} AS uv
 
@@ -64,6 +66,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,from=rust-wheel,source=/wheels,target=/wheels \
     uv sync --locked --no-dev \
     && if ls /wheels/*.whl >/dev/null 2>&1; then uv pip install --no-deps /wheels/*.whl; fi
+ARG WITH_POSTGRES
+RUN --mount=type=cache,target=/root/.cache/uv \
+    if [ "${WITH_POSTGRES}" = "1" ]; then uv pip install "psycopg[binary,pool]>=3.2,<4"; fi
 
 ARG APP_UID=10001
 ARG APP_GID=10001

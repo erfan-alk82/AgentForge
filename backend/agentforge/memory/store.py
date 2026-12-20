@@ -1,12 +1,15 @@
-"""SQLite persistence for the memory graph: items, links and change history."""
+"""Persistence for the memory graph: items, links and change history.
+
+The tables are created by the schema migrations (schema.py).
+"""
 
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime
 from typing import Any
 
+from agentforge.database import Row, Transaction, upsert
 from agentforge.memory.models import (
     MemoryChange,
     MemoryEdge,
@@ -16,44 +19,6 @@ from agentforge.memory.models import (
 )
 from agentforge.storage_contract import StorageBackend
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS memory_items (
-    id TEXT PRIMARY KEY,
-    workspace TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL DEFAULT '',
-    paths TEXT NOT NULL DEFAULT '[]',
-    source TEXT NOT NULL,
-    confidence REAL NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS memory_items_workspace ON memory_items (workspace, status);
-CREATE TABLE IF NOT EXISTS memory_edges (
-    id TEXT PRIMARY KEY,
-    workspace TEXT NOT NULL,
-    src TEXT NOT NULL,
-    dst TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    source TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (src, dst, kind)
-);
-CREATE INDEX IF NOT EXISTS memory_edges_workspace ON memory_edges (workspace);
-CREATE TABLE IF NOT EXISTS memory_history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_id TEXT NOT NULL,
-    at TEXT NOT NULL,
-    actor TEXT NOT NULL,
-    action TEXT NOT NULL,
-    before TEXT,
-    after TEXT
-);
-CREATE INDEX IF NOT EXISTS memory_history_item ON memory_history (item_id, id);
-"""
-
 ITEM_COLUMNS = (
     "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at"
 )
@@ -62,7 +27,6 @@ ITEM_COLUMNS = (
 class MemoryStore:
     def __init__(self, storage: StorageBackend) -> None:
         self._storage = storage
-        storage.ensure_schema(SCHEMA)
 
     # -- items -------------------------------------------------------------
 
@@ -77,13 +41,9 @@ class MemoryStore:
     ) -> MemoryItem:
         """Insert or replace an item and record the change, in one transaction."""
 
-        def work(conn: sqlite3.Connection) -> None:
-            conn.execute(
-                f"INSERT OR REPLACE INTO memory_items ({ITEM_COLUMNS})"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                _item_row(item),
-            )
-            _record(conn, item.id, at, actor, action, before, item)
+        def work(tx: Transaction) -> None:
+            tx.execute(*upsert("memory_items", _item_values(item), ("id",)))
+            _record(tx, item.id, at, actor, action, before, item)
 
         await self._storage.transact(work)
         return item
@@ -105,11 +65,11 @@ class MemoryStore:
         Only a 'purged' entry without content stays, so the removal itself is on record.
         """
 
-        def work(conn: sqlite3.Connection) -> None:
-            conn.execute("DELETE FROM memory_items WHERE id=?", (item_id,))
-            conn.execute("DELETE FROM memory_history WHERE item_id=?", (item_id,))
-            conn.execute("DELETE FROM memory_edges WHERE src=? OR dst=?", (item_id, item_id))
-            _record(conn, item_id, at, actor, "purged", None, None)
+        def work(tx: Transaction) -> None:
+            tx.execute("DELETE FROM memory_items WHERE id=?", (item_id,))
+            tx.execute("DELETE FROM memory_history WHERE item_id=?", (item_id,))
+            tx.execute("DELETE FROM memory_edges WHERE src=? OR dst=?", (item_id, item_id))
+            _record(tx, item_id, at, actor, "purged", None, None)
 
         await self._storage.transact(work)
 
@@ -137,11 +97,11 @@ class MemoryStore:
     async def add_edge(self, edge: MemoryEdge) -> bool:
         """Store a link; False when the same link already exists."""
 
-        def work(conn: sqlite3.Connection) -> bool:
-            cursor = conn.execute(
-                "INSERT OR IGNORE INTO memory_edges"
+        def work(tx: Transaction) -> bool:
+            result = tx.execute(
+                "INSERT INTO memory_edges"
                 " (id, workspace, src, dst, kind, source, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 (
                     edge.id,
                     edge.workspace,
@@ -152,7 +112,7 @@ class MemoryStore:
                     edge.created_at.isoformat(),
                 ),
             )
-            return cursor.rowcount > 0
+            return result.rowcount > 0
 
         return await self._storage.transact(work)
 
@@ -173,12 +133,12 @@ class MemoryStore:
         rows = await self._query("SELECT DISTINCT workspace FROM memory_items ORDER BY workspace")
         return [row["workspace"] for row in rows]
 
-    async def _query(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
-        return await self._storage.transact(lambda conn: conn.execute(sql, params).fetchall())
+    async def _query(self, sql: str, params: tuple[Any, ...] = ()) -> list[Row]:
+        return await self._storage.transact(lambda tx: tx.execute(sql, params).rows)
 
 
 def _record(
-    conn: sqlite3.Connection,
+    tx: Transaction,
     item_id: str,
     at: datetime,
     actor: str,
@@ -186,7 +146,7 @@ def _record(
     before: MemoryItem | None,
     after: MemoryItem | None,
 ) -> None:
-    conn.execute(
+    tx.execute(
         "INSERT INTO memory_history (item_id, at, actor, action, before, after)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (
@@ -207,30 +167,30 @@ def _snapshot(item: MemoryItem | None) -> str | None:
     return item.model_dump_json(include=fields)
 
 
-def _item_row(item: MemoryItem) -> tuple[Any, ...]:
-    return (
-        item.id,
-        item.workspace,
-        item.kind.value,
-        item.title,
-        item.body,
-        json.dumps(item.paths),
-        item.source.model_dump_json(exclude_none=True),
-        item.confidence,
-        item.status.value,
-        item.created_at.isoformat(),
-        item.updated_at.isoformat(),
-    )
+def _item_values(item: MemoryItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "workspace": item.workspace,
+        "kind": item.kind.value,
+        "title": item.title,
+        "body": item.body,
+        "paths": json.dumps(item.paths),
+        "source": item.source.model_dump_json(exclude_none=True),
+        "confidence": item.confidence,
+        "status": item.status.value,
+        "created_at": item.created_at.isoformat(),
+        "updated_at": item.updated_at.isoformat(),
+    }
 
 
-def _item(row: sqlite3.Row) -> MemoryItem:
+def _item(row: Row) -> MemoryItem:
     data = dict(row)
     data["paths"] = json.loads(data["paths"])
     data["source"] = MemorySource.model_validate_json(data["source"])
     return MemoryItem.model_validate(data)
 
 
-def _edge(row: sqlite3.Row) -> MemoryEdge:
+def _edge(row: Row) -> MemoryEdge:
     data = dict(row)
     data["source"] = MemorySource.model_validate_json(data["source"])
     return MemoryEdge.model_validate(data)

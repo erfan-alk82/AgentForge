@@ -16,7 +16,9 @@ hosted, while a single-user install must still need no extra service.
 
 **1. A contract, not a class.** `agentforge/storage_contract.py` defines `StorageBackend`, a
 `Protocol` listing every operation services use. Services and the memory engine depend on it.
-`SqliteStorage` (the former `Storage`, which stays as an alias) is one implementation.
+`SqlStorage` implements it once, in SQL both databases accept, over a `Database` adapter
+(`SqliteDatabase`, `PostgresDatabase`). `SqliteStorage` (the former `Storage`, which stays as an
+alias) and `PostgresStorage` are the two ready-made combinations.
 `tests/test_storage_contract.py` runs the same behaviour tests against every backend, and fails
 when a public method is missing from the contract or from an implementation.
 
