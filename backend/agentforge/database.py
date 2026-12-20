@@ -42,6 +42,10 @@ class Transaction(ABC):
     @abstractmethod
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Result: ...
 
+    @abstractmethod
+    def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
+        """Run one INSERT or UPDATE once for each row of parameters."""
+
 
 class Database(ABC):
     dialect: str
@@ -89,6 +93,9 @@ class _SqliteTransaction(Transaction):
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Result:
         cursor = self._conn.execute(sql, tuple(params))
         return Result([dict(row) for row in cursor.fetchall()], cursor.rowcount)
+
+    def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
+        self._conn.executemany(sql, [tuple(row) for row in rows])
 
 
 class SqliteDatabase(Database):
@@ -150,6 +157,10 @@ class _PostgresTransaction(Transaction):
         cursor = self._conn.execute(translate_placeholders(sql), tuple(params))
         rows = [dict(row) for row in cursor.fetchall()] if cursor.description else []
         return Result(rows, cursor.rowcount)
+
+    def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
+        with self._conn.cursor() as cursor:
+            cursor.executemany(translate_placeholders(sql), [tuple(row) for row in rows])
 
 
 class PostgresDatabase(Database):

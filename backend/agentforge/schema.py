@@ -211,6 +211,33 @@ CREATE TABLE IF NOT EXISTS memory_history (
 CREATE INDEX IF NOT EXISTS memory_history_item ON memory_history (item_id, id);
 """
 
+# Every table, for tools that copy a whole database (migrate_data.py). A test keeps this in step
+# with TABLES.
+DATA_TABLES = (
+    "providers",
+    "provider_usage",
+    "runs",
+    "run_checkpoints",
+    "events",
+    "approvals",
+    "agents",
+    "app_settings",
+    "workflows",
+    "skills",
+    "skill_versions",
+    "skill_sources",
+    "chats",
+    "chat_messages",
+    "mcp_servers",
+    "workspaces",
+    "memory_items",
+    "memory_edges",
+    "memory_history",
+)
+# Tables whose id counts up by itself: after copying rows with their ids, the counter must
+# continue after the largest one.
+IDENTITY_TABLES = ("skill_versions", "memory_history")
+
 # (table, column, definition) added after v0.1. Databases created before a column existed get
 # it from `add_missing_columns`; the same definitions are in TABLES for new databases.
 COLUMN_MIGRATIONS = (
