@@ -1,7 +1,8 @@
 """Behaviour every storage backend must have (ADR 0015).
 
 Each backend in BACKENDS runs the same tests. A new backend is added to that table and has to
-pass them unchanged.
+pass them unchanged. The PostgreSQL run needs a server: set AGENTFORGE_TEST_DATABASE_URL (see
+tests/conftest.py); without it those tests are skipped.
 """
 
 from __future__ import annotations
@@ -27,17 +28,18 @@ from agentforge.models import (
     SkillRecord,
     WorkspaceRecord,
 )
-from agentforge.storage import SqliteStorage
+from agentforge.storage import PostgresStorage, SqliteStorage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
 
-BACKENDS: dict[str, Callable[[Path], StorageBackend]] = {
-    "sqlite": lambda tmp_path: SqliteStorage(tmp_path / "contract.db"),
+BACKENDS: dict[str, Callable[[pytest.FixtureRequest, Path], StorageBackend]] = {
+    "sqlite": lambda request, tmp_path: SqliteStorage(tmp_path / "contract.db"),
+    "postgres": lambda request, tmp_path: PostgresStorage(request.getfixturevalue("pg_schema_url")),
 }
 
 
 @pytest.fixture(params=sorted(BACKENDS))
 def storage(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[StorageBackend]:
-    store = BACKENDS[request.param](tmp_path)
+    store = BACKENDS[request.param](request, tmp_path)
     yield store
     store.close()
 
