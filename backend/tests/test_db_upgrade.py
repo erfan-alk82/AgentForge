@@ -12,6 +12,8 @@ from agentforge import __main__ as cli
 from agentforge import db_upgrade
 from agentforge.storage import Storage
 
+pytestmark = pytest.mark.sqlite_only
+
 
 def _open_and_close(path: Path) -> None:
     Storage(path).close()

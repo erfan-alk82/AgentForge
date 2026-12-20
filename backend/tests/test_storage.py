@@ -22,6 +22,7 @@ INSERT INTO runs VALUES ('r1', 'old task', 'p1', '/ws', 'completed', 'ok', NULL,
 """
 
 
+@pytest.mark.sqlite_only
 @pytest.mark.anyio
 async def test_v0_1_database_gains_token_columns(tmp_path: Path) -> None:
     db = tmp_path / "old.db"

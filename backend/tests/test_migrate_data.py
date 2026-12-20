@@ -35,6 +35,8 @@ from agentforge.models import (
 )
 from agentforge.storage import PostgresStorage, SqliteStorage
 
+pytestmark = pytest.mark.sqlite_only
+
 URL = "postgresql://agentforge:pw@localhost:5432/agentforge"
 
 

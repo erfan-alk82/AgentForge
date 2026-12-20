@@ -121,6 +121,17 @@ $env:AGENTFORGE_TEST_DATABASE_URL = "postgresql://agentforge:agentforge@localhos
 uv run --with "psycopg[binary,pool]>=3.2,<4" pytest tests/test_storage_contract.py tests/test_migrations.py
 ```
 
+To run the **whole** backend suite on PostgreSQL, as CI does, also set the backend. Every
+`Storage(path)` in the tests then opens its own schema in that database instead of a file:
+
+```powershell
+$env:AGENTFORGE_TEST_BACKEND = "postgres"
+uv run --with "psycopg[binary,pool]>=3.2,<4" pytest
+```
+
+Tests that need the real SQLite file (upgrades, backups, the copy tool) are marked
+`sqlite_only` and keep it. CI runs the suite on SQLite and on PostgreSQL 14 and 17.
+
 ## Writing SQL for both databases
 
 All SQL is in `storage.py` and `schema.py`. Stay inside what both accept:
