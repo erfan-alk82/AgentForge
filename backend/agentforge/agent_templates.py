@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from agentforge.agents_service import AgentInput, AgentService
 from agentforge.errors import NotFoundError
 from agentforge.models import AgentRecord, AgentRole
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 READ = ("list_directory", "read_file", "find_files", "search_files")
 GITHUB_READ = (
@@ -136,7 +136,7 @@ def get_template(key: str) -> AgentTemplate:
     return template
 
 
-async def add_template(agents: AgentService, storage: Storage, key: str) -> AddedTemplate:
+async def add_template(agents: AgentService, storage: StorageBackend, key: str) -> AddedTemplate:
     """Create an agent from a template, with installed suggested skills attached."""
     template = get_template(key)
     installed = {skill.name: skill.id for skill in await storage.list_skills()}

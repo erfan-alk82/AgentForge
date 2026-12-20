@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from agentforge.errors import AppError
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 SETTING_KEY = "github"
 DEFAULT_API = "https://api.github.com"
@@ -96,7 +96,9 @@ def _error_text(response: httpx.Response) -> str:
 
 
 class GitHubService:
-    def __init__(self, storage: Storage, http: httpx.AsyncClient, api_base: str = DEFAULT_API):
+    def __init__(
+        self, storage: StorageBackend, http: httpx.AsyncClient, api_base: str = DEFAULT_API
+    ):
         self._storage = storage
         self._http = http
         self._api_base = api_base.rstrip("/")

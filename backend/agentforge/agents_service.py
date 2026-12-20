@@ -26,7 +26,7 @@ from agentforge.models import (
     utcnow,
 )
 from agentforge.provider_service import ProviderService
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 TEAM_SETTING = "team"
 CLASSIC_EDGES = (("planner", "executor"), ("executor", "reviewer"))
@@ -97,7 +97,7 @@ class Lineup:
 
 
 class AgentService:
-    def __init__(self, storage: Storage, providers: ProviderService) -> None:
+    def __init__(self, storage: StorageBackend, providers: ProviderService) -> None:
         self._storage = storage
         self._providers = providers
 

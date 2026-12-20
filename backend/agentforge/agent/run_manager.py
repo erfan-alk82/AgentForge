@@ -55,7 +55,7 @@ from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.providers.base import ChatProvider
 from agentforge.quota import switch_reason
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ class EventBus:
 class RunManager:
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         providers: ProviderService,
         settings: Settings,
         github: GitHubService | None = None,

@@ -17,7 +17,7 @@ from typing import Any
 
 import psutil
 
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 ACTIVITY_DAYS = 14
 RECENT_FAILURES = 5
@@ -35,7 +35,7 @@ class DiskUsage:
 
 
 class MonitoringService:
-    def __init__(self, storage: Storage, disk_paths: dict[str, Path]) -> None:
+    def __init__(self, storage: StorageBackend, disk_paths: dict[str, Path]) -> None:
         self._storage = storage
         self._disk_paths = disk_paths
         self._process = psutil.Process(os.getpid())

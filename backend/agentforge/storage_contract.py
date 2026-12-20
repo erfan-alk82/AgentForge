@@ -1,0 +1,247 @@
+"""The storage contract: what the rest of AgentForge may ask of persistence.
+
+Services depend on `StorageBackend`, never on a concrete database. `SqliteStorage` (storage.py)
+is the embedded implementation; ADR 0015 describes how further backends plug in. A new backend
+must pass tests/test_storage_contract.py, which runs the same expectations against every backend.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, Protocol, TypeVar, runtime_checkable
+
+from agentforge.models import (
+    AgentRecord,
+    ApprovalRecord,
+    ApprovalStatus,
+    ChatMessageRecord,
+    ChatRecord,
+    McpServerRecord,
+    ProviderRecord,
+    ProviderUsage,
+    RunEvent,
+    RunRecord,
+    RunStatus,
+    SkillRecord,
+    SkillSourceRecord,
+    WorkflowRecord,
+    WorkspaceRecord,
+)
+
+T = TypeVar("T")
+RUN_LIST_LIMIT = 100
+INTERRUPTED = "Interrupted by server restart."
+
+
+@runtime_checkable
+class StorageBackend(Protocol):
+    """Everything services persist. All methods are safe to call from the event loop."""
+
+    def close(self) -> None:
+        """Release connections. The backend is unusable afterwards."""
+
+    # Used by memory/store.py until the memory tables move behind this contract (ADR 0015).
+    def ensure_schema(self, script: str) -> None:
+        """Create tables owned by another module (CREATE ... IF NOT EXISTS)."""
+
+    async def transact(self, work: Callable[[Any], T]) -> T:
+        """Run `work` on a database connection as one transaction."""
+
+    async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
+        ...
+
+    async def update_provider(self, provider: ProviderRecord) -> ProviderRecord:
+        ...
+
+    async def add_provider_usage(
+        self, provider_id: str, day: str, input_tokens: int, output_tokens: int, cost: float
+    ) -> None:
+        """Count one model call against the provider's usage for `day` (UTC, YYYY-MM-DD)."""
+
+    async def provider_usage(self, day: str) -> dict[str, ProviderUsage]:
+        """Usage per provider id on `day`."""
+
+    async def get_provider(self, provider_id: str) -> ProviderRecord | None:
+        ...
+
+    async def list_providers(self) -> list[ProviderRecord]:
+        ...
+
+    async def delete_provider(self, provider_id: str) -> None:
+        ...
+
+    async def add_run(self, run: RunRecord) -> RunRecord:
+        ...
+
+    async def update_run_status(
+        self, run_id: str, status: RunStatus, *, result: str | None = None, error: str | None = None
+    ) -> None:
+        ...
+
+    async def update_run_usage(self, run_id: str, input_tokens: int, output_tokens: int) -> None:
+        ...
+
+    async def get_run(self, run_id: str) -> RunRecord | None:
+        ...
+
+    async def list_runs(self, limit: int = RUN_LIST_LIMIT) -> list[RunRecord]:
+        ...
+
+    async def fail_interrupted_runs(self) -> list[str]:
+        """Mark runs and approvals left active by a previous process as finished."""
+
+    async def reopen_run(self, run_id: str) -> None:
+        """Set an interrupted run running again (resume)."""
+
+    async def save_checkpoint_setup(self, run_id: str, setup: dict[str, Any]) -> None:
+        ...
+
+    async def save_checkpoint_state(self, run_id: str, state: dict[str, Any]) -> None:
+        ...
+
+    async def get_checkpoint(self, run_id: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """(setup, state) of a run's checkpoint, if it has one."""
+
+    async def drop_checkpoint(self, run_id: str) -> None:
+        ...
+
+    async def checkpointed_run_ids(self) -> set[str]:
+        ...
+
+    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent:
+        ...
+
+    async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]:
+        ...
+
+    async def add_approval(self, approval: ApprovalRecord) -> ApprovalRecord:
+        ...
+
+    async def decide_approval(self, approval_id: str, status: ApprovalStatus) -> None:
+        ...
+
+    async def get_approval(self, approval_id: str) -> ApprovalRecord | None:
+        ...
+
+    async def run_statistics(self, *, since: str, failures: int) -> dict[str, Any]:
+        """Aggregates for the monitoring page (one round trip per query, all bounded)."""
+
+    async def save_agent(self, agent: AgentRecord) -> AgentRecord:
+        ...
+
+    async def list_agents(self) -> list[AgentRecord]:
+        ...
+
+    async def get_agent(self, agent_id: str) -> AgentRecord | None:
+        ...
+
+    async def delete_agent(self, agent_id: str) -> None:
+        ...
+
+    async def get_setting(self, key: str) -> Any:
+        ...
+
+    async def set_setting(self, key: str, value: Any) -> None:
+        ...
+
+    async def save_workflow(self, workflow: WorkflowRecord) -> WorkflowRecord:
+        ...
+
+    async def list_workflows(self) -> list[WorkflowRecord]:
+        ...
+
+    async def get_workflow(self, workflow_id: str) -> WorkflowRecord | None:
+        ...
+
+    async def delete_workflow(self, workflow_id: str) -> None:
+        ...
+
+    async def save_skill(self, skill: SkillRecord) -> SkillRecord:
+        ...
+
+    async def add_skill_version(self, skill: SkillRecord, keep: int) -> None:
+        """Remember a skill as it was, keeping only the newest `keep` versions."""
+
+    async def list_skill_versions(self, skill_id: str) -> list[tuple[int, str, SkillRecord]]:
+        """(version id, saved at, the skill as it was), newest first."""
+
+    async def delete_skill_versions(self, skill_id: str) -> None:
+        ...
+
+    async def save_skill_source(self, source: SkillSourceRecord) -> SkillSourceRecord:
+        ...
+
+    async def list_skill_sources(self) -> list[SkillSourceRecord]:
+        ...
+
+    async def delete_skill_source(self, source_id: str) -> None:
+        ...
+
+    async def list_skills(self) -> list[SkillRecord]:
+        ...
+
+    async def get_skills(self, skill_ids: list[str]) -> list[SkillRecord]:
+        """Skills in the given order; unknown ids are skipped."""
+
+    async def delete_skill(self, skill_id: str) -> None:
+        ...
+
+    async def runs_by_workspace(self) -> dict[str, tuple[int, str | None]]:
+        """Workspace path -> (number of runs, latest run time)."""
+
+    async def list_runs_in_workspace(self, path: str, limit: int = 20) -> list[RunRecord]:
+        ...
+
+    async def save_chat(self, chat: ChatRecord) -> ChatRecord:
+        ...
+
+    async def list_chats(self, limit: int = RUN_LIST_LIMIT) -> list[ChatRecord]:
+        ...
+
+    async def get_chat(self, chat_id: str) -> ChatRecord | None:
+        ...
+
+    async def delete_chat(self, chat_id: str) -> None:
+        ...
+
+    async def add_chat_message(self, message: ChatMessageRecord) -> ChatMessageRecord:
+        ...
+
+    async def list_chat_messages(self, chat_id: str) -> list[ChatMessageRecord]:
+        ...
+
+    async def save_mcp_server(self, server: McpServerRecord) -> McpServerRecord:
+        ...
+
+    async def list_mcp_servers(self) -> list[McpServerRecord]:
+        ...
+
+    async def get_mcp_server(self, server_id: str) -> McpServerRecord | None:
+        ...
+
+    async def delete_mcp_server(self, server_id: str) -> None:
+        ...
+
+    async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
+        ...
+
+    async def list_workspaces(self) -> list[WorkspaceRecord]:
+        ...
+
+    async def get_workspace(self, workspace_id: str) -> WorkspaceRecord | None:
+        ...
+
+    async def find_workspace_by_path(self, path: str) -> WorkspaceRecord | None:
+        ...
+
+    async def rename_workspace(self, workspace_id: str, name: str) -> None:
+        ...
+
+    async def touch_workspace(self, workspace_id: str) -> None:
+        ...
+
+    async def delete_workspace(self, workspace_id: str) -> None:
+        ...
+
+    async def list_approvals(self, status: ApprovalStatus | None = None) -> list[ApprovalRecord]:
+        ...

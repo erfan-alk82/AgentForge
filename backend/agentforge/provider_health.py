@@ -25,7 +25,7 @@ import httpx
 from agentforge.models import ProviderKind, ProviderRecord, utcnow
 from agentforge.providers import AssistantTurn, ChatProvider, Message, ProviderError, ToolSpec
 from agentforge.providers.anthropic import ANTHROPIC_VERSION
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ class HealthMonitor:
 
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         client: httpx.AsyncClient,
         tracker: HealthTracker,
         interval_s: float,

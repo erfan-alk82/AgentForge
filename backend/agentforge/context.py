@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from agentforge.errors import AppError
 from agentforge.models import RunRecord
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 MAX_CONTEXT_RUNS = 5
 MAX_OUTCOME_CHARS = 1500
 
 
-async def load_context_runs(storage: Storage, run_ids: list[str]) -> list[RunRecord]:
+async def load_context_runs(storage: StorageBackend, run_ids: list[str]) -> list[RunRecord]:
     if len(run_ids) > MAX_CONTEXT_RUNS:
         raise AppError("too_much_context", f"Attach at most {MAX_CONTEXT_RUNS} earlier runs.")
     runs = []

@@ -18,7 +18,7 @@ from agentforge.errors import AppError, NotFoundError
 from agentforge.models import ChatMessageRecord, ChatRecord, utcnow
 from agentforge.provider_service import ProviderService
 from agentforge.providers import Message, ProviderError, Usage
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 SYSTEM_PROMPT = """You are a helpful assistant inside AgentForge, a local-first agent platform.
 Answer clearly and concisely. Use Markdown, and fenced code blocks for code.
@@ -49,7 +49,7 @@ def bounded_history(messages: list[ChatMessageRecord]) -> list[ChatMessageRecord
 
 
 class ChatService:
-    def __init__(self, storage: Storage, providers: ProviderService) -> None:
+    def __init__(self, storage: StorageBackend, providers: ProviderService) -> None:
         self._storage = storage
         self._providers = providers
         # One reply at a time per chat keeps the history consistent.

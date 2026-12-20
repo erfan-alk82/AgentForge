@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 
 from agentforge.agent.run_manager import TERMINAL_EVENTS, RunManager
 from agentforge.models import RunEvent
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 KEEPALIVE_S = 15.0
 
@@ -24,7 +24,7 @@ def format_sse(event: RunEvent) -> str:
 
 
 async def stream_run_events(
-    runs: RunManager, storage: Storage, run_id: str, after_seq: int
+    runs: RunManager, storage: StorageBackend, run_id: str, after_seq: int
 ) -> AsyncIterator[str]:
     # Subscribe before replaying so no event falls between the two.
     queue = runs.bus.subscribe(run_id)

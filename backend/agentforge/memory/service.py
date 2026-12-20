@@ -44,7 +44,7 @@ from agentforge.memory.text import (
     tokens,
 )
 from agentforge.models import utcnow
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 MAX_TITLE_CHARS = 200
 MAX_BODY_CHARS = 2_000
@@ -77,7 +77,7 @@ class Proposal:
 class MemoryService:
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         engine: str = "auto",
         *,
         clock: Callable[[], float] = time.time,
