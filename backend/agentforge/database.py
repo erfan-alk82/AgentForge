@@ -55,10 +55,14 @@ class Database(ABC):
     @abstractmethod
     def close(self) -> None: ...
 
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> Result:
+        """Run one statement in its own transaction."""
+        with self.transaction() as tx:
+            return tx.execute(sql, params)
+
     def query(self, sql: str, params: Sequence[Any] = ()) -> list[Row]:
         """Run one statement in its own transaction and return its rows."""
-        with self.transaction() as tx:
-            return tx.execute(sql, params).rows
+        return self.execute(sql, params).rows
 
 
 def upsert(

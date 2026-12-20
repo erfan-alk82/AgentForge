@@ -7,10 +7,9 @@ must pass tests/test_storage_contract.py, which runs the same expectations again
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any, Protocol, TypeVar, runtime_checkable
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from agentforge.database import Transaction
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -29,7 +28,10 @@ from agentforge.models import (
     WorkspaceRecord,
 )
 
-T = TypeVar("T")
+if TYPE_CHECKING:
+    # Only for the signatures below. Importing the memory package here would be circular.
+    from agentforge.memory.models import MemoryChange, MemoryEdge, MemoryItem
+
 RUN_LIST_LIMIT = 100
 INTERRUPTED = "Interrupted by server restart."
 
@@ -40,10 +42,6 @@ class StorageBackend(Protocol):
 
     def close(self) -> None:
         """Release connections. The backend is unusable afterwards."""
-
-    # Used by memory/store.py until the memory tables move behind this contract (ADR 0015).
-    async def transact(self, work: Callable[[Transaction], T]) -> T:
-        """Run `work` on a database transaction."""
 
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord: ...
 
@@ -192,3 +190,36 @@ class StorageBackend(Protocol):
     async def list_approvals(
         self, status: ApprovalStatus | None = None
     ) -> list[ApprovalRecord]: ...
+
+    # -- memory graph (memory/service.py) ----------------------------------------------------
+
+    async def save_memory_item(
+        self,
+        item: MemoryItem,
+        *,
+        actor: str,
+        action: str,
+        before: MemoryItem | None = None,
+        at: datetime,
+    ) -> MemoryItem:
+        """Insert or replace an item and record the change, in one transaction."""
+
+    async def get_memory_item(self, item_id: str) -> MemoryItem | None: ...
+
+    async def list_memory_items(
+        self, workspace: str, *, include_deleted: bool = False
+    ) -> list[MemoryItem]:
+        """A workspace's items, most recently changed first."""
+
+    async def purge_memory_item(self, item_id: str, *, actor: str, at: datetime) -> None:
+        """Remove an item, its links and its past versions; only a 'purged' entry stays."""
+
+    async def memory_history(self, item_id: str) -> list[MemoryChange]:
+        """An item's changes, newest first."""
+
+    async def add_memory_edge(self, edge: MemoryEdge) -> bool:
+        """Store a link; False when the same link already exists."""
+
+    async def remove_memory_edge(self, edge_id: str) -> MemoryEdge | None: ...
+
+    async def list_memory_edges(self, workspace: str) -> list[MemoryEdge]: ...

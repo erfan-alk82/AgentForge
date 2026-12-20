@@ -34,7 +34,6 @@ from agentforge.memory.models import (
     MemoryStatus,
     Recalled,
 )
-from agentforge.memory.store import MemoryStore
 from agentforge.memory.text import (
     covers,
     is_encodable,
@@ -82,7 +81,7 @@ class MemoryService:
         *,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self._store = MemoryStore(storage)
+        self._storage = storage
         self._engine = load_index_engine(engine)
         self._clock = clock
         self._indexes: dict[str, MemoryIndex] = {}
@@ -111,7 +110,7 @@ class MemoryService:
     ) -> list[MemoryItem]:
         wanted = set(tokens(query))
         found = []
-        for item in await self._store.items(self.key(workspace)):
+        for item in await self._storage.list_memory_items(self.key(workspace)):
             if kind is not None and item.kind is not kind:
                 continue
             if status is not None and item.status is not status:
@@ -124,16 +123,16 @@ class MemoryService:
         return found
 
     async def get(self, item_id: str) -> MemoryItem:
-        item = await self._store.get(item_id)
+        item = await self._storage.get_memory_item(item_id)
         if item is None or item.status is MemoryStatus.DELETED:
             raise NotFoundError("memory_not_found", "Memory item not found.")
         return item
 
     async def history(self, item_id: str) -> list[MemoryChange]:
-        return await self._store.history(item_id)
+        return await self._storage.memory_history(item_id)
 
     async def edges(self, workspace: str) -> list[MemoryEdge]:
-        return await self._store.edges(self.key(workspace))
+        return await self._storage.list_memory_edges(self.key(workspace))
 
     async def recall(
         self,
@@ -160,7 +159,7 @@ class MemoryService:
         budget = budget_tokens * CHARS_PER_TOKEN
         chosen: list[Recalled] = []
         for hit in hits:
-            item = await self._store.get(hit.id)
+            item = await self._storage.get_memory_item(hit.id)
             if item is None:
                 continue
             reason = self._reason(key, item, hit.terms, hit.path, hit.via, hit.via_kind)
@@ -182,7 +181,7 @@ class MemoryService:
             query = normalize_path(path)
         except WorkspaceError:
             return []  # not a path inside the workspace
-        decisions = await self._store.items(self.key(workspace))
+        decisions = await self._storage.list_memory_items(self.key(workspace))
         return [
             item
             for item in decisions
@@ -276,12 +275,12 @@ class MemoryService:
 
     async def delete(self, item_id: str, *, actor: str, purge: bool = False) -> None:
         """Mark an item deleted (kept in history), or remove it for good with `purge`."""
-        current = await self._store.get(item_id)
+        current = await self._storage.get_memory_item(item_id)
         if current is None:
             raise NotFoundError("memory_not_found", "Memory item not found.")
         index = await self._index(current.workspace)
         if purge:
-            await self._store.purge(item_id, actor=actor, at=utcnow())
+            await self._storage.purge_memory_item(item_id, actor=actor, at=utcnow())
             index.remove(item_id)
             return
         if current.status is not MemoryStatus.DELETED:
@@ -294,7 +293,7 @@ class MemoryService:
         if src == dst:
             raise AppError("invalid_link", "An item can't be linked to itself.")
         for item_id in (src, dst):
-            item = await self._store.get(item_id)
+            item = await self._storage.get_memory_item(item_id)
             if item is None or item.workspace != key:
                 raise AppError("invalid_link", "Both items must exist in this workspace.")
         edge = MemoryEdge(
@@ -306,15 +305,15 @@ class MemoryService:
             source=source,
             created_at=utcnow(),
         )
-        if await self._store.add_edge(edge):
+        if await self._storage.add_memory_edge(edge):
             (await self._index(key)).link(src, dst, kind.value)
         return edge
 
     async def unlink(self, edge_id: str) -> None:
-        edge = await self._store.remove_edge(edge_id)
+        edge = await self._storage.remove_memory_edge(edge_id)
         if edge is None:
             raise NotFoundError("memory_link_not_found", "Link not found.")
-        remaining = await self._store.edges(edge.workspace)
+        remaining = await self._storage.list_memory_edges(edge.workspace)
         if not any(
             {e.src, e.dst} == {edge.src, edge.dst} and e.kind is edge.kind for e in remaining
         ):
@@ -342,7 +341,9 @@ class MemoryService:
         self, item: MemoryItem, *, actor: str, action: str, before: MemoryItem | None = None
     ) -> MemoryItem:
         index = await self._index(item.workspace)
-        await self._store.save(item, actor=actor, action=action, before=before, at=item.updated_at)
+        await self._storage.save_memory_item(
+            item, actor=actor, action=action, before=before, at=item.updated_at
+        )
         if item.status is MemoryStatus.DELETED:
             index.remove(item.id)
         else:
@@ -351,16 +352,16 @@ class MemoryService:
         return item
 
     async def _apply_supersedes(self, item: MemoryItem, actor: str) -> None:
-        for edge in await self._store.edges(item.workspace):
+        for edge in await self._storage.list_memory_edges(item.workspace):
             if edge.src == item.id and edge.kind is EdgeKind.SUPERSEDES:
-                old = await self._store.get(edge.dst)
+                old = await self._storage.get_memory_item(edge.dst)
                 if old is not None and old.status in RECALLABLE:
                     await self.update(old.id, actor=actor, status=MemoryStatus.SUPERSEDED)
 
     async def _targets(self, key: str, ids: list[str]) -> dict[str, MemoryItem]:
         found = {}
         for item_id in ids:
-            item = await self._store.get(item_id)
+            item = await self._storage.get_memory_item(item_id)
             if item is None or item.workspace != key:
                 raise AppError("invalid_link", f"No memory item '{item_id}' in this workspace.")
             found[item_id] = item
@@ -374,10 +375,10 @@ class MemoryService:
             if key in self._indexes:
                 return self._indexes[key]
             index = self._engine()
-            for item in await self._store.items(key):
+            for item in await self._storage.list_memory_items(key):
                 index.upsert(_entry(item))
                 self._titles[key][item.id] = item.title
-            for edge in await self._store.edges(key):
+            for edge in await self._storage.list_memory_edges(key):
                 index.link(edge.src, edge.dst, edge.kind.value)
             self._indexes[key] = index
             return index
