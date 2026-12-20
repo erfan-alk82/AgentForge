@@ -164,6 +164,7 @@ def test_marked_tools_do_not_replace_the_default_read_tools() -> None:
     assert {"read_file", "mcp_projectmem_get_summary"} <= names
 
 
+@pytest.mark.sqlite_only
 @pytest.mark.anyio
 async def test_record_outcomes_is_added_to_an_older_database(tmp_path: Path) -> None:
     path = tmp_path / "old.db"

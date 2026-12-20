@@ -40,6 +40,8 @@ from agentforge.models import (
 from agentforge.storage import PostgresStorage, SqliteStorage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
 
+pytestmark = pytest.mark.sqlite_only
+
 BACKENDS: dict[str, Callable[[pytest.FixtureRequest, Path], StorageBackend]] = {
     "sqlite": lambda request, tmp_path: SqliteStorage(tmp_path / "contract.db"),
     "postgres": lambda request, tmp_path: PostgresStorage(request.getfixturevalue("pg_schema_url")),

@@ -12,6 +12,8 @@ from agentforge import db_upgrade, migrations, schema
 from agentforge.database import SqliteDatabase, Transaction, translate_placeholders, upsert
 from agentforge.storage import PostgresStorage, SqliteStorage
 
+pytestmark = pytest.mark.sqlite_only
+
 TableShape = dict[str, set[tuple[str, str, int, str | None]]]
 
 

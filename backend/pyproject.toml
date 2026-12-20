@@ -43,6 +43,9 @@ packages = ["agentforge"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "sqlite_only: needs the real SQLite storage, even when the suite runs on PostgreSQL",
+]
 
 [tool.ruff]
 line-length = 100

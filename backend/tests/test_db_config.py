@@ -19,6 +19,8 @@ from agentforge.db_config import (
 )
 from agentforge.storage import PostgresStorage, SqliteStorage, open_storage
 
+pytestmark = pytest.mark.sqlite_only
+
 SECRET = "s3cret-pw"
 
 
