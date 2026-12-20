@@ -38,6 +38,8 @@ services:
       AGENTFORGE_PROVIDER_TIMEOUT_S: ${AGENTFORGE_PROVIDER_TIMEOUT_S:-120}
       AGENTFORGE_SEARCH_ENGINE: ${AGENTFORGE_SEARCH_ENGINE:-auto}
       AGENTFORGE_PROJECTMEM: ${AGENTFORGE_PROJECTMEM:-1}
+      # Empty = the SQLite file in the data volume. See docs/guides/database.md.
+      AGENTFORGE_DATABASE_URL: ${AGENTFORGE_DATABASE_URL:-}
     volumes:
       - agentforge-data:/data
       # The only host folder the agent can see. In the UI, use paths under /workspaces.
