@@ -58,6 +58,9 @@ class StatusResponse(BaseModel):
     litellm_available: bool = Field(
         default=False, description="True when the optional LiteLLM adapter is installed."
     )
+    database: Literal["sqlite", "postgresql"] = Field(
+        default="sqlite", description="Which database backend is in use. Never the connection URL."
+    )
 
 
 class ProviderCreate(BaseModel):

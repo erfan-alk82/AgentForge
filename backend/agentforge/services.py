@@ -21,7 +21,7 @@ from agentforge.packages_service import PackageService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
-from agentforge.storage import SqliteStorage
+from agentforge.storage import open_storage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
 from agentforge.workflow_service import WorkflowService
 from agentforge.workspace_insights import WorkspaceInsights
@@ -50,7 +50,7 @@ class Services:
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
-        storage = SqliteStorage(settings.db_path)
+        storage = open_storage(settings)
         http = http or create_http_client()
         github = GitHubService(storage, http, settings.github_api)
         providers = ProviderService(
