@@ -37,6 +37,45 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
 
+  backend-postgres:
+    # The same backend tests on PostgreSQL, next to the SQLite run above (ADR 0015).
+    # A change that passes on one database and breaks the other fails here.
+    name: Backend (PostgreSQL ${{ matrix.postgres }})
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["14", "17"]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env:
+          POSTGRES_USER: agentforge
+          POSTGRES_PASSWORD: agentforge
+          POSTGRES_DB: agentforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentforge -d agentforge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Every Storage(...) in the suite becomes PostgreSQL (tests/conftest.py).
+      AGENTFORGE_TEST_BACKEND: postgres
+      AGENTFORGE_TEST_DATABASE_URL: postgresql://agentforge:agentforge@localhost:5432/agentforge_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      # The driver is optional and not in uv.lock, so it is added for this run only.
+      - run: uv run --locked --with "psycopg[binary,pool]>=3.2,<4" pytest -q
+
   rust:
     name: Rust core (optional extension)
     runs-on: ubuntu-latest
