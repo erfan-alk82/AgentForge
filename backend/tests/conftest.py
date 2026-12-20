@@ -109,6 +109,9 @@ def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
     opened: list[PostgresStorage] = []
 
     def open_postgres(path: object) -> PostgresStorage:
+        if str(path) != ":memory:":
+            # SQLite creates the folder of its file; code that looks at the data dir expects it.
+            Path(str(path)).parent.mkdir(parents=True, exist_ok=True)
         key = str(path) if str(path) != ":memory:" else f":memory:{len(opened)}"
         if key not in urls:
             schemas[key], urls[key] = _create_schema(base)
