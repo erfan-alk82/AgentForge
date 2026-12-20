@@ -1,0 +1,278 @@
+"""The database schema, written once for SQLite and PostgreSQL (ADR 0015).
+
+Two tokens stand in for the few types the databases spell differently. Everything else is the
+subset both accept. Booleans are 0/1 integers, timestamps are ISO text and JSON is text.
+"""
+
+from __future__ import annotations
+
+from agentforge.database import POSTGRESQL, SQLITE, Transaction
+
+TABLES = """
+CREATE TABLE IF NOT EXISTS providers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    model TEXT NOT NULL,
+    api_key TEXT,
+    created_at TEXT NOT NULL,
+    capabilities TEXT NOT NULL DEFAULT '{}',
+    limits TEXT NOT NULL DEFAULT '{}',
+    fallback_provider_id TEXT
+);
+CREATE TABLE IF NOT EXISTS provider_usage (
+    provider_id TEXT NOT NULL,
+    day TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost @FLOAT@ NOT NULL DEFAULT 0,
+    PRIMARY KEY (provider_id, day)
+);
+CREATE TABLE IF NOT EXISTS runs (
+    id TEXT PRIMARY KEY,
+    task TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    workspace TEXT NOT NULL,
+    status TEXT NOT NULL,
+    result TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    mode TEXT NOT NULL DEFAULT 'single',
+    agents TEXT NOT NULL DEFAULT '[]',
+    parent_run_id TEXT,
+    context_run_ids TEXT NOT NULL DEFAULT '[]',
+    workflow_id TEXT,
+    workflow_name TEXT,
+    skills TEXT NOT NULL DEFAULT '[]',
+    files TEXT NOT NULL DEFAULT '[]',
+    permissions TEXT NOT NULL DEFAULT '{}',
+    edges TEXT NOT NULL DEFAULT '[]'
+);
+-- Where a team run is, so it can resume after a restart (agent/graph.py, ADR 0013).
+CREATE TABLE IF NOT EXISTS run_checkpoints (
+    run_id TEXT PRIMARY KEY,
+    setup TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS events (
+    run_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    type TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    arguments TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    provider_id TEXT,
+    instructions TEXT NOT NULL DEFAULT '',
+    tools TEXT NOT NULL DEFAULT '[]',
+    max_steps INTEGER NOT NULL DEFAULT 25,
+    created_at TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    skills TEXT NOT NULL DEFAULT '[]',
+    requirements TEXT NOT NULL DEFAULT '{}',
+    params TEXT NOT NULL DEFAULT '{}',
+    fallback_provider_ids TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    nodes TEXT NOT NULL DEFAULT '[]',
+    edges TEXT NOT NULL DEFAULT '[]',
+    delegation INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS skills (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    body TEXT NOT NULL,
+    source TEXT NOT NULL,
+    source_url TEXT,
+    installed_at TEXT NOT NULL,
+    source_ref TEXT,
+    author TEXT,
+    license TEXT,
+    pinned INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS skill_versions (
+    id @AUTOID@,
+    skill_id TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS skill_versions_by_skill ON skill_versions (skill_id, id);
+CREATE TABLE IF NOT EXISTS skill_sources (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    location TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    path TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chats (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_chat ON chat_messages(chat_id, created_at);
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    command TEXT NOT NULL,
+    args TEXT NOT NULL DEFAULT '[]',
+    env TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    tools TEXT NOT NULL DEFAULT '[]',
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    record_outcomes INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS memory_items (
+    id TEXT PRIMARY KEY,
+    workspace TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    paths TEXT NOT NULL DEFAULT '[]',
+    source TEXT NOT NULL,
+    confidence @FLOAT@ NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_items_workspace ON memory_items (workspace, status);
+CREATE TABLE IF NOT EXISTS memory_edges (
+    id TEXT PRIMARY KEY,
+    workspace TEXT NOT NULL,
+    src TEXT NOT NULL,
+    dst TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (src, dst, kind)
+);
+CREATE INDEX IF NOT EXISTS memory_edges_workspace ON memory_edges (workspace);
+CREATE TABLE IF NOT EXISTS memory_history (
+    id @AUTOID@,
+    item_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    before TEXT,
+    after TEXT
+);
+CREATE INDEX IF NOT EXISTS memory_history_item ON memory_history (item_id, id);
+"""
+
+# (table, column, definition) added after v0.1. Databases created before a column existed get
+# it from `add_missing_columns`; the same definitions are in TABLES for new databases.
+COLUMN_MIGRATIONS = (
+    ("runs", "input_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("runs", "output_tokens", "INTEGER NOT NULL DEFAULT 0"),
+    ("runs", "mode", "TEXT NOT NULL DEFAULT 'single'"),
+    ("runs", "agents", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "parent_run_id", "TEXT"),
+    ("runs", "context_run_ids", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "workflow_id", "TEXT"),
+    ("runs", "workflow_name", "TEXT"),
+    ("runs", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "files", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "permissions", "TEXT NOT NULL DEFAULT '{}'"),
+    ("runs", "edges", "TEXT NOT NULL DEFAULT '[]'"),
+    ("agents", "description", "TEXT NOT NULL DEFAULT ''"),
+    ("agents", "skills", "TEXT NOT NULL DEFAULT '[]'"),
+    ("agents", "requirements", "TEXT NOT NULL DEFAULT '{}'"),
+    ("skills", "source_ref", "TEXT"),
+    ("skills", "author", "TEXT"),
+    ("skills", "license", "TEXT"),
+    ("providers", "capabilities", "TEXT NOT NULL DEFAULT '{}'"),
+    ("providers", "limits", "TEXT NOT NULL DEFAULT '{}'"),
+    ("providers", "fallback_provider_id", "TEXT"),
+    ("skills", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+    ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
+    ("agents", "params", "TEXT NOT NULL DEFAULT '{}'"),
+    ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
+)
+
+_TYPES = {
+    SQLITE: {"@AUTOID@": "INTEGER PRIMARY KEY AUTOINCREMENT", "@FLOAT@": "REAL"},
+    POSTGRESQL: {
+        "@AUTOID@": "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY",
+        "@FLOAT@": "DOUBLE PRECISION",
+    },
+}
+
+
+def statements(dialect: str) -> list[str]:
+    """TABLES for one database, split into single statements."""
+    script = TABLES
+    for token, spelled in _TYPES[dialect].items():
+        script = script.replace(token, spelled)
+    lines = [line for line in script.splitlines() if not line.lstrip().startswith("--")]
+    return [part.strip() for part in "\n".join(lines).split(";") if part.strip()]
+
+
+def add_missing_columns(tx: Transaction, dialect: str) -> None:
+    """Give a database created by an older AgentForge the columns added since (additive only)."""
+    for table, column, definition in COLUMN_MIGRATIONS:
+        if dialect == POSTGRESQL:
+            tx.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}")
+            continue
+        existing = {row["name"] for row in tx.execute(f"PRAGMA table_info({table})").rows}
+        if column not in existing:
+            tx.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def baseline(tx: Transaction, dialect: str) -> None:
+    """Migration 1: every table as of the first versioned release. Safe to run on any database
+    created by AgentForge 0.1 or later, because it only adds what is missing."""
+    for statement in statements(dialect):
+        tx.execute(statement)
+    add_missing_columns(tx, dialect)

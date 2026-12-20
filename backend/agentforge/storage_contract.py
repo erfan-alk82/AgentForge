@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
+from agentforge.database import Transaction
 from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
@@ -41,11 +42,8 @@ class StorageBackend(Protocol):
         """Release connections. The backend is unusable afterwards."""
 
     # Used by memory/store.py until the memory tables move behind this contract (ADR 0015).
-    def ensure_schema(self, script: str) -> None:
-        """Create tables owned by another module (CREATE ... IF NOT EXISTS)."""
-
-    async def transact(self, work: Callable[[Any], T]) -> T:
-        """Run `work` on a database connection as one transaction."""
+    async def transact(self, work: Callable[[Transaction], T]) -> T:
+        """Run `work` on a database transaction."""
 
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord: ...
 

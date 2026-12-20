@@ -23,6 +23,8 @@ services:
       target: runtime
       args:
         RUST_SEARCH: ${AGENTFORGE_RUST_SEARCH:-1}
+        # 1 adds the PostgreSQL driver to the image (docs/guides/database.md).
+        WITH_POSTGRES: ${AGENTFORGE_WITH_POSTGRES:-0}
         # Linux hosts: match the owner of your workspace folder (id -u / id -g).
         APP_UID: ${AGENTFORGE_UID:-10001}
         APP_GID: ${AGENTFORGE_GID:-10001}
@@ -83,6 +85,30 @@ services:
       - ALL
     logging: *default-logging
 
+  # Optional shared database (docs/guides/database.md):
+  #   docker compose --profile postgres up -d
+  # Set AGENTFORGE_DB_PASSWORD in .env first. Not published: only the backend talks to it.
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:${POSTGRES_VERSION:-17}-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentforge
+      POSTGRES_DB: agentforge
+      POSTGRES_PASSWORD: ${AGENTFORGE_DB_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentforge -d agentforge"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
   # ollama:
   #   profiles: ["ollama"]
   #   image: ollama/ollama:${OLLAMA_VERSION:-latest}
@@ -96,4 +122,5 @@ services:
 
 volumes:
   agentforge-data:
+  postgres-data:
   # ollama-models:
