@@ -1,8 +1,8 @@
-"""SQLite persistence behind a small async interface.
+"""The embedded SQLite implementation of the storage contract (storage_contract.py).
 
 Calls run in a worker thread so the event loop is never blocked. This module
 and memory/store.py (which uses `ensure_schema` and `transact`) are the only
-ones that know about SQL; replace them to change the storage backend.
+ones that know about SQL; other backends implement the same contract.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from agentforge.models import (
     WorkspaceRecord,
     utcnow,
 )
+from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS providers (
@@ -187,7 +188,6 @@ CREATE TABLE IF NOT EXISTS workspaces (
 """
 
 T = TypeVar("T")
-RUN_LIST_LIMIT = 100
 # (table, column, definition) added after v0.1; applied to older databases.
 COLUMN_MIGRATIONS = (
     ("runs", "input_tokens", "INTEGER NOT NULL DEFAULT 0"),
@@ -217,10 +217,9 @@ COLUMN_MIGRATIONS = (
     ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
 )
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
-INTERRUPTED = "Interrupted by server restart."
 
 
-class Storage:
+class SqliteStorage:
     def __init__(self, path: Path | str) -> None:
         self._path = str(path)
         if self._path != ":memory:":
@@ -950,3 +949,7 @@ def _agent_record(row: sqlite3.Row) -> AgentRecord:
     data["params"] = json.loads(data.get("params") or "{}")
     data["fallback_provider_ids"] = json.loads(data.get("fallback_provider_ids") or "[]")
     return AgentRecord(**data)
+
+
+# The name services and tests have always used.
+Storage = SqliteStorage

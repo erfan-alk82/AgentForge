@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- Storage contract (`StorageBackend`) that services depend on instead of the SQLite class, shared behaviour tests for every backend, and ADR 0015 choosing the data layer for a shared PostgreSQL database. No change for existing installs (#63).
 - projectmem integration: per-workspace project memory over MCP, `{workspace}` in MCP server settings, read-only MCP tools for planners and reviewers, and warnings in approval prompts (#51, ADR 0014).
 - Model settings per agent: temperature, max output tokens, context limit with a truncation strategy, reasoning effort, and a test prompt (#21).
 - Provider health on the AI providers page, a fallback order per agent, and a circuit breaker that pauses a provider after repeated outages. Agents that require a local model never fall back to a remote one (#14).

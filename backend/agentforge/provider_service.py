@@ -25,7 +25,7 @@ from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
 from agentforge.providers.params import ContextLimitedProvider
 from agentforge.quota import FallbackProvider, OnSwitch
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 TEST_PROMPT = "Reply with the single word: OK"
@@ -65,7 +65,7 @@ class ConnectionTestResult:
 class ProviderService:
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         client: httpx.AsyncClient,
         timeout_s: float,
         *,

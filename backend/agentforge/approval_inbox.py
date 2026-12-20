@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 from agentforge.errors import AppError
 from agentforge.models import ApprovalRecord, ApprovalStatus, RunEvent, RunStatus
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 MAX_BATCH = 50
 
@@ -38,7 +38,7 @@ class BatchResult:
     error: str | None = None
 
 
-async def pending_items(storage: Storage) -> list[InboxItem]:
+async def pending_items(storage: StorageBackend) -> list[InboxItem]:
     """Pending approvals, oldest first, with their task, agent and preview."""
     approvals = await storage.list_approvals(ApprovalStatus.PENDING)
     by_run: dict[str, list[ApprovalRecord]] = {}

@@ -27,7 +27,7 @@ from agentforge.agent.tool_base import Tool
 from agentforge.errors import AppError, NotFoundError
 from agentforge.mcp_client import CALL_TIMEOUT_S, McpClient, McpError
 from agentforge.models import McpServerRecord, McpToolMode, McpToolRecord, utcnow
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 TOOL_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
@@ -91,7 +91,7 @@ def tool_name(server: str, tool: str) -> str:
 
 
 class McpService:
-    def __init__(self, storage: Storage) -> None:
+    def __init__(self, storage: StorageBackend) -> None:
         self._storage = storage
 
     async def list(self) -> list[McpServerRecord]:

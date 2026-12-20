@@ -25,7 +25,7 @@ from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import SkillRecord, WorkflowEdge, WorkflowNode, utcnow
 from agentforge.packages import FORMAT, MAX_BYTES, Manifest, Opened, open_package
 from agentforge.provider_service import ProviderService
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 from agentforge.workflow_service import WorkflowInput, WorkflowService
 
 SETTING = "agent_packages"
@@ -96,7 +96,7 @@ async def check_public_url(url: str) -> None:
 class PackageService:
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         http: httpx.AsyncClient,
         providers: ProviderService,
         agents: AgentService,

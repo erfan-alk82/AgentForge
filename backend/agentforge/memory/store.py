@@ -14,7 +14,7 @@ from agentforge.memory.models import (
     MemorySource,
     MemoryStatus,
 )
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_items (
@@ -60,7 +60,7 @@ ITEM_COLUMNS = (
 
 
 class MemoryStore:
-    def __init__(self, storage: Storage) -> None:
+    def __init__(self, storage: StorageBackend) -> None:
         self._storage = storage
         storage.ensure_schema(SCHEMA)
 

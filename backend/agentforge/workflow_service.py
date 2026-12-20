@@ -15,7 +15,7 @@ from agentforge.agent.graph import MAX_STAGES, topological_order
 from agentforge.agents_service import AgentService, Lineup
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import WorkflowEdge, WorkflowNode, WorkflowRecord, utcnow
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 DEFAULT_SETTING = "default_workflow"
 DEFAULT_NAME = "Plan, build, review"
@@ -39,7 +39,7 @@ class WorkflowInput:
 
 
 class WorkflowService:
-    def __init__(self, storage: Storage, agents: AgentService) -> None:
+    def __init__(self, storage: StorageBackend, agents: AgentService) -> None:
         self._storage = storage
         self._agents = agents
 

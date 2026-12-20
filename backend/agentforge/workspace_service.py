@@ -19,7 +19,7 @@ from pathlib import Path
 from agentforge.agent.workspace import WorkspaceError, validate_workspace_root
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import WorkspaceRecord, utcnow
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 DEFAULT_WORKSPACE_NAME = "Default"
 DEFAULT_SETTING = "default_workspace"
@@ -44,7 +44,9 @@ class DirectoryListing:
 
 
 class WorkspaceService:
-    def __init__(self, storage: Storage, default_root: Path, roots: tuple[Path, ...]) -> None:
+    def __init__(
+        self, storage: StorageBackend, default_root: Path, roots: tuple[Path, ...]
+    ) -> None:
         self._storage = storage
         self._default_root = default_root
         self._roots = tuple(root.resolve() for root in roots)

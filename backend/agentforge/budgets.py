@@ -32,7 +32,7 @@ from agentforge.models import ProviderRecord, ProviderUsage
 from agentforge.providers.base import AssistantTurn, ChatProvider, Message, ProviderError, ToolSpec
 from agentforge.providers.base import Usage as CallUsage
 from agentforge.providers.streaming import StreamChunk
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 WINDOW_S = 60.0
 # Rough and tokenizer-free: English text and code average 3.5-4.5 characters per token.
@@ -98,7 +98,9 @@ class RunSpend:
 class BudgetGuard:
     """Shared by every provider client; holds the rate windows and the usage store."""
 
-    def __init__(self, storage: Storage, cost_of: CostOf, limiter: RateLimiter | None = None):
+    def __init__(
+        self, storage: StorageBackend, cost_of: CostOf, limiter: RateLimiter | None = None
+    ):
         self._storage = storage
         self._cost_of = cost_of
         self.limiter = limiter or RateLimiter()

@@ -36,7 +36,7 @@ from agentforge.github_service import GitHubService
 from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord, utcnow
 from agentforge.skill_publish import PublishResult, PublishTarget, publish_skill
 from agentforge.skill_sources import MAX_SKILL_CHARS, CatalogEntry, SourceReader, skill_warnings
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 CATALOG_TTL_S = 3600.0
 # Limits for skills pasted into briefs (task skills).
@@ -178,7 +178,7 @@ def matches(entry: CatalogEntry, query: str) -> bool:
 class SkillService:
     def __init__(
         self,
-        storage: Storage,
+        storage: StorageBackend,
         http: httpx.AsyncClient,
         github: GitHubService,
         *,

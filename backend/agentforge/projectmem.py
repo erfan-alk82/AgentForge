@@ -26,7 +26,7 @@ from agentforge.errors import AppError
 from agentforge.mcp_service import McpServerInput, McpService, McpToolkit, tool_name
 from agentforge.models import McpServerRecord, McpToolMode
 from agentforge.providers import ToolCall
-from agentforge.storage import Storage
+from agentforge.storage_contract import StorageBackend
 
 if TYPE_CHECKING:
     from agentforge.agent.loop import Emit, RequestApproval
@@ -129,7 +129,7 @@ async def add_preset(mcp: McpService) -> McpServerRecord:
     )
 
 
-async def ensure_default(mcp: McpService, storage: Storage) -> None:
+async def ensure_default(mcp: McpService, storage: StorageBackend) -> None:
     """Add the projectmem server the first time AgentForge starts with it installed.
 
     Never stops AgentForge from starting: a failure is logged and tried again next time.
