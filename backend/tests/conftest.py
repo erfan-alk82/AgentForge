@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +71,24 @@ def pg_schema_url() -> Iterator[str]:
         _drop_schema(base, schema)
 
 
+# Set while a test runs on PostgreSQL: how `Storage(path)` finds the schema for a path.
+_postgres_opener: Callable[[object], PostgresStorage] | None = None
+
+
+def _sqlite_storage_new(cls: type, *args: object, **kwargs: object) -> Any:
+    """Installed once on SqliteStorage: PostgreSQL while a test asks for it, else normal.
+
+    It stays installed for the whole run. Removing a `__new__` again (del or monkeypatch)
+    leaves the class unable to take constructor arguments (object.__new__ then raises).
+    """
+    if _postgres_opener is not None:
+        return _postgres_opener(args[0] if args else kwargs.get("path", ":memory:"))
+    return object.__new__(cls)
+
+
+SqliteStorage.__new__ = staticmethod(_sqlite_storage_new)  # type: ignore[method-assign,assignment]
+
+
 @pytest.fixture(autouse=True)
 def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
     """With AGENTFORGE_TEST_BACKEND=postgres, every `Storage(path)` is PostgreSQL instead.
@@ -78,6 +96,7 @@ def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
     Each distinct path gets its own schema, so reopening a path sees the same data and two
     paths stay separate, as with files. Tests marked `sqlite_only` need the real SQLite file.
     """
+    global _postgres_opener
     wanted = os.environ.get(BACKEND_ENV, "sqlite") == "postgres"
     if not wanted or request.node.get_closest_marker("sqlite_only"):
         yield
@@ -89,7 +108,7 @@ def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
     urls: dict[str, str] = {}
     opened: list[PostgresStorage] = []
 
-    def open_postgres(cls: type, path: object = ":memory:", *args: object, **kwargs: object) -> Any:
+    def open_postgres(path: object) -> PostgresStorage:
         key = str(path) if str(path) != ":memory:" else f":memory:{len(opened)}"
         if key not in urls:
             schemas[key], urls[key] = _create_schema(base)
@@ -97,13 +116,11 @@ def storage_backend(request: pytest.FixtureRequest) -> Iterator[None]:
         opened.append(storage)
         return storage
 
-    # Not monkeypatch: the class has no __new__ of its own, and putting object.__new__ back
-    # (which is what monkeypatch would do) breaks SqliteStorage(path) in every later test.
-    SqliteStorage.__new__ = staticmethod(open_postgres)  # type: ignore[method-assign,assignment]
+    _postgres_opener = open_postgres
     try:
         yield
     finally:
-        del SqliteStorage.__new__
+        _postgres_opener = None
         for storage in opened:
             storage.close()
         for schema in schemas.values():
