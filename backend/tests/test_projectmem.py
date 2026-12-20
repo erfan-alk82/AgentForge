@@ -164,7 +164,8 @@ def test_marked_tools_do_not_replace_the_default_read_tools() -> None:
     assert {"read_file", "mcp_projectmem_get_summary"} <= names
 
 
-def test_record_outcomes_is_added_to_an_older_database(tmp_path: Path) -> None:
+@pytest.mark.anyio
+async def test_record_outcomes_is_added_to_an_older_database(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     with sqlite3.connect(path) as conn:
         conn.execute(
@@ -185,8 +186,8 @@ def test_record_outcomes_is_added_to_an_older_database(tmp_path: Path) -> None:
     conn.close()
     storage = Storage(path)
     try:
-        [server] = storage._execute("SELECT record_outcomes FROM mcp_servers")
-        assert server["record_outcomes"] == 0
+        server = await storage.get_mcp_server("a")
+        assert server is not None and server.record_outcomes is False
     finally:
         storage.close()
 
