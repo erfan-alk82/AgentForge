@@ -48,6 +48,39 @@ agentforge doctor
 `agentforge backup` and `agentforge restore` work on the SQLite file only. For PostgreSQL use
 `pg_dump` and `pg_restore`.
 
+## Move an existing install to PostgreSQL
+
+Your providers, agents, workflows, tasks, chats and memory can move from the SQLite file into
+an empty PostgreSQL database in one command:
+
+1. Stop AgentForge.
+2. Create an empty database and set `AGENTFORGE_DATABASE_URL` to it (see above).
+3. Look first, without changing anything:
+
+   ```powershell
+   agentforge migrate-to-postgres --dry-run
+   ```
+
+4. Copy:
+
+   ```powershell
+   agentforge migrate-to-postgres
+   ```
+
+5. Start AgentForge with `AGENTFORGE_DATABASE_URL` still set. It shows the same data.
+
+What it does:
+
+- Saves a backup of the SQLite file to `backups/` first, and brings an older file up to the
+  current schema.
+- Copies every table in a single PostgreSQL transaction, so a failure leaves the database
+  empty and you can run the command again. Nothing is half copied.
+- Counts the rows of every table in both databases before it commits, and stops if they differ.
+- Refuses a database that already has other data. If the data is the same as the SQLite file
+  (an earlier run finished), it says so and changes nothing.
+- The SQLite file is never modified, apart from the upgrade and the backup. Keep it until you
+  are happy with the result. `--source FILE` copies a file other than the data folder's.
+
 ## Install the PostgreSQL driver
 
 PostgreSQL support is optional, so the driver is not installed by default and is not in
