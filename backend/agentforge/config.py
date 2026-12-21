@@ -49,6 +49,12 @@ class Settings:
     # A PostgreSQL URL for a shared database; empty uses the embedded SQLite file. It holds the
     # password, so it stays out of repr() and never goes to the browser (db_config.py).
     database_url: str = field(default="", repr=False)
+    # "off" (no auth, local dev), "local" (per-launch bearer token), "server" (explicit token).
+    auth_mode: str = "off"
+    # Explicit bearer token (server mode, or to override local mode). Held out of repr.
+    auth_token: str = field(default="", repr=False)
+    # Seconds a previous token stays valid after rotation.
+    auth_token_rotation_grace_s: int = 300
 
     @property
     def db_path(self) -> Path:
@@ -97,4 +103,9 @@ class Settings:
             packages_index_url=env.get("AGENTFORGE_PACKAGES_INDEX_URL", ""),
             database_url=env.get("AGENTFORGE_DATABASE_URL", "").strip(),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
+            auth_mode=env.get("AGENTFORGE_AUTH_MODE", defaults.auth_mode),
+            auth_token=env.get("AGENTFORGE_AUTH_TOKEN", defaults.auth_token).strip(),
+            auth_token_rotation_grace_s=int(
+                env.get("AGENTFORGE_AUTH_TOKEN_ROTATION_GRACE_S", defaults.auth_token_rotation_grace_s)
+            ),
         )

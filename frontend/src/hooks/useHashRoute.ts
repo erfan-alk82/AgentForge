@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 export type Route =
+  | { name: "signin" }
   | { name: "new" }
   | { name: "providers" }
   | { name: "workspaces" }
@@ -18,6 +19,7 @@ export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, "");
   const runMatch = /^\/runs\/([\w-]+)$/.exec(path);
   if (runMatch) return { name: "run", runId: runMatch[1] };
+  if (path === "/signin") return { name: "signin" };
   if (path === "/providers") return { name: "providers" };
   if (path === "/workspaces") return { name: "workspaces" };
   if (path === "/agents") return { name: "agents" };
@@ -34,6 +36,7 @@ export function parseHash(hash: string): Route {
 }
 
 export const routeHref = {
+  signin: "#/signin",
   newTask: "#/",
   providers: "#/providers",
   workspaces: "#/workspaces",

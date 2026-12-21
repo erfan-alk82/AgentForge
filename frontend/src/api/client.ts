@@ -66,6 +66,42 @@ import type {
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
 
+export const UNAUTHORIZED_MESSAGE = "Your session has expired. Please sign in again.";
+
+let authToken: string | null = null;
+
+/** Set the bearer token used on every API request (after signing in). */
+export function setAuthToken(token: string | null) {
+  authToken = token;
+  if (token) {
+    try {
+      localStorage.setItem("agentforge.auth_token", token);
+    } catch {
+      // Ignore unavailable storage.
+    }
+  } else {
+    try {
+      localStorage.removeItem("agentforge.auth_token");
+    } catch {
+      // Ignore unavailable storage.
+    }
+  }
+}
+
+/** Restore the token persisted in localStorage (called once at startup). */
+export function loadAuthToken(): string | null {
+  if (authToken) return authToken;
+  try {
+    const stored = localStorage.getItem("agentforge.auth_token");
+    if (stored) {
+      authToken = stored;
+    }
+    return authToken;
+  } catch {
+    return null;
+  }
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -82,13 +118,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(path, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        ...init?.headers,
+      },
     });
   } catch {
     throw new ApiError(0, "network_error", NETWORK_ERROR_MESSAGE);
   }
   if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);
+  if (response.status === 401) {
+    setAuthToken(null);
+    throw new ApiError(401, "unauthorized", UNAUTHORIZED_MESSAGE);
+  }
   if (!response.ok) {
     const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
     throw new ApiError(
@@ -301,6 +345,12 @@ export const api = {
     ),
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
     request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
+
+  auth: {
+    status: () => request<{ mode: string; token_required: boolean }>("/api/v1/auth/status"),
+    login: () => request<{ mode: string; token?: string; token_required: boolean }>("/api/v1/auth/login", json("POST")),
+    logout: () => request<{ ok: boolean }>("/api/v1/auth/logout", json("POST")),
+  },
 };
 
 export function errorMessage(error: unknown): string {
@@ -326,7 +376,11 @@ export async function streamChatMessage(
   const response = await fetch(`/api/v1/chats/${chatId}/messages/stream`, {
     ...json("POST", { content }),
     // Without this the browser sends text/plain and the API rejects the body (422).
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    },
     signal,
   });
   if (!response.ok || !response.body) {

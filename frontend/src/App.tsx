@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, NETWORK_ERROR_MESSAGE } from "./api/client";
+import { api, NETWORK_ERROR_MESSAGE, setAuthToken, loadAuthToken } from "./api/client";
 import { ACTIVE_STATUSES } from "./api/types";
 import { ConfirmHost } from "./components/ConfirmHost";
 import { Sidebar } from "./components/Sidebar";
@@ -20,6 +20,7 @@ import { SkillsView } from "./views/SkillsView";
 import { MemoryView } from "./views/MemoryView";
 import { SettingsView } from "./views/SettingsView";
 import { ChatView } from "./views/ChatView";
+import { SignInView } from "./views/SignInView";
 
 const RUNS_POLL_ACTIVE_MS = 2_000;
 const RUNS_POLL_IDLE_MS = 10_000;
@@ -37,6 +38,9 @@ export function App() {
   const route = useHashRoute();
   const [isNavOpen, setNavOpen] = useState(false);
   const [isNavCollapsed, setNavCollapsed] = useState(readNavCollapsed);
+  const [authReady, setAuthReady] = useState(false);
+  const [authMode, setAuthMode] = useState<string | null>(null);
+
   useEffect(() => {
     try {
       localStorage.setItem(NAV_KEY, isNavCollapsed ? "collapsed" : "expanded");
@@ -44,6 +48,44 @@ export function App() {
       // Optional convenience; ignore unavailable storage.
     }
   }, [isNavCollapsed]);
+
+  // Resolve authentication before rendering the app shell.
+  useEffect(() => {
+    async function initialize() {
+      const restored = loadAuthToken();
+      if (restored) {
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const result = await api.auth.status();
+        setAuthMode(result.mode);
+        if (!result.token_required) {
+          setAuthReady(true);
+          return;
+        }
+        if (result.mode === "local") {
+          const logged = await api.auth.login();
+          if (logged.token) {
+            setAuthToken(logged.token);
+          }
+        }
+        setAuthReady(true);
+      } catch {
+        setAuthReady(true);
+      }
+    }
+
+    initialize();
+  }, []);
+
+  if (!authReady) return null;
+
+  const requiresSignIn = authMode !== null && !loadAuthToken();
+  if (requiresSignIn && route.name !== "signin") {
+    return <SignInView />;
+  }
+
   const providers = useResource(api.listProviders);
   const status = useResource(api.status);
   const workspaces = useResource(api.listWorkspaces);
