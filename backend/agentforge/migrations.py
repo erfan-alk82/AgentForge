@@ -34,35 +34,23 @@ class Migration:
     apply: Callable[[Transaction, str], None]
 
 
-MIGRATIONS: tuple[Migration, ...] = (Migration(1, "baseline schema", schema.baseline),)
+def apply_users_projects_memberships(tx: Transaction, dialect: str) -> None:
+    """Add users, projects, project_memberships tables and project_id columns."""
+    for statement in schema.statements(dialect):
+        if any(
+            name in statement
+            for name in (
+                "CREATE TABLE IF NOT EXISTS users (",
+                "CREATE TABLE IF NOT EXISTS projects (",
+                "CREATE TABLE IF NOT EXISTS project_memberships (",
+            )
+        ):
+            tx.execute(statement)
+    schema.add_missing_columns(tx, dialect)
+
+
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "baseline schema", schema.baseline),
+    Migration(2, "users, projects and memberships", apply_users_projects_memberships),
+)
 LATEST_VERSION = MIGRATIONS[-1].version
-
-
-def migrate(db: Database) -> list[Migration]:
-    """Bring the database to LATEST_VERSION. Returns the migrations that ran."""
-    ran: list[Migration] = []
-    with db.transaction() as tx:
-        if db.dialect == POSTGRESQL:
-            tx.execute("SELECT pg_advisory_xact_lock(?)", (LOCK_KEY,))
-        tx.execute(
-            "CREATE TABLE IF NOT EXISTS schema_migrations ("
-            "version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"
-        )
-        done = {row["version"] for row in tx.execute("SELECT version FROM schema_migrations").rows}
-        newest = max(done, default=0)
-        if newest > LATEST_VERSION:
-            raise DatabaseTooNewError(
-                f"This database was written by a newer AgentForge (schema {newest}; this one "
-                f"knows {LATEST_VERSION}). Upgrade AgentForge to open it."
-            )
-        for migration in MIGRATIONS:
-            if migration.version in done:
-                continue
-            logger.info("Applying database migration %s: %s", migration.version, migration.name)
-            migration.apply(tx, db.dialect)
-            tx.execute(
-                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
-                (migration.version, migration.name, datetime.now(UTC).isoformat()),
-            )
-            ran.append(migration)
-    return ran

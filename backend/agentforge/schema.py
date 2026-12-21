@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS runs (
     task TEXT NOT NULL,
     provider_id TEXT NOT NULL,
     workspace TEXT NOT NULL,
+    project_id TEXT,
     status TEXT NOT NULL,
     result TEXT,
     error TEXT,
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE TABLE IF NOT EXISTS approvals (
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL,
+    project_id TEXT,
     tool TEXT NOT NULL,
     arguments TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -79,6 +81,29 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_approvals_status ON approvals(status);
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    owner_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_memberships (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (project_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_project_memberships_project ON project_memberships (project_id);
+CREATE INDEX IF NOT EXISTS idx_project_memberships_user ON project_memberships (user_id);
 CREATE TABLE IF NOT EXISTS agents (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -102,6 +127,7 @@ CREATE TABLE IF NOT EXISTS workflows (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
+    project_id TEXT,
     nodes TEXT NOT NULL DEFAULT '[]',
     edges TEXT NOT NULL DEFAULT '[]',
     delegation INTEGER NOT NULL DEFAULT 1,
@@ -141,6 +167,7 @@ CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     provider_id TEXT NOT NULL,
+    project_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -171,12 +198,14 @@ CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     path TEXT NOT NULL UNIQUE,
+    project_id TEXT,
     created_at TEXT NOT NULL,
     last_used_at TEXT
 );
 CREATE TABLE IF NOT EXISTS memory_items (
     id TEXT PRIMARY KEY,
     workspace TEXT NOT NULL,
+    project_id TEXT,
     kind TEXT NOT NULL,
     title TEXT NOT NULL,
     body TEXT NOT NULL DEFAULT '',
@@ -216,6 +245,9 @@ CREATE INDEX IF NOT EXISTS memory_history_item ON memory_history (item_id, id);
 DATA_TABLES = (
     "providers",
     "provider_usage",
+    "users",
+    "projects",
+    "project_memberships",
     "runs",
     "run_checkpoints",
     "events",
@@ -266,6 +298,12 @@ COLUMN_MIGRATIONS = (
     ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
     ("agents", "params", "TEXT NOT NULL DEFAULT '{}'"),
     ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "project_id", "TEXT"),
+    ("chats", "project_id", "TEXT"),
+    ("workflows", "project_id", "TEXT"),
+    ("workspaces", "project_id", "TEXT"),
+    ("memory_items", "project_id", "TEXT"),
+    ("approvals", "project_id", "TEXT"),
 )
 
 _TYPES = {
