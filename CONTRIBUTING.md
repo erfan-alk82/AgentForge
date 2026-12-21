@@ -89,4 +89,4 @@ Keep pull requests focused. Avoid combining unrelated refactors and features.
 
 ## License
 
-By submitting a contribution, you agree that it will be distributed under the project's Apache-2.0 license, subject to the repository's contribution terms.
+By submitting a contribution, you agree that it will be distributed under the project's MIT license, subject to the repository's contribution terms.
