@@ -238,7 +238,16 @@ export interface DirectoryListing {
   truncated: boolean;
 }
 
+export interface Runner {
+  id: string;
+  name: string;
+  system: string;
+  mine: boolean;
+  online: boolean;
+}
+
 export interface RunInput {
+  runner_id?: string;
   task: string;
   provider_id: string;
   mode: RunMode;

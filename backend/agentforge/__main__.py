@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import platform
 import sys
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from agentforge.config import Settings
 from agentforge.db_config import check_database
 from agentforge.errors import AppError
 from agentforge.migrate_data import migrate_to_postgres
+from agentforge.runner_client import check_server, run_runner
 from agentforge.storage import open_storage
 
 
@@ -35,6 +37,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     move.add_argument("--dry-run", action="store_true", help="only report what would be copied")
     move.add_argument("--source", type=Path, help="the SQLite file (default: the data folder's)")
+    runner = commands.add_parser("runner", help="run your server tasks' tools on this computer")
+    runner.add_argument("--server", required=True, help="the server's address, https://...")
+    runner.add_argument("--folder", required=True, type=Path, help="the folder tasks work in")
+    runner.add_argument("--name", default=platform.node() or "device")
+    runner.add_argument("--project", default="", help="project name; default: your first")
+    runner.add_argument("--no-commands", action="store_true", help="never run shell commands")
+    runner.add_argument("--insecure", action="store_true", help="allow plain http to another host")
     users = commands.add_parser("users", help="manage who can sign in (AGENTFORGE_AUTH=users)")
     actions = users.add_subparsers(dest="action", required=True)
     add = actions.add_parser("add", help="create a user; the password is asked for")
@@ -56,6 +65,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Backup saved to {db_upgrade.backup(settings.db_path)}")
         elif args.command == "doctor":
             return _doctor(settings)
+        elif args.command == "runner":
+            server = check_server(args.server, insecure=args.insecure)
+            return asyncio.run(
+                run_runner(
+                    server,
+                    args.folder,
+                    args.name,
+                    args.project,
+                    allow_commands=not args.no_commands,
+                    settings=settings,
+                )
+            )
         elif args.command == "users":
             return asyncio.run(_users(settings, args))
         elif args.command == "migrate-to-postgres":
@@ -80,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
                 "agentforge.app:create_app", factory=True, host=settings.host, port=settings.port
             )
     # RuntimeError covers the database errors (unreachable, schema too new, copy refused).
+    except KeyboardInterrupt:
+        return 130
     except (OSError, ValueError, RuntimeError, AppError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

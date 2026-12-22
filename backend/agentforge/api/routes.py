@@ -46,7 +46,7 @@ from agentforge.api.sse import stream_run_events
 from agentforge.approval_inbox import decide_many, pending_items
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import AppError, ConflictError
-from agentforge.identity import current_scope, scoped_key
+from agentforge.identity import current_scope, project_for_new_rows, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
 from agentforge.models import ApprovalStatus, Permissions, RunMode
 from agentforge.providers.litellm_adapter import litellm_available
@@ -143,6 +143,16 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
     if lineup is None:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+    permissions = await _run_permissions(services, body.permissions)
+    device = None
+    if body.runner_id:
+        if body.files or body.uploads:
+            raise AppError("runner_files", "Put the files in the runner's folder instead.")
+        device = services.runner_hub.require_mine(
+            body.runner_id, caller().user_id, project_for_new_rows()
+        )
+        # Nothing runs or changes on a person's own computer without their yes.
+        permissions = strictest(permissions, Permissions())
     skills = await services.skills.get_many(list(dict.fromkeys(body.skills)))
     # Validate everything before writing uploads into the workspace.
     picked = check_files(root, body.files)
@@ -157,6 +167,12 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         for part in (build_context(context_runs, continues=parent), await files_brief(root, files))
         if part
     )
+    if device is not None:
+        note = (
+            f"Your file and command tools work on the user's device '{device.name}' "
+            f"({device.system}), in its own copy of the project."
+        )
+        context = f"{context}\n\n{note}".strip()
     run = await services.runs.start(
         body.task,
         lineup,
@@ -168,7 +184,8 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         context_run_ids=[r.id for r in context_runs],
         skills=skills,
         files=files,
-        permissions=await _run_permissions(services, body.permissions),
+        permissions=permissions,
+        runner_id=device.id if device else None,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)

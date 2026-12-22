@@ -213,6 +213,9 @@ class RunCreate(BaseModel):
     parent_run_id: str | None = Field(
         default=None, max_length=64, description="Continue this finished run."
     )
+    runner_id: str | None = Field(
+        default=None, max_length=64, description="Run the tools on your device runner."
+    )
     context_run_ids: list[str] = Field(
         default_factory=list, max_length=5, description="Earlier runs to use as context."
     )
@@ -239,6 +242,7 @@ class RunCreate(BaseModel):
 
 
 class RunOut(BaseModel):
+    runner_id: str | None
     project_id: str
     created_by: str | None
     id: str

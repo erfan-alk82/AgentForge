@@ -23,6 +23,7 @@ from agentforge.packages_service import PackageService
 from agentforge.projects import ProjectService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
+from agentforge.runners import RunnerHub
 from agentforge.skills_service import SkillService
 from agentforge.storage import open_storage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
@@ -55,6 +56,7 @@ class Services:
     packages: PackageService
     auth: AuthService
     projects: ProjectService
+    runner_hub: RunnerHub
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -69,12 +71,13 @@ class Services:
         mcp = McpService(storage)
         memory = MemoryService(storage, settings.memory_engine)
         workflows = WorkflowService(storage, agents)
+        runner_hub = RunnerHub()
         return cls(
             settings=settings,
             storage=storage,
             http=http,
             providers=providers,
-            runs=RunManager(storage, providers, settings, github, mcp, memory),
+            runs=RunManager(storage, providers, settings, github, mcp, memory, runner_hub),
             memory=memory,
             health=HealthMonitor(storage, http, providers.health, settings.health_interval_s),
             mcp=mcp,
@@ -118,6 +121,7 @@ class Services:
             workspaces=workspaces,
             auth=AuthService(storage, settings),
             projects=ProjectService(storage),
+            runner_hub=runner_hub,
         )
 
     async def startup(self) -> None:

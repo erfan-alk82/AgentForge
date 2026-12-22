@@ -20,6 +20,7 @@ import type {
 } from "../api/types";
 import { ModeToggle } from "../components/ModeToggle";
 import { PermissionsPicker, permissionSummary } from "../components/PermissionsPicker";
+import { RunnerPicker } from "../components/RunnerPicker";
 import { Switch } from "../components/Switch";
 import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
@@ -154,6 +155,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   );
   const selectedAgent = executors.some((a) => a.id === agentId) ? agentId : "";
   const selectedFlow = pick(flowList, workflowId, flowList.find((w) => w.is_default)?.id);
+  const [runnerId, setRunnerId] = useState("");
   const flow = flowList.find((w) => w.id === selectedFlow);
 
   const start = async () => {
@@ -183,6 +185,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         files,
         uploads: uploads.map(({ name, content_base64 }) => ({ name, content_base64 })),
         permissions,
+        ...(runnerId ? { runner_id: runnerId } : {}),
       });
       // The form is done: start the next task from a clean slate.
       for (const field of KEPT_FIELDS) forget(kept(field));
@@ -457,6 +460,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
               <Play size={16} aria-hidden /> {isStarting ? "Starting…" : "Start task"}
               <kbd aria-hidden>Ctrl ↵</kbd>
             </button>
+            <RunnerPicker value={runnerId} onChange={setRunnerId} />
           </aside>
         </form>
       )}

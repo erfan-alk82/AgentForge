@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,7 @@ from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
+from agentforge.identity import current_principal
 from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
@@ -54,6 +55,7 @@ from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.providers.base import ChatProvider
 from agentforge.quota import switch_reason
+from agentforge.runners import REMOTE_TOOL_NAMES, RunnerHub, remote_tool
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage_contract import StorageBackend
 
@@ -99,7 +101,9 @@ class RunManager:
         github: GitHubService | None = None,
         mcp: McpService | None = None,
         memory: MemoryService | None = None,
+        runners: RunnerHub | None = None,
     ) -> None:
+        self._runners = runners
         self._github = github
         self._mcp = mcp
         self._memory = memory
@@ -133,12 +137,13 @@ class RunManager:
         skills: list[SkillRecord] | None = None,
         files: list[str] | None = None,
         permissions: Permissions | None = None,
+        runner_id: str | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
         permissions = permissions or Permissions()
         run_id = uuid.uuid4().hex
-        crew = await self._crew(assignments, run_id, root, permissions, task)
+        crew = await self._crew(assignments, run_id, root, permissions, task, runner_id)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -166,6 +171,7 @@ class RunManager:
             skills=[skill.id for skill in skills or []],
             files=files or [],
             permissions=permissions,
+            runner_id=runner_id,
             edges=[[source, target] for source, target in lineup.edges]
             if mode is RunMode.TEAM
             else [],
@@ -189,6 +195,10 @@ class RunManager:
             or run_id in self._tasks
         ):
             raise ConflictError("run_not_resumable", "Only interrupted team tasks can resume.")
+        if run.runner_id:
+            raise ConflictError(
+                "run_not_resumable", "A task on a device runner can't resume; start it again."
+            )
         root = Path(run.workspace)
         if not await asyncio.to_thread(root.is_dir):
             raise ConflictError("workspace_missing", "The task's folder no longer exists.")
@@ -222,11 +232,13 @@ class RunManager:
         root: Path,
         permissions: Permissions,
         task: str,
+        runner_id: str | None = None,
     ) -> _Crew:
         """Each agent with its model, tools and safeguards, plus what they share."""
         github = await self._github.client() if self._github else None
         connected = frozenset({"github"} if github else set())
-        toolkit = await self._mcp.toolkit(root) if self._mcp else None
+        # MCP servers would work on the server's copy, not on the device's.
+        toolkit = await self._mcp.toolkit(root) if self._mcp and runner_id is None else None
         extra = toolkit.tools if toolkit else ()
         if toolkit is not None and self._settings.projectmem_auto:
             await ensure_workspace(toolkit, root)
@@ -249,7 +261,21 @@ class RunManager:
             )
             for a in assignments
         }
+        if runner_id is not None:
+            members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
         return _Crew(members, toolkit, github, recorder)
+
+    def _on_runner(self, member: Member, runner_id: str) -> Member:
+        """The same member, with its file and command tools carried out on the device."""
+        hub = self._runners
+        if hub is None:
+            raise ConflictError("runners_unavailable", "This server has no device runners.")
+        timeout_s = self._settings.command_timeout_s + 60
+        tools = tuple(
+            remote_tool(t, hub, runner_id, timeout_s) if t.name in REMOTE_TOOL_NAMES else t
+            for t in member.tools
+        )
+        return replace(member, tools=tools)
 
     def _launch(
         self,
@@ -439,6 +465,8 @@ class RunManager:
         approval = await self._storage.get_approval(approval_id)
         if approval is None:
             raise NotFoundError("approval_not_found", "Approval not found.")
+        if approve:
+            await self._check_may_approve(approval.run_id)
         future = self._pending.get(approval_id)
         if approval.status is not ApprovalStatus.PENDING or future is None or future.done():
             raise ConflictError("approval_not_pending", "Approval is no longer pending.")
@@ -446,6 +474,19 @@ class RunManager:
         await self._storage.decide_approval(approval_id, status)
         future.set_result(Decision(approved=approve, reason=reason))
         return approval.model_copy(update={"status": status, "decided_at": utcnow()})
+
+    async def _check_may_approve(self, run_id: str) -> None:
+        """What runs on someone's device is theirs alone to approve."""
+        run = await self._storage.get_run(run_id)
+        if run is None or run.runner_id is None or self._runners is None:
+            return
+        principal = current_principal.get()
+        if principal is not None and principal.user_id != self._runners.owner(run.runner_id):
+            raise AppError(
+                "runner_not_yours",
+                "This runs on someone's device; only its owner can approve it.",
+                status_code=403,
+            )
 
     async def emit(self, run_id: str, kind: str, data: dict[str, Any]) -> None:
         self.bus.publish(await self._storage.add_event(run_id, kind, data))
