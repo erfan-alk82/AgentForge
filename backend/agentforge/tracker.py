@@ -16,7 +16,7 @@ LEASE = timedelta(minutes=10)
 
 
 def held(task: TaskRecord, now: datetime) -> bool:
-    return (task.claimed_by is not None and task.lease_until is not None and task.lease_until > now)
+    return task.claimed_by is not None and task.lease_until is not None and task.lease_until > now
 
 
 class TaskTracker:
