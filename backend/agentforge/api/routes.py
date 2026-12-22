@@ -42,7 +42,7 @@ from agentforge.api.schemas import (
     WorkspaceOut,
     WorkspaceRename,
 )
-from agentforge.api.sse import stream_run_events
+from agentforge.api.sse import shared_event, stream_project_events, stream_run_events
 from agentforge.approval_inbox import decide_many, pending_items
 from agentforge.context import build_context, load_context_runs
 from agentforge.errors import AppError, ConflictError
@@ -224,11 +224,17 @@ async def run_events(
     after: Annotated[int, Query(ge=0)] = 0,
     last_event_id: Annotated[str | None, Header()] = None,
 ) -> StreamingResponse:
-    await services.runs.get(run_id)
+    run = await services.runs.get(run_id)
     if last_event_id and last_event_id.isdigit():
         after = max(after, int(last_event_id))
     return StreamingResponse(
-        stream_run_events(services.runs, services.storage, run_id, after),
+        stream_run_events(
+            services.runs,
+            services.storage,
+            run_id,
+            after,
+            full=await services.projects.sees_transcript(run),
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
@@ -236,8 +242,10 @@ async def run_events(
 
 @router.get("/api/v1/runs/{run_id}/events.json", response_model=list[RunEventOut])
 async def run_events_json(run_id: str, services: ServicesDep) -> list[RunEventOut]:
-    await services.runs.get(run_id)
+    run = await services.runs.get(run_id)
     events = await services.storage.list_events(run_id)
+    if not await services.projects.sees_transcript(run):
+        events = [e for e in events if shared_event(e.type)]
     return [RunEventOut(**e.model_dump(exclude={"run_id"})) for e in events]
 
 
@@ -250,6 +258,22 @@ async def _run_permissions(services: Services, requested: Permissions | None) ->
     if scope is None or scope.at_least("owner"):
         return requested
     return strictest(requested, defaults)
+
+
+@router.get("/api/v1/events")
+async def project_events(
+    services: ServicesDep,
+    after: Annotated[int | None, Query(ge=0)] = None,
+    last_event_id: Annotated[str | None, Header()] = None,
+) -> StreamingResponse:
+    """Live changes in your project. `after` or Last-Event-ID resumes without a gap."""
+    if last_event_id and last_event_id.isdigit():
+        after = int(last_event_id)
+    return StreamingResponse(
+        stream_project_events(services.storage, project_for_new_rows(), after),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 # -- approvals ---------------------------------------------------------------

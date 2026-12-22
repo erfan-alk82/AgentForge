@@ -768,6 +768,7 @@ export type Project = {
   role: ProjectRole;
   current: boolean;
   created_at: string;
+  share_transcripts?: boolean;
 };
 
 export type Member = {

@@ -9,8 +9,14 @@ from __future__ import annotations
 import uuid
 
 from agentforge.errors import AppError, ConflictError, NotFoundError
-from agentforge.identity import DEFAULT_PROJECT_ID, ROLES, Principal, ProjectScope
-from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, utcnow
+from agentforge.identity import (
+    DEFAULT_PROJECT_ID,
+    ROLES,
+    Principal,
+    ProjectScope,
+    session_user,
+)
+from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, RunRecord, utcnow
 from agentforge.storage_contract import StorageBackend
 
 DEFAULT_PROJECT_NAME = "Default"
@@ -114,6 +120,20 @@ class ProjectService:
         if ROLES.index(held) < ROLES.index(role):
             raise AppError("forbidden", f"This needs the {role} role.", status_code=403)
         return await self._require(project_id)
+
+    async def set_share_transcripts(self, project_id: str, share: bool) -> ProjectRecord:
+        project = await self._require(project_id)
+        changed = project.model_copy(update={"share_transcripts": share})
+        await self._storage.save_project(changed)
+        return changed
+
+    async def sees_transcript(self, run: RunRecord) -> bool:
+        """Whether the caller reads the whole timeline of a task, or only its progress."""
+        user = session_user()
+        if user is None or run.created_by in (None, user.name):
+            return True
+        project = await self._storage.get_project(run.project_id)
+        return project is not None and project.share_transcripts
 
     async def members(self, project_id: str) -> list[MemberRecord]:
         return await self._storage.list_members(project_id)

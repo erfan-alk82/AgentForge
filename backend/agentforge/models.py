@@ -388,6 +388,8 @@ class ProjectRecord(BaseModel):
     id: str
     name: str
     created_at: datetime
+    # Whether members read each other's chats and task transcripts (ADR 0020).
+    share_transcripts: bool = False
 
 
 class MemberRecord(BaseModel):
@@ -406,3 +408,15 @@ class AuditEntry(BaseModel):
     method: str
     path: str
     status: int
+
+
+class ProjectEvent(BaseModel):
+    """Something in a project changed (ADR 0020). Ids and states only, never content."""
+
+    project_id: str
+    seq: int
+    at: datetime
+    actor: str
+    kind: str
+    ref_id: str
+    data: dict[str, Any] = Field(default_factory=dict)

@@ -22,7 +22,13 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class ProjectUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    share_transcripts: bool | None = None
+
+
 class ProjectOut(BaseModel):
+    share_transcripts: bool
     id: str
     name: str
     role: ProjectRole
@@ -54,9 +60,13 @@ async def create_project(body: ProjectIn, services: ServicesDep) -> ProjectOut:
 
 
 @router.patch("/api/v1/projects/{project_id}", response_model=ProjectOut)
-async def rename_project(project_id: str, body: ProjectIn, services: ServicesDep) -> ProjectOut:
-    await services.projects.require_role(caller(), project_id, "owner")
-    return _project(await services.projects.rename(project_id, body.name), "owner")
+async def update_project(project_id: str, body: ProjectUpdate, services: ServicesDep) -> ProjectOut:
+    project = await services.projects.require_role(caller(), project_id, "owner")
+    if body.name is not None:
+        project = await services.projects.rename(project_id, body.name)
+    if body.share_transcripts is not None:
+        project = await services.projects.set_share_transcripts(project_id, body.share_transcripts)
+    return _project(project, "owner")
 
 
 @router.get("/api/v1/projects/{project_id}/members", response_model=list[MemberRecord])

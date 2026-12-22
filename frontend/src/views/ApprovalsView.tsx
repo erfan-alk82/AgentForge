@@ -7,6 +7,7 @@ import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
 import { MemoryWarnings } from "../components/MemoryWarnings";
 import { navigate, routeHref } from "../hooks/useHashRoute";
+import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
 import { batchSummary, describeRequest, liveSelection, moveIndex } from "../lib/approvals";
 import { firstLine, relativeTime } from "../lib/format";
@@ -43,6 +44,7 @@ export function summarizeResults(decision: Decision, results: readonly BatchResu
  */
 export function ApprovalsView() {
   const inbox = useResource(api.approvalInbox, POLL_MS);
+  useProjectEvents(["approval."], inbox.reload);
   const items = inbox.data ?? [];
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState(0);
