@@ -59,6 +59,13 @@ async def execute(
     return True, output[:MAX_OUTPUT_CHARS] if output is not None else None
 
 
+def _checked_folder(folder: Path) -> Path:
+    folder = folder.expanduser().resolve()
+    if not folder.is_dir():
+        raise ValueError(f"There is no folder at {folder}.")
+    return folder
+
+
 async def run_runner(
     server: str,
     folder: Path,
@@ -68,9 +75,7 @@ async def run_runner(
     allow_commands: bool,
     settings: Settings,
 ) -> int:
-    folder = folder.expanduser().resolve()
-    if not folder.is_dir():
-        raise ValueError(f"There is no folder at {folder}.")
+    folder = await asyncio.to_thread(_checked_folder, folder)
     workspace = Workspace(
         folder,
         max_output_chars=settings.max_tool_output_chars,
@@ -124,10 +129,9 @@ async def _register(client: httpx.AsyncClient, name: str, project: str) -> str:
     token = os.environ.get("AGENTFORGE_AUTH_TOKEN", "").strip()
     signed_in = not token
     if signed_in:
-        user = input("User name: ")
-        reply = await client.post(
-            "/api/v1/auth/login", json={"name": user, "password": getpass.getpass("Password: ")}
-        )
+        user = await asyncio.to_thread(input, "User name: ")
+        password = await asyncio.to_thread(getpass.getpass, "Password: ")
+        reply = await client.post("/api/v1/auth/login", json={"name": user, "password": password})
         if reply.status_code != 200:
             raise RuntimeError(_message(reply))
         token = reply.json()["token"]
