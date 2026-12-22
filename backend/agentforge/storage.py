@@ -525,7 +525,17 @@ class SqlStorage:
 
     # -- events ------------------------------------------------------------
 
-    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent:
+    async def add_event(
+        self,
+        run_id: str,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        closes: RunStatus | None = None,
+    ) -> RunEvent:
+        """Save an event. A closing event sets the run's status in the same step, so whoever
+        sees the run finished also finds how it ended."""
+
         def insert() -> RunEvent:
             attempt = 0
             while True:
@@ -543,6 +553,18 @@ class SqlStorage:
                             "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
                             (run_id, seq, event_type, json.dumps(data), created),
                         )
+                        if closes is not None:
+                            tx.execute(
+                                "UPDATE runs SET status=?, result=COALESCE(?, result),"
+                                " error=COALESCE(?, error), updated_at=? WHERE id=?",
+                                (
+                                    closes.value,
+                                    data.get("result"),
+                                    data.get("error"),
+                                    created,
+                                    run_id,
+                                ),
+                            )
                         return event
                 except self._db.integrity_error:
                     attempt += 1
