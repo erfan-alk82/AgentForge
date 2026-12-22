@@ -60,6 +60,7 @@ from agentforge.models import (
     SessionRecord,
     SkillRecord,
     SkillSourceRecord,
+    SpecRecord,
     UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
@@ -178,6 +179,30 @@ class SqlStorage:
     async def delete_expired_sessions(self, now: datetime) -> None:
         # Every timestamp is UTC ISO text, so text order is time order.
         await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
+
+    # -- specifications ----------------------------------------------------
+
+    async def save_spec(self, spec: SpecRecord) -> None:
+        values = spec.model_dump(mode="json")
+        values["rounds"] = json.dumps(values["rounds"])
+        values["created_at"] = spec.created_at.isoformat()
+        values["updated_at"] = spec.updated_at.isoformat()
+        await self._upsert("specs", values, ("id",), keep=("project_id", "created_by"))
+        data = {"status": spec.status}
+        await self._announce("spec.changed", spec.id, spec.project_id, data)
+
+    async def get_spec(self, spec_id: str) -> SpecRecord | None:
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM specs WHERE id=?" + mine, (spec_id, *args))
+        return _spec_record(rows[0]) if rows else None
+
+    async def list_specs(self, limit: int = 100) -> list[SpecRecord]:
+        mine, args = _mine()
+        rows = await self._run(
+            f"SELECT * FROM specs WHERE 1=1{mine} ORDER BY created_at DESC LIMIT ?",
+            (*args, limit),
+        )
+        return [_spec_record(row) for row in rows]
 
     # -- project events ----------------------------------------------------
 
@@ -1254,6 +1279,12 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     """SQL limiting a statement to the request's project; nothing outside a request."""
     project = current_project()
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _spec_record(row: Row) -> SpecRecord:
+    values = dict(row)
+    values["rounds"] = json.loads(values["rounds"])
+    return SpecRecord(**values)
 
 
 def _my_chats() -> tuple[str, tuple[str, ...]]:

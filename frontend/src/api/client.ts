@@ -50,6 +50,7 @@ import type {
   Resources,
   Run,
   Runner,
+  Spec,
   RunInput,
   Skill,
   SkillCatalog,
@@ -123,6 +124,11 @@ export const api = {
     request<Me>("/api/v1/auth/login", json("POST", { name, password })),
   logout: () => request<void>("/api/v1/auth/logout", json("POST")),
 
+  listSpecs: () => request<Spec[]>("/api/v1/specs"),
+  createSpec: (body: { request: string; provider_id: string; workspace_id?: string }) =>
+    request<Spec>("/api/v1/specs", json("POST", body)),
+  answerSpec: (id: string, answers: string[]) =>
+    request<Spec>(`/api/v1/specs/${id}/answers`, json("POST", { answers })),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),

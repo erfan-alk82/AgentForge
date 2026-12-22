@@ -429,3 +429,33 @@ class ProjectEvent(BaseModel):
     kind: str
     ref_id: str
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+SpecStatus = Literal["clarifying", "ready"]
+
+
+class Question(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    choices: list[str] = Field(default_factory=list, max_length=6)
+
+
+class QuestionRound(BaseModel):
+    questions: list[Question]
+    # One per question once the owner has answered; empty until then.
+    answers: list[str] = Field(default_factory=list)
+
+
+class SpecRecord(BaseModel):
+    """A request being turned into an agreed specification (ADR 0022)."""
+
+    id: str
+    title: str
+    request: str
+    workspace: str
+    provider_id: str
+    status: SpecStatus
+    rounds: list[QuestionRound] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+    project_id: str = "default"
+    created_by: str | None = None

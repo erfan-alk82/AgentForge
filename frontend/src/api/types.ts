@@ -798,3 +798,21 @@ export type Me = {
   is_admin: boolean;
   mode: "local" | "users" | "off";
 };
+
+export interface SpecQuestion {
+  text: string;
+  choices: string[];
+}
+
+export interface SpecQuestionRound {
+  questions: SpecQuestion[];
+  answers: string[];
+}
+
+export interface Spec {
+  id: string;
+  title: string;
+  status: string;
+  rounds: SpecQuestionRound[];
+  content: string;
+}
