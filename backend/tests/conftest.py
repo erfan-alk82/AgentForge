@@ -22,6 +22,8 @@ def settings(tmp_path: Path) -> Settings:
         allowed_hosts=("testserver",),
         # Off so tests can read the last model request; tests/test_memory.py turns it on.
         memory_extract=False,
+        # Route tests call the API directly; tests/test_auth.py covers authentication.
+        auth_mode="off",
     )
 
 

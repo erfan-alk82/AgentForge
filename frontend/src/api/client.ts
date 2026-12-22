@@ -7,6 +7,7 @@ import type {
   MemoryLink,
   MemoryLinkKind,
   MemoryList,
+  Me,
   MemoryStatus,
   Recalled,
   Budgets,
@@ -77,6 +78,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when the server asks for a sign-in (the session ended or never started). */
+export const LOGIN_REQUIRED_EVENT = "agentforge:login-required";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -91,6 +95,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    if (error?.code === "login_required") window.dispatchEvent(new Event(LOGIN_REQUIRED_EVENT));
     throw new ApiError(
       response.status,
       error?.code ?? "http_error",
@@ -107,6 +112,11 @@ const json = (method: string, body?: unknown): RequestInit => ({
 
 export const api = {
   status: () => request<Status>("/api/v1/status"),
+
+  me: () => request<Me>("/api/v1/auth/me"),
+  login: (name: string, password: string) =>
+    request<Me>("/api/v1/auth/login", json("POST", { name, password })),
+  logout: () => request<void>("/api/v1/auth/logout", json("POST")),
 
   listProviders: () => request<Provider[]>("/api/v1/providers"),
   createProvider: (input: ProviderInput) =>

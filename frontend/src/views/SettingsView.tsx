@@ -3,6 +3,7 @@ import { Check, ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError } from "../components/States";
 import type { Permissions } from "../api/types";
+import { AccountPanel } from "../components/AccountPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { useResource } from "../hooks/useResource";
 
@@ -91,6 +92,8 @@ export function SettingsView() {
         </div>
         </div>
       </section>
+
+      <AccountPanel />
     </div>
   );
 }

@@ -74,8 +74,8 @@ ARG APP_UID=10001
 ARG APP_GID=10001
 RUN groupadd --gid "${APP_GID}" agentforge \
     && useradd --uid "${APP_UID}" --gid "${APP_GID}" --create-home --shell /bin/sh agentforge \
-    && mkdir -p /data /workspaces \
-    && chown agentforge:agentforge /data /workspaces
+    && mkdir -p /data /workspaces /auth \
+    && chown agentforge:agentforge /data /workspaces /auth
 USER agentforge
 
 ENV AGENTFORGE_HOST=0.0.0.0 \

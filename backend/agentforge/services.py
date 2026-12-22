@@ -11,6 +11,7 @@ from agentforge import projectmem
 from agentforge.agent.run_manager import RunManager
 from agentforge.agent.scan import load_scanner
 from agentforge.agents_service import AgentService
+from agentforge.auth import AuthService
 from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.github_service import GitHubService
@@ -47,6 +48,7 @@ class Services:
     memory: MemoryService
     health: HealthMonitor
     packages: PackageService
+    auth: AuthService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -108,9 +110,11 @@ class Services:
                 },
             ),
             workspaces=workspaces,
+            auth=AuthService(storage, settings),
         )
 
     async def startup(self) -> None:
+        await self.auth.startup()
         for run_id in await self.storage.fail_interrupted_runs():
             # A terminal event ends open event streams; team runs can still resume (ADR 0013).
             await self.storage.add_event(run_id, "run.failed", {"error": INTERRUPTED})

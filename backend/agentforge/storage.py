@@ -45,8 +45,10 @@ from agentforge.models import (
     RunEvent,
     RunRecord,
     RunStatus,
+    SessionRecord,
     SkillRecord,
     SkillSourceRecord,
+    UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
     utcnow,
@@ -98,6 +100,60 @@ class SqlStorage:
                 return work(tx)
 
         return await asyncio.to_thread(run)
+
+    # -- users and sessions ------------------------------------------------
+
+    async def save_user(self, user: UserRecord) -> None:
+        await self._upsert(
+            "users",
+            {
+                "id": user.id,
+                "name": user.name,
+                "password_hash": user.password_hash,
+                "is_admin": int(user.is_admin),
+                "disabled": int(user.disabled),
+                "created_at": user.created_at.isoformat(),
+            },
+            ("id",),
+        )
+
+    async def get_user(self, user_id: str) -> UserRecord | None:
+        rows = await self._run("SELECT * FROM users WHERE id=?", (user_id,))
+        return UserRecord(**rows[0]) if rows else None
+
+    async def get_user_by_name(self, name: str) -> UserRecord | None:
+        rows = await self._run("SELECT * FROM users WHERE lower(name)=lower(?)", (name,))
+        return UserRecord(**rows[0]) if rows else None
+
+    async def list_users(self) -> list[UserRecord]:
+        rows = await self._run("SELECT * FROM users ORDER BY name")
+        return [UserRecord(**row) for row in rows]
+
+    async def add_session(self, session: SessionRecord) -> None:
+        await self._run(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?)",
+            (
+                session.token_hash,
+                session.user_id,
+                session.created_at.isoformat(),
+                session.expires_at.isoformat(),
+            ),
+        )
+
+    async def get_session(self, token_hash: str) -> SessionRecord | None:
+        rows = await self._run("SELECT * FROM sessions WHERE token_hash=?", (token_hash,))
+        return SessionRecord(**rows[0]) if rows else None
+
+    async def delete_session(self, token_hash: str) -> None:
+        await self._run("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
+
+    async def delete_user_sessions(self, user_id: str) -> None:
+        await self._run("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    async def delete_expired_sessions(self, now: datetime) -> None:
+        # Every timestamp is UTC ISO text, so text order is time order.
+        await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
 
     # -- providers ---------------------------------------------------------
 

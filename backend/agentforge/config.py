@@ -49,6 +49,14 @@ class Settings:
     # A PostgreSQL URL for a shared database; empty uses the embedded SQLite file. It holds the
     # password, so it stays out of repr() and never goes to the browser (db_config.py).
     database_url: str = field(default="", repr=False)
+    # API authentication (auth.py): "local", "users" or "off".
+    auth_mode: str = "local"
+    # A fixed local token instead of a new one each launch. Keep it secret.
+    auth_token: str = field(default="", repr=False)
+    # A folder shared with the UI's web server (Docker), where the local token is written.
+    auth_shared_dir: str = ""
+    # How long a sign-in lasts.
+    session_hours: int = 168
 
     @property
     def db_path(self) -> Path:
@@ -96,5 +104,11 @@ class Settings:
             skills_raw_base=env.get("AGENTFORGE_SKILLS_RAW_BASE", defaults.skills_raw_base),
             packages_index_url=env.get("AGENTFORGE_PACKAGES_INDEX_URL", ""),
             database_url=env.get("AGENTFORGE_DATABASE_URL", "").strip(),
+            auth_mode=env.get("AGENTFORGE_AUTH", defaults.auth_mode).strip().lower(),
+            auth_token=env.get("AGENTFORGE_AUTH_TOKEN", "").strip(),
+            auth_shared_dir=env.get("AGENTFORGE_AUTH_SHARED_DIR", "").strip(),
+            session_hours=max(
+                1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))
+            ),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )

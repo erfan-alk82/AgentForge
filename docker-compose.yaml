@@ -40,8 +40,13 @@ services:
       AGENTFORGE_PROJECTMEM: ${AGENTFORGE_PROJECTMEM:-1}
       # Empty = the SQLite file in the data volume. See docs/guides/database.md.
       AGENTFORGE_DATABASE_URL: ${AGENTFORGE_DATABASE_URL:-}
+      # local: the UI's web server signs requests; users: people sign in (ADR 0016).
+      AGENTFORGE_AUTH: ${AGENTFORGE_AUTH:-local}
+      AGENTFORGE_AUTH_SHARED_DIR: /auth
     volumes:
       - agentforge-data:/data
+      # The local API token, shared with the frontend only.
+      - agentforge-auth:/auth
       # The only host folder the agent can see. In the UI, use paths under /workspaces.
       - ${AGENTFORGE_WORKSPACE:-./workspace}:/workspaces
     # Reach model servers running on the host (Ollama, LM Studio) as host.docker.internal.
@@ -78,6 +83,8 @@ services:
     # Published on loopback only: the API can run commands, keep it off the LAN.
     ports:
       - "127.0.0.1:${AGENTFORGE_UI_PORT:-8080}:8080"
+    volumes:
+      - agentforge-auth:/etc/nginx/agentforge-auth:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -113,4 +120,5 @@ services:
 
 volumes:
   agentforge-data:
+  agentforge-auth:
   postgres-data:

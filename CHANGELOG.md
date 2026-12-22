@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- API authentication: every route except the health check needs credentials. `local` mode uses a per-launch token the UI's own server attaches; `users` mode has accounts, sign-in sessions and `agentforge users` (#69, ADR 0016). **Scripts that call the API directly now need the token** from `<data dir>/auth-token`.
 - CI runs the backend tests on PostgreSQL 14 and 17 as well as SQLite, so a change that works on one database and breaks the other fails the build (#68).
 - `agentforge migrate-to-postgres` copies an existing SQLite install into an empty PostgreSQL database: backup first, `--dry-run`, one transaction so a failed copy can simply be run again, and a row-count check per table before it commits (#67).
 - The memory graph now stores its items, links and history through the storage contract, so it works on SQLite and PostgreSQL alike; ranking and the Python/Rust parity tests are unchanged (#66).

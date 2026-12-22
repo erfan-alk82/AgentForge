@@ -42,7 +42,8 @@ def test_a_new_database_records_the_baseline_migration(tmp_path: Path) -> None:
     path = tmp_path / "a.db"
     SqliteStorage(path).close()
 
-    assert _applied(path) == [(1, "baseline schema")]
+    assert _applied(path) == [(m.version, m.name) for m in migrations.MIGRATIONS]
+    assert _applied(path)[0] == (1, "baseline schema")
     assert migrations.LATEST_VERSION == db_upgrade.SCHEMA_VERSION
 
 
@@ -73,7 +74,9 @@ def test_an_upgraded_database_has_the_same_schema_as_a_new_one(tmp_path: Path) -
     SqliteStorage(old).close()
 
     assert _shape(old) == _shape(fresh)
-    assert _applied(old) == [(1, "baseline schema")]
+    assert [version for version, _ in _applied(old)] == list(
+        range(1, migrations.LATEST_VERSION + 1)
+    )
 
 
 def test_a_database_with_a_newer_migration_is_refused(tmp_path: Path) -> None:
@@ -103,17 +106,19 @@ def test_new_migrations_run_once_and_in_order(
     db = SqliteDatabase(tmp_path / "a.db")
     try:
         migrations.migrate(db)
-        monkeypatch.setattr(migrations, "MIGRATIONS", (*migrations.MIGRATIONS, step(2), step(3)))
-        monkeypatch.setattr(migrations, "LATEST_VERSION", 3)
+        after = migrations.LATEST_VERSION
+        added = (step(after + 1), step(after + 2))
+        monkeypatch.setattr(migrations, "MIGRATIONS", (*migrations.MIGRATIONS, *added))
+        monkeypatch.setattr(migrations, "LATEST_VERSION", after + 2)
 
         first = migrations.migrate(db)
         second = migrations.migrate(db)
     finally:
         db.close()
 
-    assert [m.version for m in first] == [2, 3]
+    assert [m.version for m in first] == [after + 1, after + 2]
     assert second == []
-    assert ran == [(2, "sqlite"), (3, "sqlite")]
+    assert ran == [(after + 1, "sqlite"), (after + 2, "sqlite")]
 
 
 def test_a_failing_migration_leaves_no_record(
@@ -125,16 +130,17 @@ def test_a_failing_migration_leaves_no_record(
     db = SqliteDatabase(tmp_path / "a.db")
     try:
         migrations.migrate(db)
-        bad = migrations.Migration(2, "broken", broken)
+        applied = list(range(1, migrations.LATEST_VERSION + 1))
+        bad = migrations.Migration(applied[-1] + 1, "broken", broken)
         monkeypatch.setattr(migrations, "MIGRATIONS", (*migrations.MIGRATIONS, bad))
-        monkeypatch.setattr(migrations, "LATEST_VERSION", 2)
+        monkeypatch.setattr(migrations, "LATEST_VERSION", bad.version)
         with pytest.raises(RuntimeError, match="boom"):
             migrations.migrate(db)
         versions = [row["version"] for row in db.query("SELECT version FROM schema_migrations")]
     finally:
         db.close()
 
-    assert versions == [1]
+    assert sorted(versions) == applied
 
 
 def test_placeholders_become_psycopg_markers_outside_quotes() -> None:
