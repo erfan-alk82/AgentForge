@@ -28,6 +28,7 @@ from agentforge.skills_service import SkillService
 from agentforge.specs import SpecService
 from agentforge.storage import open_storage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
+from agentforge.tracker import TaskTracker
 from agentforge.workflow_service import WorkflowService
 from agentforge.workspace_insights import WorkspaceInsights
 from agentforge.workspace_service import WorkspaceService
@@ -58,6 +59,7 @@ class Services:
     projects: ProjectService
     runner_hub: RunnerHub
     specs: SpecService
+    tracker: TaskTracker
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -124,6 +126,7 @@ class Services:
             projects=ProjectService(storage),
             runner_hub=runner_hub,
             specs=SpecService(storage, providers, agents, settings.data_dir),
+            tracker=TaskTracker(storage),
         )
 
     async def startup(self) -> None:

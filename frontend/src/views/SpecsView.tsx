@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Spec, SpecQuestionRound } from "../api/types";
+import { TaskBoard } from "../components/TaskBoard";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
@@ -56,6 +57,7 @@ export function SpecsView() {
         </ul>
       )}
       {selected && <SpecDetail key={selected.id} spec={selected} onChanged={specs.reload} />}
+      <TaskBoard />
     </div>
   );
 }

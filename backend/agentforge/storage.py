@@ -61,6 +61,7 @@ from agentforge.models import (
     SkillRecord,
     SkillSourceRecord,
     SpecRecord,
+    TaskRecord,
     UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
@@ -208,6 +209,35 @@ class SqlStorage:
             (*args, limit),
         )
         return [_spec_record(row) for row in rows]
+
+    # -- tasks -------------------------------------------------------------
+
+    async def save_task(self, task: TaskRecord) -> None:
+        values = task.model_dump(mode="json")
+        values["depends_on"] = json.dumps(values["depends_on"])
+        values["created_at"] = task.created_at.isoformat()
+        values["updated_at"] = task.updated_at.isoformat()
+        await self._upsert("tasks", values, ("id",), keep=("project_id", "created_by"))
+        data = {"status": task.status}
+        await self._announce("task.changed", task.id, task.project_id, data)
+
+    async def get_task(self, task_id: str) -> TaskRecord | None:
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM tasks WHERE id=?" + mine, (task_id, *args))
+        return _task_record(rows[0]) if rows else None
+
+    async def list_tasks(self, limit: int = 500) -> list[TaskRecord]:
+        mine, args = _mine()
+        rows = await self._run(
+            f"SELECT * FROM tasks WHERE 1=1{mine} ORDER BY created_at, id LIMIT ?",
+            (*args, limit),
+        )
+        return [_task_record(row) for row in rows]
+
+    async def delete_task(self, task_id: str) -> None:
+        mine, args = _mine()
+        await self._run("DELETE FROM tasks WHERE id=?" + mine, (task_id, *args))
+        await self._announce("task.changed", task_id, project_for_new_rows())
 
     # -- project events ----------------------------------------------------
 
@@ -1332,6 +1362,12 @@ def _spec_record(row: Row) -> SpecRecord:
     if values["draft"] is not None:
         values["draft"] = json.loads(values["draft"])
     return SpecRecord(**values)
+
+
+def _task_record(row: Row) -> TaskRecord:
+    values = dict(row)
+    values["depends_on"] = json.loads(values["depends_on"])
+    return TaskRecord(**values)
 
 
 def _my_chats() -> tuple[str, tuple[str, ...]]:

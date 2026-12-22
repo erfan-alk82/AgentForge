@@ -100,7 +100,9 @@ async def _require_owner(services: Services) -> None:
 @router.post("/api/v1/specs/{spec_id}/approve", response_model=SpecOut)
 async def approve_spec(spec_id: str, services: ServicesDep) -> SpecOut:
     await _require_owner(services)
-    return _out(await services.specs.approve(spec_id))
+    spec = await services.specs.approve(spec_id)
+    await services.tracker.plan(spec)
+    return _out(spec)
 
 
 @router.post("/api/v1/specs/{spec_id}/reject", response_model=SpecOut)
