@@ -176,3 +176,24 @@ def test_the_spec_is_committed_with_tests_first_and_versioned(
     edited = api.put(url, json={"content": "# Changed"}).json()
     assert edited["version"] == 2
     assert git(workspace, "log", "--format=%s", "-1").strip() == "spec: Add delete (v2)"
+
+
+def test_no_work_starts_until_the_owner_approves_the_current_text(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    workspace = settings.default_workspace
+    spec = draft_spec(api, model, workspace)
+    url = f"/api/v1/specs/{spec['id']}"
+
+    refused = api.post(f"{url}/implement")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "spec_not_approved"
+    assert api.post(f"{url}/approve").json()["status"] == "approved"
+
+    (workspace / spec["path"]).write_text("# Something else\n", encoding="utf-8")
+    changed = api.post(f"{url}/implement")
+    assert changed.json()["error"]["code"] == "spec_changed"
+    assert api.get(url).json()["status"] == "drafted"
+
+    api.post(f"{url}/approve")
+    assert api.post(f"{url}/implement").status_code == 201

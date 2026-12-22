@@ -7,7 +7,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentforge.models import SpecRecord
+from agentforge.api.auth_routes import caller
+from agentforge.api.routes import create_run
+from agentforge.api.schemas import RunCreate, RunOut
+from agentforge.identity import project_for_new_rows
+from agentforge.models import RunMode, SpecRecord
 from agentforge.services import Services, get_services
 from agentforge.specs import document
 
@@ -33,6 +37,10 @@ class FeedbackIn(BaseModel):
 
 class ContentIn(BaseModel):
     content: str = Field(min_length=1, max_length=100_000)
+
+
+class SendBackIn(BaseModel):
+    reason: Text
 
 
 class SpecOut(SpecRecord):
@@ -83,3 +91,29 @@ async def write_spec(spec_id: str, services: ServicesDep) -> SpecOut:
 @router.put("/api/v1/specs/{spec_id}/content", response_model=SpecOut)
 async def edit_spec(spec_id: str, body: ContentIn, services: ServicesDep) -> SpecOut:
     return _out(await services.specs.edit(spec_id, body.content))
+
+
+async def _require_owner(services: Services) -> None:
+    await services.projects.require_role(caller(), project_for_new_rows(), "owner")
+
+
+@router.post("/api/v1/specs/{spec_id}/approve", response_model=SpecOut)
+async def approve_spec(spec_id: str, services: ServicesDep) -> SpecOut:
+    await _require_owner(services)
+    return _out(await services.specs.approve(spec_id))
+
+
+@router.post("/api/v1/specs/{spec_id}/reject", response_model=SpecOut)
+async def reject_spec(spec_id: str, body: SendBackIn, services: ServicesDep) -> SpecOut:
+    await _require_owner(services)
+    return _out(await services.specs.send_back(spec_id, body.reason))
+
+
+@router.post("/api/v1/specs/{spec_id}/implement", response_model=RunOut, status_code=201)
+async def implement_spec(spec_id: str, services: ServicesDep) -> RunOut:
+    spec = await services.specs.require_approved(spec_id)
+    task = f"Implement the approved specification in {spec.path}. Read it first and follow it."
+    body = RunCreate(
+        task=task, provider_id=spec.provider_id, workspace=spec.workspace, mode=RunMode.TEAM
+    )
+    return await create_run(body, services)

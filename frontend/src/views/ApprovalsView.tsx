@@ -6,6 +6,7 @@ import { confirmAction } from "../lib/confirm";
 import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
 import { MemoryWarnings } from "../components/MemoryWarnings";
+import { SpecSignOffs } from "../components/SpecSignOffs";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
@@ -149,6 +150,7 @@ export function ApprovalsView() {
           </p>
         </div>
       </header>
+      <SpecSignOffs />
 
       {inbox.error && !inbox.data && (
         <LoadError message={`Couldn’t load approvals. ${inbox.error}`} onRetry={inbox.reload} />

@@ -190,6 +190,8 @@ class SqlStorage:
             values["draft"] = json.dumps(values["draft"])
         values["created_at"] = spec.created_at.isoformat()
         values["updated_at"] = spec.updated_at.isoformat()
+        if spec.approved_at is not None:
+            values["approved_at"] = spec.approved_at.isoformat()
         await self._upsert("specs", values, ("id",), keep=("project_id", "created_by"))
         data = {"status": spec.status}
         await self._announce("spec.changed", spec.id, spec.project_id, data)

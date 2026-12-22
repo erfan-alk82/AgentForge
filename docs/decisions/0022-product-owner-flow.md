@@ -32,3 +32,11 @@ The planner starts from the task text as written, so unclear rules are guessed.
   non-goals, acceptance criteria, files, test plan and tasks. It is committed alone, one commit
   per version, with hooks off. Edits in the UI are new versions.
 - The first task is always "write the acceptance tests" and every other task depends on it.
+
+## Sign-off (issue #78)
+
+- Only a project owner approves or sends back. The approval is bound to the exact file text.
+- Work on a spec starts only through `implement` (and later the task tracker), which checks the
+  approval and compares the file. An edited file goes back to waiting for sign-off.
+- Waiting specs are listed on the Approvals page with the other decisions.
+- The gate covers work started from a spec. An ordinary task typed by hand is not tied to one.

@@ -254,6 +254,9 @@ CREATE TABLE IF NOT EXISTS specs (
     path TEXT,
     body TEXT NOT NULL DEFAULT '',
     version INTEGER NOT NULL DEFAULT 0,
+    approved_hash TEXT,
+    approved_by TEXT,
+    approved_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     project_id TEXT NOT NULL DEFAULT 'default',
@@ -378,6 +381,9 @@ COLUMN_MIGRATIONS = (
     ("specs", "path", "TEXT"),
     ("specs", "body", "TEXT NOT NULL DEFAULT ''"),
     ("specs", "version", "INTEGER NOT NULL DEFAULT 0"),
+    ("specs", "approved_hash", "TEXT"),
+    ("specs", "approved_by", "TEXT"),
+    ("specs", "approved_at", "TEXT"),
 )
 
 _TYPES = {
