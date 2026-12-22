@@ -45,8 +45,10 @@ from agentforge.models import (
     RunEvent,
     RunRecord,
     RunStatus,
+    SessionRecord,
     SkillRecord,
     SkillSourceRecord,
+    UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
     utcnow,
@@ -98,6 +100,60 @@ class SqlStorage:
                 return work(tx)
 
         return await asyncio.to_thread(run)
+
+    # -- users and sessions ------------------------------------------------
+
+    async def save_user(self, user: UserRecord) -> None:
+        await self._upsert(
+            "users",
+            {
+                "id": user.id,
+                "name": user.name,
+                "password_hash": user.password_hash,
+                "is_admin": int(user.is_admin),
+                "disabled": int(user.disabled),
+                "created_at": user.created_at.isoformat(),
+            },
+            ("id",),
+        )
+
+    async def get_user(self, user_id: str) -> UserRecord | None:
+        rows = await self._run("SELECT * FROM users WHERE id=?", (user_id,))
+        return UserRecord(**rows[0]) if rows else None
+
+    async def get_user_by_name(self, name: str) -> UserRecord | None:
+        rows = await self._run("SELECT * FROM users WHERE lower(name)=lower(?)", (name,))
+        return UserRecord(**rows[0]) if rows else None
+
+    async def list_users(self) -> list[UserRecord]:
+        rows = await self._run("SELECT * FROM users ORDER BY name")
+        return [UserRecord(**row) for row in rows]
+
+    async def add_session(self, session: SessionRecord) -> None:
+        await self._run(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?)",
+            (
+                session.token_hash,
+                session.user_id,
+                session.created_at.isoformat(),
+                session.expires_at.isoformat(),
+            ),
+        )
+
+    async def get_session(self, token_hash: str) -> SessionRecord | None:
+        rows = await self._run("SELECT * FROM sessions WHERE token_hash=?", (token_hash,))
+        return SessionRecord(**rows[0]) if rows else None
+
+    async def delete_session(self, token_hash: str) -> None:
+        await self._run("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
+
+    async def delete_user_sessions(self, user_id: str) -> None:
+        await self._run("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    async def delete_expired_sessions(self, now: datetime) -> None:
+        # Every timestamp is UTC ISO text, so text order is time order.
+        await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
 
     # -- providers ---------------------------------------------------------
 
@@ -300,7 +356,17 @@ class SqlStorage:
 
     # -- events ------------------------------------------------------------
 
-    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent:
+    async def add_event(
+        self,
+        run_id: str,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        closes: RunStatus | None = None,
+    ) -> RunEvent:
+        """Save an event. A closing event sets the run's status in the same step, so whoever
+        sees the run finished also finds how it ended."""
+
         def insert() -> RunEvent:
             attempt = 0
             while True:
@@ -318,6 +384,18 @@ class SqlStorage:
                             "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
                             (run_id, seq, event_type, json.dumps(data), created),
                         )
+                        if closes is not None:
+                            tx.execute(
+                                "UPDATE runs SET status=?, result=COALESCE(?, result),"
+                                " error=COALESCE(?, error), updated_at=? WHERE id=?",
+                                (
+                                    closes.value,
+                                    data.get("result"),
+                                    data.get("error"),
+                                    created,
+                                    run_id,
+                                ),
+                            )
                         return event
                 except self._db.integrity_error:
                     attempt += 1
@@ -344,18 +422,32 @@ class SqlStorage:
     # -- approvals ---------------------------------------------------------
 
     async def add_approval(self, approval: ApprovalRecord) -> ApprovalRecord:
-        await self._run(
-            "INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                approval.id,
-                approval.run_id,
-                approval.tool,
-                json.dumps(approval.arguments),
-                approval.status.value,
-                approval.created_at.isoformat(),
-                None,
-            ),
-        )
+        """Save the question and mark its task as waiting, in one step for every reader."""
+
+        def work(tx: Transaction) -> None:
+            tx.execute(
+                "INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    approval.id,
+                    approval.run_id,
+                    approval.tool,
+                    json.dumps(approval.arguments),
+                    approval.status.value,
+                    approval.created_at.isoformat(),
+                    None,
+                ),
+            )
+            tx.execute(
+                "UPDATE runs SET status=?, updated_at=? WHERE id=? AND status=?",
+                (
+                    RunStatus.AWAITING_APPROVAL.value,
+                    utcnow().isoformat(),
+                    approval.run_id,
+                    RunStatus.RUNNING.value,
+                ),
+            )
+
+        await self._transact(work)
         return approval
 
     async def decide_approval(self, approval_id: str, status: ApprovalStatus) -> None:

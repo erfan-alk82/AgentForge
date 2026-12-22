@@ -63,7 +63,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
 UI with hot reload on http://localhost:5173, API docs on
-http://localhost:8000/docs. Source folders are mounted into the containers.
+http://localhost:5173/docs (the UI server adds the [API token](authentication.md)). Source folders are mounted into the containers.
 
 ## Hardening already applied
 

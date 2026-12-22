@@ -17,6 +17,7 @@ from agentforge.db_config import (
     parse_database_url,
     redact_url,
 )
+from agentforge.migrations import LATEST_VERSION
 from agentforge.storage import PostgresStorage, SqliteStorage, open_storage
 
 pytestmark = pytest.mark.sqlite_only
@@ -205,5 +206,6 @@ def test_postgres_check_and_open_storage(tmp_path: Path, pg_schema_url: str) -> 
     after = check_database(settings)
 
     assert before.ok and any("no schema yet" in line for line in before.details)
-    assert after.ok and any("schema version 1 (up to date)" in line for line in after.details)
+    up_to_date = f"schema version {LATEST_VERSION} (up to date)"
+    assert after.ok and any(up_to_date in line for line in after.details)
     assert not (tmp_path / "agentforge.db").exists()

@@ -447,8 +447,10 @@ class RunManager:
         future.set_result(Decision(approved=approve, reason=reason))
         return approval.model_copy(update={"status": status, "decided_at": utcnow()})
 
-    async def emit(self, run_id: str, kind: str, data: dict[str, Any]) -> None:
-        self.bus.publish(await self._storage.add_event(run_id, kind, data))
+    async def emit(
+        self, run_id: str, kind: str, data: dict[str, Any], *, closes: RunStatus | None = None
+    ) -> None:
+        self.bus.publish(await self._storage.add_event(run_id, kind, data, closes=closes))
 
     async def shutdown(self) -> None:
         # Runs stopped by a shutdown stay interrupted (not cancelled), so team runs can resume.
@@ -591,11 +593,8 @@ class RunManager:
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage
     ) -> None:
         await self._storage.update_run_usage(run_id, usage.input_tokens, usage.output_tokens)
-        await self._storage.update_run_status(
-            run_id, status, result=data.get("result"), error=data.get("error")
-        )
+        await self.emit(run_id, kind, data, closes=status)
         await self._storage.drop_checkpoint(run_id)  # only interrupted runs resume
-        await self.emit(run_id, kind, data)
 
     async def _request_approval(self, run_id: str, call: ToolCall) -> Decision:
         approval = ApprovalRecord(
@@ -610,23 +609,25 @@ class RunManager:
         self._pending[approval.id] = future
         # Parallel branches can wait on several approvals at once (graph.py).
         self._waiting[run_id] += 1
-        await self._storage.add_approval(approval)
-        await self._storage.update_run_status(run_id, RunStatus.AWAITING_APPROVAL)
-        await self.emit(
-            run_id,
-            "approval.requested",
-            {
-                "approval_id": approval.id,
-                "call_id": call.id,
-                "tool": call.name,
-                "arguments": call.arguments,
-                # Which agent asks (role, node, name), so queued approvals stay clear.
-                **dict(acting_agent.get()),
-            },
-        )
+        saving = asyncio.ensure_future(self._storage.add_approval(approval))
         try:
+            await asyncio.shield(saving)
+            await self.emit(
+                run_id,
+                "approval.requested",
+                {
+                    "approval_id": approval.id,
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "arguments": call.arguments,
+                    # Which agent asks (role, node, name), so queued approvals stay clear.
+                    **dict(acting_agent.get()),
+                },
+            )
             decision = await future
         except asyncio.CancelledError:
+            # A cancel must not leave the question open, even while it is being saved.
+            await asyncio.wait([saving])
             await self._storage.decide_approval(approval.id, ApprovalStatus.EXPIRED)
             await self.emit(run_id, "approval.expired", {"approval_id": approval.id})
             raise

@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from agentforge import __version__
 from agentforge.api import (
+    auth_routes,
     budget_routes,
     chat_routes,
     mcp_routes,
@@ -25,6 +26,7 @@ from agentforge.api import (
     workflow_routes,
     workspace_routes,
 )
+from agentforge.api.auth_middleware import AuthMiddleware
 from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.services import Services
@@ -48,6 +50,9 @@ def create_app(
             await services.shutdown()
 
     app = FastAPI(title="AgentForge", version=__version__, lifespan=lifespan)
+
+    # Added first, so it runs last: a foreign host or origin is refused before credentials.
+    app.add_middleware(AuthMiddleware)
 
     # Defend the local API against DNS rebinding and cross-site requests from
     # other pages open in the user's browser: this API can run host commands.
@@ -88,6 +93,7 @@ def create_app(
     app.include_router(budget_routes.router)
     app.include_router(memory_routes.router)
     app.include_router(package_routes.router)
+    app.include_router(auth_routes.router)
     return app
 
 

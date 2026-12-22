@@ -23,7 +23,7 @@ Primary assets:
 
 ## Required controls
 
-- Authentication if the API is reachable beyond localhost.
+- Authentication on every route except health ([ADR 0016](../decisions/0016-api-authentication.md)); `AGENTFORGE_AUTH=users` when other people can reach the server.
 - Strict input validation.
 - Per-tool allowlists and permission checks.
 - Workspace path canonicalization and traversal protection.

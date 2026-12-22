@@ -34,7 +34,11 @@ class Migration:
     apply: Callable[[Transaction, str], None]
 
 
-MIGRATIONS: tuple[Migration, ...] = (Migration(1, "baseline schema", schema.baseline),)
+# `baseline` only adds what is missing, so a later additive change runs it again.
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "baseline schema", schema.baseline),
+    Migration(2, "users and sessions", schema.baseline),
+)
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

@@ -91,6 +91,8 @@ Open http://localhost:8080. The agent can only see the `./workspace` folder (mou
 
 ### Without Docker
 
+Every API route except the health check needs credentials. On your own machine the UI handles that for you; see [authentication](docs/guides/authentication.md) before other people or devices use the server.
+
 Prerequisites: Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 20+ and npm.
 
 Start the API (listens on `127.0.0.1:8000`):

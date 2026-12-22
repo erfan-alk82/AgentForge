@@ -6,13 +6,18 @@ Also available as `python -m agentforge`.
 from __future__ import annotations
 
 import argparse
+import asyncio
+import getpass
 import sys
 from pathlib import Path
 
 from agentforge import __version__, db_upgrade
+from agentforge.auth import TOKEN_FILE, AuthService, check_mode
 from agentforge.config import Settings
 from agentforge.db_config import check_database
+from agentforge.errors import AppError
 from agentforge.migrate_data import migrate_to_postgres
+from agentforge.storage import open_storage
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +35,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     move.add_argument("--dry-run", action="store_true", help="only report what would be copied")
     move.add_argument("--source", type=Path, help="the SQLite file (default: the data folder's)")
+    users = commands.add_parser("users", help="manage who can sign in (AGENTFORGE_AUTH=users)")
+    actions = users.add_subparsers(dest="action", required=True)
+    add = actions.add_parser("add", help="create a user; the password is asked for")
+    add.add_argument("name")
+    add.add_argument("--admin", action="store_true", help="may manage users and server settings")
+    actions.add_parser("list", help="list users")
+    for action, text in (
+        ("password", "set a user's password and end their sessions"),
+        ("disable", "stop a user from signing in"),
+        ("enable", "let a disabled user sign in again"),
+    ):
+        actions.add_parser(action, help=text).add_argument("name")
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -39,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Backup saved to {db_upgrade.backup(settings.db_path)}")
         elif args.command == "doctor":
             return _doctor(settings)
+        elif args.command == "users":
+            return asyncio.run(_users(settings, args))
         elif args.command == "migrate-to-postgres":
             return _migrate(settings, args.source, args.dry_run)
         elif args.command == "restore":
@@ -48,20 +67,60 @@ def main(argv: list[str] | None = None) -> int:
             if saved:
                 print(f"The database it replaced was saved to {saved}")
         else:
+            check_mode(settings)
             database = check_database(settings)
             if not database.ok:
                 print(f"error: {database.summary}", file=sys.stderr)
                 return 1
+            if settings.auth_mode == "local":
+                print(f"API token for this launch: in {settings.data_dir / TOKEN_FILE}")
             import uvicorn
 
             uvicorn.run(
                 "agentforge.app:create_app", factory=True, host=settings.host, port=settings.port
             )
     # RuntimeError covers the database errors (unreachable, schema too new, copy refused).
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, AppError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+async def _users(settings: Settings, args: argparse.Namespace) -> int:
+    storage = open_storage(settings)
+    try:
+        auth = AuthService(storage, settings)
+        if args.action == "list":
+            for user in await auth.list_users():
+                flags = ["admin"] if user.is_admin else []
+                flags += ["disabled"] if user.disabled else []
+                print(f"{user.name}{'  (' + ', '.join(flags) + ')' if flags else ''}")
+            return 0
+        if args.action == "add":
+            await auth.create_user(args.name, _new_password(), is_admin=args.admin)
+            print(f"Created {args.name}.")
+            return 0
+        user = await storage.get_user_by_name(args.name)
+        if user is None:
+            raise ValueError(f"There is no user called {args.name}.")
+        if args.action == "password":
+            await auth.set_password(user.id, _new_password())
+        else:
+            await auth.set_disabled(user.id, args.action == "disable")
+        print(f"Updated {user.name}.")
+        return 0
+    finally:
+        storage.close()
+
+
+def _new_password() -> str:
+    """Asked twice on a terminal; one line from a pipe, so it never appears in a command."""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    first = getpass.getpass("Password: ")
+    if first != getpass.getpass("Repeat it: "):
+        raise ValueError("The passwords differ.")
+    return first
 
 
 def _require_sqlite(settings: Settings, command: str) -> None:

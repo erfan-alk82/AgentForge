@@ -745,3 +745,10 @@ export interface MemoryFilters {
   status?: MemoryStatus;
   q?: string;
 }
+
+export type Me = {
+  user_id: string;
+  name: string;
+  is_admin: boolean;
+  mode: "local" | "users" | "off";
+};

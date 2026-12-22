@@ -350,3 +350,23 @@ class ApprovalRecord(BaseModel):
     status: ApprovalStatus
     created_at: datetime
     decided_at: datetime | None = None
+
+
+class UserRecord(BaseModel):
+    """Someone who signs in (users mode, ADR 0016)."""
+
+    id: str
+    name: str
+    password_hash: str = Field(repr=False)
+    is_admin: bool = False
+    disabled: bool = False
+    created_at: datetime
+
+
+class SessionRecord(BaseModel):
+    """A signed-in session. Only the token's hash is stored."""
+
+    token_hash: str = Field(repr=False)
+    user_id: str
+    created_at: datetime
+    expires_at: datetime

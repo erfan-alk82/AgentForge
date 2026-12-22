@@ -22,8 +22,10 @@ from agentforge.models import (
     RunEvent,
     RunRecord,
     RunStatus,
+    SessionRecord,
     SkillRecord,
     SkillSourceRecord,
+    UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
 )
@@ -39,6 +41,16 @@ INTERRUPTED = "Interrupted by server restart."
 @runtime_checkable
 class StorageBackend(Protocol):
     """Everything services persist. All methods are safe to call from the event loop."""
+
+    async def save_user(self, user: UserRecord) -> None: ...
+    async def get_user(self, user_id: str) -> UserRecord | None: ...
+    async def get_user_by_name(self, name: str) -> UserRecord | None: ...
+    async def list_users(self) -> list[UserRecord]: ...
+    async def add_session(self, session: SessionRecord) -> None: ...
+    async def get_session(self, token_hash: str) -> SessionRecord | None: ...
+    async def delete_session(self, token_hash: str) -> None: ...
+    async def delete_user_sessions(self, user_id: str) -> None: ...
+    async def delete_expired_sessions(self, now: datetime) -> None: ...
 
     def close(self) -> None:
         """Release connections. The backend is unusable afterwards."""
@@ -92,7 +104,14 @@ class StorageBackend(Protocol):
 
     async def checkpointed_run_ids(self) -> set[str]: ...
 
-    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent: ...
+    async def add_event(
+        self,
+        run_id: str,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        closes: RunStatus | None = None,
+    ) -> RunEvent: ...
 
     async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]: ...
 
