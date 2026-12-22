@@ -431,7 +431,7 @@ class ProjectEvent(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-SpecStatus = Literal["clarifying", "ready", "prototyping", "drafted"]
+SpecStatus = Literal["clarifying", "ready", "prototyping", "drafted", "approved"]
 
 
 class Question(BaseModel):
@@ -480,6 +480,10 @@ class SpecRecord(BaseModel):
     path: str | None = None
     body: str = ""
     version: int = 0
+    # Set by the owner's sign-off, for exactly the text they approved.
+    approved_hash: str | None = None
+    approved_by: str | None = None
+    approved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
     project_id: str = "default"

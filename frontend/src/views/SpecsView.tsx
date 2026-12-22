@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Spec, SpecQuestionRound } from "../api/types";
-import { routeHref } from "../hooks/useHashRoute";
+import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
 
@@ -10,6 +10,7 @@ const STATUS_LABEL: Record<string, string> = {
   ready: "No open questions",
   prototyping: "Prototype out for feedback",
   drafted: "Waiting for sign-off",
+  approved: "Approved",
 };
 
 /** Turn a request into an agreed specification before anyone builds it. */
@@ -189,6 +190,30 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
           onSave={(text) => act(() => api.editSpec(spec.id, text))}
         />
       )}
+      {spec.status === "drafted" && (
+        <SignOff
+          busy={busy}
+          onApprove={() => act(() => api.approveSpec(spec.id))}
+          onReject={(reason) => act(() => api.rejectSpec(spec.id, reason))}
+        />
+      )}
+      {spec.status === "approved" && (
+        <div className="form-actions">
+          <button
+            className="btn btn--primary"
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const run = await api.implementSpec(spec.id);
+                navigate(routeHref.run(run.id));
+              })
+            }
+          >
+            Start the work
+          </button>
+        </div>
+      )}
       {spec.status === "ready" && (
         <div className="form-actions">
           <button
@@ -222,6 +247,54 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
         </p>
       )}
     </section>
+  );
+}
+
+function SignOff({
+  busy,
+  onApprove,
+  onReject,
+}: {
+  busy: boolean;
+  onApprove: () => unknown;
+  onReject: (reason: string) => unknown;
+}) {
+  const [reason, setReason] = useState("");
+  return (
+    <div className="stack">
+      <div className="form-actions">
+        <button
+          className="btn btn--primary"
+          type="button"
+          disabled={busy}
+          onClick={() => void onApprove()}
+        >
+          Approve spec and plan
+        </button>
+      </div>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onReject(reason);
+        }}
+      >
+        <label className="field">
+          <span className="field__label">Or say what to change</span>
+          <input
+            className="input"
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </label>
+        <div className="form-actions">
+          <button className="btn" type="submit" disabled={busy}>
+            Send back
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

@@ -6,6 +6,8 @@ they are parsed into questions and never run.
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import re
 import uuid
 from pathlib import Path
@@ -17,7 +19,7 @@ from agentforge.agent.roles import extract_json
 from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
-from agentforge.gitops import commit_file
+from agentforge.gitops import commit_file, read_file
 from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import (
     DraftTask,
@@ -160,7 +162,7 @@ class SpecService:
     async def write_draft(self, spec_id: str) -> SpecRecord:
         """Have the product owner write the spec, and commit it to the repository."""
         spec = await self.get(spec_id)
-        if spec.status not in ("ready", "drafted"):
+        if spec.status not in ("ready", "drafted", "approved"):
             raise ConflictError("spec_not_ready", "Answer the open questions first.")
         reply = await self.ask(spec, DRAFT_PROMPT, document(spec))
         try:
@@ -179,12 +181,61 @@ class SpecService:
             raise ConflictError("no_draft", "Write the spec first.")
         return await self._commit(spec, content.rstrip() + "\n")
 
+    async def approve(self, spec_id: str) -> SpecRecord:
+        """The owner's yes, bound to the exact text in the repository."""
+        spec = await self.get(spec_id)
+        if spec.status != "drafted" or spec.path is None:
+            raise ConflictError("nothing_to_approve", "There is no spec waiting for sign-off.")
+        await self._require_unchanged(spec)
+        return await self._save(
+            spec,
+            status="approved",
+            approved_hash=digest(spec.body),
+            approved_by=actor_name(),
+            approved_at=utcnow(),
+        )
+
+    async def send_back(self, spec_id: str, reason: str) -> SpecRecord:
+        spec = await self.get(spec_id)
+        if spec.status != "drafted":
+            raise ConflictError("nothing_to_approve", "There is no spec waiting for sign-off.")
+        return await self._save(spec, status="ready", feedback=[*spec.feedback, reason])
+
+    async def require_approved(self, spec_id: str) -> SpecRecord:
+        """The gate: no work starts for a spec that isn't approved as it now reads."""
+        spec = await self.get(spec_id)
+        if spec.status != "approved":
+            raise ConflictError("spec_not_approved", "The owner has to approve the spec first.")
+        await self._require_unchanged(spec)
+        return spec
+
+    async def _require_unchanged(self, spec: SpecRecord) -> None:
+        """A file edited after it was written or approved reopens the sign-off."""
+        assert spec.path is not None
+        text = await asyncio.to_thread(read_file, Path(spec.workspace), spec.path)
+        if text is None:
+            raise ConflictError("spec_missing", "The spec file is gone from the repository.")
+        if text == spec.body:
+            return
+        await self._save(
+            spec, status="drafted", body=text, version=spec.version + 1, approved_hash=None
+        )
+        raise ConflictError("spec_changed", "The spec file changed. It needs sign-off again.")
+
     async def _commit(self, spec: SpecRecord, body: str, **changes: object) -> SpecRecord:
         path = spec.path or f"docs/specs/{spec.id[:8]}-{slug(spec.title)}.md"
         version = spec.version + 1
         await commit_file(Path(spec.workspace), path, body, f"spec: {spec.title} (v{version})")
         return await self._save(
-            spec, status="drafted", path=path, body=body, version=version, **changes
+            spec,
+            status="drafted",
+            path=path,
+            body=body,
+            version=version,
+            approved_hash=None,
+            approved_by=None,
+            approved_at=None,
+            **changes,
         )
 
     async def _interview(self, spec: SpecRecord) -> SpecRecord:
@@ -237,9 +288,13 @@ def document(spec: SpecRecord) -> str:
         lines += ["", "## Answered questions", ""]
         lines += [f"- **{question}** {answer}" for question, answer in answered]
     if spec.feedback:
-        lines += ["", "## Prototype feedback", ""]
+        lines += ["", "## Owner feedback", ""]
         lines += [f"- {text}" for text in spec.feedback]
     return "\n".join(lines) + "\n"
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def slug(title: str) -> str:

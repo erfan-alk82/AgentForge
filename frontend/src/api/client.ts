@@ -135,6 +135,10 @@ export const api = {
   writeSpec: (id: string) => request<Spec>(`/api/v1/specs/${id}/draft`, json("POST", {})),
   editSpec: (id: string, content: string) =>
     request<Spec>(`/api/v1/specs/${id}/content`, json("PUT", { content })),
+  approveSpec: (id: string) => request<Spec>(`/api/v1/specs/${id}/approve`, json("POST", {})),
+  rejectSpec: (id: string, reason: string) =>
+    request<Spec>(`/api/v1/specs/${id}/reject`, json("POST", { reason })),
+  implementSpec: (id: string) => request<Run>(`/api/v1/specs/${id}/implement`, json("POST", {})),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),
