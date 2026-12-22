@@ -34,6 +34,7 @@ _WRITE_ROLES = (
     ("/api/v1/integrations", "member"),
     ("/api/v1/runners", "member"),
     ("/api/v1/specs", "member"),
+    ("/api/v1/tasks", "member"),
     ("/api/v1/settings", "owner"),
 )
 # Any signed-in user; these check the project in their own path.

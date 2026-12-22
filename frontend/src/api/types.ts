@@ -820,3 +820,13 @@ export interface Spec {
   version?: number;
   approved_by?: string | null;
 }
+
+export interface ProjectTask {
+  id: string;
+  title: string;
+  detail: string;
+  status: "todo" | "in_progress" | "done";
+  depends_on: string[];
+  run_id: string | null;
+  ready: boolean;
+}

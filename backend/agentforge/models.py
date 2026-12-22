@@ -488,3 +488,28 @@ class SpecRecord(BaseModel):
     updated_at: datetime
     project_id: str = "default"
     created_by: str | None = None
+
+
+TaskStatus = Literal["todo", "in_progress", "done"]
+
+
+class TaskRecord(BaseModel):
+    """One piece of a project's work, small enough for one worker (ADR 0023)."""
+
+    id: str
+    title: str
+    detail: str = ""
+    spec_id: str
+    status: TaskStatus = "todo"
+    # Ids of tasks that must be done first.
+    depends_on: list[str] = Field(default_factory=list)
+    # Who it is meant for, and where it went.
+    agent_id: str | None = None
+    tier: ModelTier = "default"
+    runner_id: str | None = None
+    run_id: str | None = None
+    pr_url: str = ""
+    created_at: datetime
+    updated_at: datetime
+    project_id: str = "default"
+    created_by: str | None = None

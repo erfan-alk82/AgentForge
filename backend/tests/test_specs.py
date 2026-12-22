@@ -197,3 +197,24 @@ def test_no_work_starts_until_the_owner_approves_the_current_text(
 
     api.post(f"{url}/approve")
     assert api.post(f"{url}/implement").status_code == 201
+
+
+def test_only_unblocked_tasks_are_offered(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    spec = draft_spec(api, model, settings.default_workspace)
+    assert api.get("/api/v1/tasks").json() == []
+    api.post(f"/api/v1/specs/{spec['id']}/approve")
+
+    tasks = api.get("/api/v1/tasks").json()
+    assert [t["title"] for t in tasks] == ["Write the acceptance tests", "API", "UI"]
+    ready = api.get("/api/v1/tasks", params={"ready": True}).json()
+    assert [t["title"] for t in ready] == ["Write the acceptance tests"]
+    blocked = api.post(f"/api/v1/tasks/{tasks[1]['id']}/start")
+    assert blocked.json()["error"]["code"] == "task_not_ready"
+
+    api.patch(f"/api/v1/tasks/{tasks[0]['id']}", json={"done": True})
+    ready = api.get("/api/v1/tasks", params={"ready": True}).json()
+    assert [t["title"] for t in ready] == ["API"]
+    extra = {"spec_id": spec["id"], "title": "Docs", "depends_on": [tasks[1]["id"]]}
+    assert api.post("/api/v1/tasks", json=extra).json()["ready"] is False
