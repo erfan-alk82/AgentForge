@@ -121,6 +121,8 @@ export const api = {
     request<Me>("/api/v1/auth/login", json("POST", { name, password })),
   logout: () => request<void>("/api/v1/auth/logout", json("POST")),
 
+  shareProvider: (id: string, projectIds: string[]) =>
+    request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),
   projects: () => request<Project[]>("/api/v1/projects"),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),

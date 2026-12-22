@@ -34,6 +34,11 @@ export interface Provider {
   model: string;
   has_api_key: boolean;
   api_key_hint: string | null;
+  /** Users mode: whether you own this key, and whether your current project may use it. */
+  can_manage?: boolean;
+  can_share?: boolean;
+  shared_here?: boolean;
+  shared_projects?: string[];
   created_at: string;
   /** The user's own values, as saved. */
   overrides: ModelCapabilities;

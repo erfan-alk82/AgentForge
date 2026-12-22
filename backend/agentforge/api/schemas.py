@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from agentforge.agents_service import AgentInput
 from agentforge.approval_inbox import MAX_BATCH, InboxItem
+from agentforge.identity import current_project, may_change_owned, session_user
 from agentforge.models import (
     AgentRecord,
     AgentRole,
@@ -132,6 +133,10 @@ class CapabilitiesOut(ModelCapabilities):
         )
 
 
+class SharingIn(BaseModel):
+    project_ids: list[Annotated[str, StringConstraints(max_length=64)]] = Field(max_length=100)
+
+
 class ProviderOut(BaseModel):
     id: str
     name: str
@@ -146,12 +151,22 @@ class ProviderOut(BaseModel):
     capabilities: CapabilitiesOut
     limits: ProviderLimits
     fallback_provider_id: str | None
+    # Users mode: whose key this is to the caller, and whether this project may use it.
+    can_manage: bool = True
+    can_share: bool = False
+    shared_here: bool = False
+    shared_projects: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_record(cls, record: ProviderRecord) -> ProviderOut:
         key = record.api_key
         hint = f"…{key[-API_KEY_HINT_CHARS:]}" if key and len(key) > 8 else None
+        manage = may_change_owned(record.owner_id)
         return cls(
+            can_manage=manage,
+            can_share=manage and session_user() is not None,
+            shared_here=current_project() in record.shared_projects,
+            shared_projects=record.shared_projects if manage else [],
             id=record.id,
             name=record.name,
             kind=record.kind,

@@ -14,6 +14,12 @@ from agentforge.config import Settings
 from agentforge.storage import PostgresStorage, SqliteStorage
 
 
+@pytest.fixture(autouse=True)
+def secret_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One key for every storage a test opens; tests/test_secrets.py covers where keys live."""
+    monkeypatch.setenv("AGENTFORGE_SECRET_KEY", "test-only-" + "k" * 32)
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(

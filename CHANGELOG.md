@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).
 - API authentication: every route except the health check needs credentials. `local` mode uses a per-launch token the UI's own server attaches; `users` mode has accounts, sign-in sessions and `agentforge users` (#69, ADR 0016). **Scripts that call the API directly now need the token** from `<data dir>/auth-token`.
 - CI runs the backend tests on PostgreSQL 14 and 17 as well as SQLite, so a change that works on one database and breaks the other fails the build (#68).

@@ -15,9 +15,16 @@ from typing import Any
 import httpx
 
 from agentforge.errors import AppError
+from agentforge.identity import session_user
 from agentforge.storage_contract import StorageBackend
 
 SETTING_KEY = "github"
+
+
+def _setting_key() -> str:
+    """Each signed-in user connects their own account; local mode has one."""
+    user = session_user()
+    return SETTING_KEY if user is None else f"{SETTING_KEY}:{user.user_id}"
 DEFAULT_API = "https://api.github.com"
 API_VERSION = "2022-11-28"
 REQUEST_TIMEOUT_S = 30.0
@@ -104,7 +111,7 @@ class GitHubService:
         self._api_base = api_base.rstrip("/")
 
     async def status(self) -> dict[str, Any]:
-        stored = await self._storage.get_setting(SETTING_KEY)
+        stored = await self._storage.get_setting(_setting_key())
         if not stored:
             return {"connected": False, "login": None, "token_hint": None}
         return {
@@ -119,14 +126,14 @@ class GitHubService:
             user = await client.request("GET", "/user")
         except GitHubError as exc:
             raise AppError("github_auth", str(exc)) from exc
-        await self._storage.set_setting(SETTING_KEY, {"token": token, "login": user["login"]})
+        await self._storage.set_setting(_setting_key(), {"token": token, "login": user["login"]})
         return await self.status()
 
     async def disconnect(self) -> None:
-        await self._storage.set_setting(SETTING_KEY, None)
+        await self._storage.set_setting(_setting_key(), None)
 
     async def client(self) -> GitHubClient | None:
-        stored = await self._storage.get_setting(SETTING_KEY)
+        stored = await self._storage.get_setting(_setting_key())
         if not stored:
             return None
         return GitHubClient(self._http, stored["token"], self._api_base)

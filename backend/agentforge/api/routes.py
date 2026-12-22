@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from agentforge import __version__
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
+from agentforge.api.auth_routes import caller
 from agentforge.api.schemas import (
     AgentIn,
     AgentOut,
@@ -33,6 +34,7 @@ from agentforge.api.schemas import (
     RunCreate,
     RunEventOut,
     RunOut,
+    SharingIn,
     StatusResponse,
     TeamOut,
     ToolOut,
@@ -95,6 +97,15 @@ async def update_provider(
         provider_id, body.to_input(), clear_api_key=body.clear_api_key
     )
     return ProviderOut.from_record(record)
+
+
+@router.put("/api/v1/providers/{provider_id}/sharing", response_model=ProviderOut)
+async def share_provider(provider_id: str, body: SharingIn, services: ServicesDep) -> ProviderOut:
+    """Choose the projects that may use this key. Only its owner can."""
+    mine = {p.id for p, _ in await services.projects.list_for(caller())}
+    if not set(body.project_ids) <= mine:
+        raise AppError("invalid_project", "Share only with projects you are in.")
+    return ProviderOut.from_record(await services.providers.share(provider_id, body.project_ids))
 
 
 @router.delete("/api/v1/providers/{provider_id}", status_code=204)

@@ -23,6 +23,9 @@ _WRITE_ROLES = (
     ("/api/v1/memory", "member"),
     ("/api/v1/workflows", "member"),
     ("/api/v1/provider-health", "member"),
+    # Members keep their own keys; the services refuse to change anyone else's (ADR 0018).
+    ("/api/v1/providers", "member"),
+    ("/api/v1/integrations", "member"),
     ("/api/v1/settings", "owner"),
 )
 # Any signed-in user; these check the project in their own path.

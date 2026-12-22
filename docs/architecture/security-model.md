@@ -23,6 +23,7 @@ Primary assets:
 
 ## Required controls
 
+- Secrets are encrypted in the database with a key kept outside it ([ADR 0018](../decisions/0018-encrypted-secrets-and-per-user-keys.md)).
 - Project roles separate people's data, and changing requests are audited ([ADR 0017](../decisions/0017-projects-and-roles.md)). Roles are not an OS sandbox.
 - Authentication on every route except health ([ADR 0016](../decisions/0016-api-authentication.md)); `AGENTFORGE_AUTH=users` when other people can reach the server.
 - Strict input validation.

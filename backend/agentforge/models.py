@@ -100,6 +100,9 @@ class ProviderUsage(BaseModel):
 
 
 class ProviderRecord(BaseModel):
+    # The user whose key this is (users mode), and the projects they share it with.
+    owner_id: str | None = None
+    shared_projects: list[str] = Field(default_factory=list)
     id: str
     name: str
     kind: ProviderKind
