@@ -25,6 +25,8 @@ def _setting_key() -> str:
     """Each signed-in user connects their own account; local mode has one."""
     user = session_user()
     return SETTING_KEY if user is None else f"{SETTING_KEY}:{user.user_id}"
+
+
 DEFAULT_API = "https://api.github.com"
 API_VERSION = "2022-11-28"
 REQUEST_TIMEOUT_S = 30.0
