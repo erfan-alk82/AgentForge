@@ -130,7 +130,14 @@ class StorageBackend(Protocol):
 
     async def checkpointed_run_ids(self) -> set[str]: ...
 
-    async def add_event(self, run_id: str, event_type: str, data: dict[str, Any]) -> RunEvent: ...
+    async def add_event(
+        self,
+        run_id: str,
+        event_type: str,
+        data: dict[str, Any],
+        *,
+        closes: RunStatus | None = None,
+    ) -> RunEvent: ...
 
     async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]: ...
 
