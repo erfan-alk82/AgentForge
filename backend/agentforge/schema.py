@@ -247,6 +247,9 @@ CREATE TABLE IF NOT EXISTS specs (
     provider_id TEXT NOT NULL,
     status TEXT NOT NULL,
     rounds TEXT NOT NULL DEFAULT '[]',
+    prototype_branch TEXT,
+    prototype_run_id TEXT,
+    feedback TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     project_id TEXT NOT NULL DEFAULT 'default',
@@ -364,6 +367,9 @@ COLUMN_MIGRATIONS = (
     ("projects", "po_instructions", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "po_model_tier", "TEXT NOT NULL DEFAULT 'default'"),
     ("projects", "po_ask_level", "TEXT NOT NULL DEFAULT 'ask_when_unclear'"),
+    ("specs", "prototype_branch", "TEXT"),
+    ("specs", "prototype_run_id", "TEXT"),
+    ("specs", "feedback", "TEXT NOT NULL DEFAULT '[]'"),
 )
 
 _TYPES = {

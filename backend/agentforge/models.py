@@ -431,7 +431,7 @@ class ProjectEvent(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-SpecStatus = Literal["clarifying", "ready"]
+SpecStatus = Literal["clarifying", "ready", "prototyping"]
 
 
 class Question(BaseModel):
@@ -455,6 +455,10 @@ class SpecRecord(BaseModel):
     provider_id: str
     status: SpecStatus
     rounds: list[QuestionRound] = Field(default_factory=list)
+    # The throwaway branch and task while a prototype is out, and what the owner said.
+    prototype_branch: str | None = None
+    prototype_run_id: str | None = None
+    feedback: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     project_id: str = "default"

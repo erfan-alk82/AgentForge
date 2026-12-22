@@ -129,6 +129,9 @@ export const api = {
     request<Spec>("/api/v1/specs", json("POST", body)),
   answerSpec: (id: string, answers: string[]) =>
     request<Spec>(`/api/v1/specs/${id}/answers`, json("POST", { answers })),
+  prototypeSpec: (id: string) => request<Spec>(`/api/v1/specs/${id}/prototype`, json("POST", {})),
+  prototypeFeedback: (id: string, feedback: string) =>
+    request<Spec>(`/api/v1/specs/${id}/feedback`, json("POST", { feedback })),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -88,3 +91,45 @@ def test_an_unusable_reply_is_not_read_as_no_questions(api: TestClient, model: M
     response = api.post("/api/v1/specs", json={"request": "x", "provider_id": provider_id})
     assert response.status_code == 502
     assert api.get("/api/v1/specs").json() == []
+
+
+def git(workspace: Path, *args: str) -> str:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    done = subprocess.run(
+        ["git", *identity, "-C", str(workspace), *args], capture_output=True, text=True, check=True
+    )
+    return done.stdout
+
+
+def make_repository(workspace: Path) -> None:
+    workspace.mkdir(exist_ok=True)
+    git(workspace, "init", "-q")
+    (workspace / "README.md").write_text("hello", encoding="utf-8")
+    git(workspace, "add", "README.md")
+    git(workspace, "commit", "-q", "-m", "first")
+
+
+def test_a_prototype_is_built_apart_and_discarded_with_the_feedback_kept(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    make_repository(settings.default_workspace)
+    model.replies = [{"questions": []}]
+    spec = create_spec(api)
+
+    built = api.post(f"/api/v1/specs/{spec['id']}/prototype")
+    assert built.status_code == 200, built.text
+    assert built.json()["status"] == "prototyping"
+    assert "prototype/" in git(settings.default_workspace, "branch", "--list")
+
+    run_url = f"/api/v1/runs/{built.json()['prototype_run_id']}"
+    deadline = time.monotonic() + 10
+    while api.get(run_url).json()["status"] == "running" and time.monotonic() < deadline:
+        time.sleep(0.02)
+    url = f"/api/v1/specs/{spec['id']}/feedback"
+    done = api.post(url, json={"feedback": "Too many buttons."})
+
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "ready"
+    assert "Too many buttons." in done.json()["content"]
+    assert "prototype/" not in git(settings.default_workspace, "branch", "--list")
+    assert not (settings.data_dir / "prototypes" / spec["id"]).exists()

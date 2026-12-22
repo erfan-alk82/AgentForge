@@ -123,7 +123,7 @@ class Services:
             auth=AuthService(storage, settings),
             projects=ProjectService(storage),
             runner_hub=runner_hub,
-            specs=SpecService(storage, providers, agents),
+            specs=SpecService(storage, providers, agents, settings.data_dir),
         )
 
     async def startup(self) -> None:

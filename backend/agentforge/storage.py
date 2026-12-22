@@ -185,6 +185,7 @@ class SqlStorage:
     async def save_spec(self, spec: SpecRecord) -> None:
         values = spec.model_dump(mode="json")
         values["rounds"] = json.dumps(values["rounds"])
+        values["feedback"] = json.dumps(values["feedback"])
         values["created_at"] = spec.created_at.isoformat()
         values["updated_at"] = spec.updated_at.isoformat()
         await self._upsert("specs", values, ("id",), keep=("project_id", "created_by"))
@@ -1323,6 +1324,7 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
 def _spec_record(row: Row) -> SpecRecord:
     values = dict(row)
     values["rounds"] = json.loads(values["rounds"])
+    values["feedback"] = json.loads(values["feedback"])
     return SpecRecord(**values)
 
 
