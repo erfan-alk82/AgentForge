@@ -128,7 +128,14 @@ def test_daily_budget_carries_across_tasks(
     assert "b.test's daily token budget is used up (33 of 30 tokens today)" in third["error"]
     assert "tomorrow (UTC)" in third["error"]
     assert len(hosts) == 3
-    events = client.get(f"/api/v1/runs/{third['id']}/events.json").json()
+    url = f"/api/v1/runs/{third['id']}/events.json"
+    deadline = time.monotonic() + 5
+    # The status is saved a moment before the closing event.
+    while time.monotonic() < deadline:
+        events = client.get(url).json()
+        if any(e["type"] == "run.failed" for e in events):
+            break
+        time.sleep(0.02)
     assert [e["type"] for e in events if e["type"].startswith("run.")] == [
         "run.started",
         "run.failed",
