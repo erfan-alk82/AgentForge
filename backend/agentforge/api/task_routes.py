@@ -7,13 +7,16 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
+from agentforge.api.auth_routes import caller
 from agentforge.api.routes import create_run
 from agentforge.api.schemas import RunCreate
+from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import AgentRole, ModelTier, RunMode, TaskRecord
 from agentforge.services import Services, get_services
 
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
+LOCAL_HOLDER = "local"
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
@@ -30,6 +33,10 @@ class TaskUpdate(BaseModel):
     runner_id: str | None = Field(default=None, max_length=64)
     pr_url: str | None = Field(default=None, max_length=500, pattern=r"^(https://\S+)?$")
     done: bool | None = None
+
+
+class ClaimIn(BaseModel):
+    runner_id: str | None = Field(default=None, max_length=64)
 
 
 class TaskOut(TaskRecord):
@@ -71,8 +78,48 @@ async def update_task(task_id: str, body: TaskUpdate, services: ServicesDep) -> 
 @router.post("/api/v1/tasks/{task_id}/start", response_model=TaskOut)
 async def start_task(task_id: str, services: ServicesDep) -> TaskOut:
     """Give a ready task to a worker: a team run that follows the approved spec."""
-    task = await services.tracker.require_ready(task_id)
-    return await _out(services, await run_task(services, task))
+    current = await services.tracker.get(task_id)
+    holder = _holder(services, current.runner_id)
+    task = await services.tracker.claim(task_id, holder, start=True)
+    try:
+        started = await run_task(services, task)
+    except BaseException:
+        await services.tracker.release(task.model_copy(update={"run_id": None}))
+        raise
+    return await _out(services, started)
+
+
+@router.post("/api/v1/tasks/{task_id}/claim", response_model=TaskOut)
+async def claim_task(task_id: str, body: ClaimIn, services: ServicesDep) -> TaskOut:
+    """Hold a task for yourself or one of your runners. Call again to renew."""
+    holder = _holder(services, body.runner_id)
+    return await _out(services, await services.tracker.claim(task_id, holder))
+
+
+@router.post("/api/v1/tasks/{task_id}/release", response_model=TaskOut)
+async def release_task(task_id: str, services: ServicesDep) -> TaskOut:
+    """Give up your claim; a project owner can release anyone's."""
+    task = await services.tracker.get(task_id)
+    mine = {actor_name() or LOCAL_HOLDER}
+    mine |= {
+        _runner_label(runner.name, runner.id)
+        for runner in services.runner_hub.list(project_for_new_rows())
+        if runner.user_id == caller().user_id
+    }
+    if task.claimed_by not in mine:
+        await services.projects.require_role(caller(), project_for_new_rows(), "owner")
+    return await _out(services, await services.tracker.release(task))
+
+
+def _runner_label(name: str, runner_id: str) -> str:
+    return f"{name} ({runner_id[:6]})"
+
+
+def _holder(services: Services, runner_id: str | None) -> str:
+    if runner_id is None:
+        return actor_name() or LOCAL_HOLDER
+    device = services.runner_hub.require_mine(runner_id, caller().user_id, project_for_new_rows())
+    return _runner_label(device.name, device.id)
 
 
 async def run_task(services: Services, task: TaskRecord) -> TaskRecord:

@@ -274,6 +274,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     runner_id TEXT,
     run_id TEXT,
     pr_url TEXT NOT NULL DEFAULT '',
+    claimed_by TEXT,
+    lease_until TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     project_id TEXT NOT NULL DEFAULT 'default',
@@ -402,6 +404,8 @@ COLUMN_MIGRATIONS = (
     ("specs", "approved_hash", "TEXT"),
     ("specs", "approved_by", "TEXT"),
     ("specs", "approved_at", "TEXT"),
+    ("tasks", "claimed_by", "TEXT"),
+    ("tasks", "lease_until", "TEXT"),
 )
 
 _TYPES = {

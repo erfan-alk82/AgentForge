@@ -828,5 +828,6 @@ export interface ProjectTask {
   status: "todo" | "in_progress" | "done";
   depends_on: string[];
   run_id: string | null;
+  claimed_by?: string | null;
   ready: boolean;
 }

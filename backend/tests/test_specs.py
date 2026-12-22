@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 import time
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,8 @@ from fastapi.testclient import TestClient
 
 from agentforge.app import create_app
 from agentforge.config import Settings
+from agentforge.models import TaskRecord, utcnow
+from agentforge.storage import Storage
 
 QUESTIONS = {"questions": [{"text": "Who may delete?", "choices": ["Owners", "Anyone"]}]}
 
@@ -218,3 +222,43 @@ def test_only_unblocked_tasks_are_offered(
     assert [t["title"] for t in ready] == ["API"]
     extra = {"spec_id": spec["id"], "title": "Docs", "depends_on": [tasks[1]["id"]]}
     assert api.post("/api/v1/tasks", json=extra).json()["ready"] is False
+
+
+def test_of_two_racing_for_a_task_exactly_one_gets_it(tmp_path: Path) -> None:
+    async def race() -> tuple[list[bool], str | None]:
+        storage = Storage(tmp_path / "race.db")
+        try:
+            now = utcnow()
+            task = TaskRecord(id="t", title="t", spec_id="s", created_at=now, updated_at=now)
+            await storage.save_task(task)
+            until = now + timedelta(minutes=5)
+            won = await asyncio.gather(
+                storage.claim_task("t", "runner-a", until),
+                storage.claim_task("t", "runner-b", until),
+            )
+            # A later save from a stale copy must not undo the claim.
+            await storage.save_task(task)
+            held = await storage.get_task("t")
+            assert held is not None
+            return list(won), held.claimed_by
+        finally:
+            storage.close()
+
+    won, holder = asyncio.run(race())
+    assert sorted(won) == [False, True]
+    assert holder == ("runner-a" if won[0] else "runner-b")
+
+
+def test_a_lapsed_claim_can_be_taken_over(tmp_path: Path) -> None:
+    async def take() -> bool:
+        storage = Storage(tmp_path / "lapse.db")
+        try:
+            now = utcnow()
+            task = TaskRecord(id="t", title="t", spec_id="s", created_at=now, updated_at=now)
+            await storage.save_task(task)
+            await storage.claim_task("t", "gone", now - timedelta(seconds=1))
+            return await storage.claim_task("t", "next", now + timedelta(minutes=5))
+        finally:
+            storage.close()
+
+    assert asyncio.run(take())
