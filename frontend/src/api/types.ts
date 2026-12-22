@@ -746,6 +746,23 @@ export interface MemoryFilters {
   q?: string;
 }
 
+export type ProjectRole = "viewer" | "member" | "owner";
+
+export type Project = {
+  id: string;
+  name: string;
+  role: ProjectRole;
+  current: boolean;
+  created_at: string;
+};
+
+export type Member = {
+  project_id: string;
+  user_id: string;
+  name: string;
+  role: ProjectRole;
+};
+
 export type Me = {
   user_id: string;
   name: string;

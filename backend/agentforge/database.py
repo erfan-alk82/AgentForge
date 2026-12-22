@@ -70,12 +70,14 @@ class Database(ABC):
 
 
 def upsert(
-    table: str, values: Mapping[str, Any], key: Sequence[str]
+    table: str, values: Mapping[str, Any], key: Sequence[str], keep: Sequence[str] = ()
 ) -> tuple[str, tuple[Any, ...]]:
     """INSERT that replaces the row with the same key. Both backends take this form."""
     columns = list(values)
     marks = ", ".join("?" for _ in columns)
-    updates = ", ".join(f"{name} = excluded.{name}" for name in columns if name not in key)
+    # `keep` columns are written for a new row and left alone on an existing one.
+    fixed = {*key, *keep}
+    updates = ", ".join(f"{name} = excluded.{name}" for name in columns if name not in fixed)
     sql = (
         f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({marks})"
         f" ON CONFLICT ({', '.join(key)}) DO UPDATE SET {updates}"

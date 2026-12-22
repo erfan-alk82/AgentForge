@@ -18,6 +18,7 @@ from pathlib import Path
 
 from agentforge.agent.workspace import WorkspaceError, validate_workspace_root
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.identity import DEFAULT_PROJECT_ID, current_project, current_scope, scoped_key
 from agentforge.models import WorkspaceRecord, utcnow
 from agentforge.storage_contract import StorageBackend
 
@@ -68,13 +69,21 @@ class WorkspaceService:
 
     async def default(self) -> WorkspaceRecord:
         """The workspace used when a task names none: the user's choice, else the built-in one."""
-        chosen = await self._storage.get_setting(DEFAULT_SETTING)
+        chosen = await self._storage.get_setting(scoped_key(DEFAULT_SETTING))
         record = await self._storage.get_workspace(chosen) if isinstance(chosen, str) else None
-        return record or await self.ensure_default()
+        if record is not None:
+            return record
+        if current_project() in (None, DEFAULT_PROJECT_ID):
+            return await self.ensure_default()
+        # The built-in folder belongs to the default project; others use their own.
+        own = await self._storage.list_workspaces()
+        if not own:
+            raise AppError("no_workspace", "This project has no workspace yet.")
+        return own[0]
 
     async def set_default(self, workspace_id: str) -> WorkspaceRecord:
         record = await self.get(workspace_id)
-        await self._storage.set_setting(DEFAULT_SETTING, record.id)
+        await self._storage.set_setting(scoped_key(DEFAULT_SETTING), record.id)
         return record
 
     async def clone(
@@ -94,6 +103,7 @@ class WorkspaceService:
             raise ConflictError("folder_exists", f"{target} already exists.")
         if shutil.which("git") is None:
             raise AppError("git_missing", "Git is not installed on this computer.")
+        await self._check_no_overlap(target.resolve())
         url = f"https://github.com/{repo}.git"
         error = await asyncio.to_thread(_git_clone, url, target, git_env or {})
         if error:
@@ -110,6 +120,7 @@ class WorkspaceService:
         path = await self.resolve_path(raw_path, create=create_folder)
         if await self._storage.find_workspace_by_path(str(path)) is not None:
             raise ConflictError("workspace_exists", "That folder is already a workspace.")
+        await self._check_no_overlap(path)
         return await self._add(name, path)
 
     async def rename(self, workspace_id: str, name: str) -> WorkspaceRecord:
@@ -120,7 +131,8 @@ class WorkspaceService:
     async def delete(self, workspace_id: str) -> None:
         """Forget a workspace. Files on disk are never touched."""
         record = await self.get(workspace_id)
-        if record.id == (await self.default()).id:
+        in_default = current_project() in (None, DEFAULT_PROJECT_ID)
+        if in_default and record.id == (await self.default()).id:
             raise ConflictError("workspace_default", "The default workspace cannot be removed.")
         await self._storage.delete_workspace(workspace_id)
 
@@ -143,7 +155,9 @@ class WorkspaceService:
             return await self.resolve_path(record.path), record
         if raw_path:
             path = await self.resolve_path(raw_path)
-            return path, await self._storage.find_workspace_by_path(str(path))
+            record = await self._storage.find_workspace_by_path(str(path))
+            await self._check_may_use(path, record)
+            return path, record
         record = await self.default()
         return await self.resolve_path(record.path), record
 
@@ -151,6 +165,32 @@ class WorkspaceService:
         return await asyncio.to_thread(self._browse, raw_path)
 
     # -- internals ------------------------------------------------------------
+
+    async def _check_no_overlap(self, path: Path) -> None:
+        """Two projects never share files: no folder inside, or around, another project's."""
+        project = current_project()
+        for raw, owner in await self._storage.workspace_folders():
+            other = Path(raw)
+            overlaps = path.is_relative_to(other) or other.is_relative_to(path)
+            if project is not None and owner != project and overlaps:
+                raise ConflictError(
+                    "workspace_overlap", "That folder overlaps a workspace of another project."
+                )
+
+    async def _check_may_use(self, path: Path, record: WorkspaceRecord | None) -> None:
+        """A run's folder given as a path: administrators may name any that isn't another
+        project's; everyone else only a workspace of this project."""
+        scope = current_scope.get()
+        if scope is None:
+            return
+        mine = record is not None and await self._storage.get_workspace(record.id) is not None
+        if mine:
+            return
+        if not scope.is_admin:
+            raise AppError(
+                "workspace_required", "Choose a workspace of this project.", status_code=403
+            )
+        await self._check_no_overlap(path)
 
     async def _add(self, name: str, path: Path) -> WorkspaceRecord:
         record = WorkspaceRecord(

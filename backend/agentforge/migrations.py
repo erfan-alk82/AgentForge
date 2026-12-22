@@ -38,6 +38,7 @@ class Migration:
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline schema", schema.baseline),
     Migration(2, "users and sessions", schema.baseline),
+    Migration(3, "projects, roles and audit", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

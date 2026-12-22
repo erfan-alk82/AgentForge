@@ -170,7 +170,7 @@ class RunManager:
             if mode is RunMode.TEAM
             else [],
         )
-        await self._storage.add_run(run)
+        run = await self._storage.add_run(run)
         if mode is RunMode.TEAM:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation}

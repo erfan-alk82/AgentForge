@@ -8,6 +8,9 @@ import type {
   MemoryLinkKind,
   MemoryList,
   Me,
+  Member,
+  Project,
+  ProjectRole,
   MemoryStatus,
   Recalled,
   Budgets,
@@ -117,6 +120,14 @@ export const api = {
   login: (name: string, password: string) =>
     request<Me>("/api/v1/auth/login", json("POST", { name, password })),
   logout: () => request<void>("/api/v1/auth/logout", json("POST")),
+
+  projects: () => request<Project[]>("/api/v1/projects"),
+  createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
+  members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
+  setMember: (projectId: string, name: string, role: ProjectRole) =>
+    request<Member[]>(`/api/v1/projects/${projectId}/members`, json("PUT", { name, role })),
+  removeMember: (projectId: string, userId: string) =>
+    request<void>(`/api/v1/projects/${projectId}/members/${userId}`, json("DELETE")),
 
   listProviders: () => request<Provider[]>("/api/v1/providers"),
   createProvider: (input: ProviderInput) =>

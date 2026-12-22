@@ -224,6 +224,8 @@ class RunCreate(BaseModel):
 
 
 class RunOut(BaseModel):
+    project_id: str
+    created_by: str | None
     id: str
     task: str
     provider_id: str
@@ -265,6 +267,7 @@ class RunEventOut(BaseModel):
 
 
 class ApprovalOut(BaseModel):
+    decided_by: str | None
     id: str
     run_id: str
     tool: str

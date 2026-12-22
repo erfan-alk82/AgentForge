@@ -5,6 +5,7 @@ import { LoadError } from "../components/States";
 import type { Permissions } from "../api/types";
 import { AccountPanel } from "../components/AccountPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
+import { ProjectsPanel } from "../components/ProjectsPanel";
 import { useResource } from "../hooks/useResource";
 
 /** Defaults that apply to every new task unless the task customizes them. */
@@ -92,6 +93,8 @@ export function SettingsView() {
         </div>
         </div>
       </section>
+
+      <ProjectsPanel />
 
       <AccountPanel />
     </div>

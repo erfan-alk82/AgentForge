@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from agentforge.agent.graph import MAX_STAGES, topological_order
 from agentforge.agents_service import AgentService, Lineup
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.identity import scoped_key
 from agentforge.models import WorkflowEdge, WorkflowNode, WorkflowRecord, utcnow
 from agentforge.storage_contract import StorageBackend
 
@@ -60,7 +61,7 @@ class WorkflowService:
         created = await self.create(
             WorkflowInput(DEFAULT_NAME, "The classic team.", nodes, edges, delegation=True)
         )
-        await self._storage.set_setting(DEFAULT_SETTING, created.id)
+        await self._storage.set_setting(scoped_key(DEFAULT_SETTING), created.id)
 
     async def list(self) -> list[WorkflowRecord]:
         return await self._storage.list_workflows()
@@ -73,14 +74,14 @@ class WorkflowService:
 
     async def default_id(self) -> str | None:
         workflows = await self.list()
-        stored = await self._storage.get_setting(DEFAULT_SETTING)
+        stored = await self._storage.get_setting(scoped_key(DEFAULT_SETTING))
         if any(w.id == stored for w in workflows):
             return str(stored)
         return workflows[0].id if workflows else None
 
     async def set_default(self, workflow_id: str) -> None:
         await self.get(workflow_id)
-        await self._storage.set_setting(DEFAULT_SETTING, workflow_id)
+        await self._storage.set_setting(scoped_key(DEFAULT_SETTING), workflow_id)
 
     async def create(self, data: WorkflowInput) -> WorkflowRecord:
         await self._validate(data)
