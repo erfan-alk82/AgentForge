@@ -107,8 +107,6 @@ class Settings:
             auth_mode=env.get("AGENTFORGE_AUTH", defaults.auth_mode).strip().lower(),
             auth_token=env.get("AGENTFORGE_AUTH_TOKEN", "").strip(),
             auth_shared_dir=env.get("AGENTFORGE_AUTH_SHARED_DIR", "").strip(),
-            session_hours=max(
-                1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))
-            ),
+            session_hours=max(1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )
