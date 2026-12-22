@@ -182,11 +182,12 @@ async def _populate(path: Path) -> int:
             created_at=_at(0),
         )
         await storage.add_memory_edge(edge)
+        announced = len(await storage.list_project_events("default", 0))
     finally:
         storage.close()
     # provider, usage, run, 2 events, setting, skill, 3 versions, chat, message, workspace,
-    # 2 memory items, 2 history rows, 1 edge
-    return 1 + 1 + 1 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 2 + 1
+    # 2 memory items, 2 history rows, 1 edge, and the project events those changes announced
+    return 1 + 1 + 1 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 2 + 1 + announced
 
 
 @pytest.mark.anyio

@@ -80,6 +80,11 @@ def test_data_stays_in_its_project(server: Server) -> None:
     provider = server.call("max", "POST", "/api/v1/providers", json=PROVIDER).json()
     chat = server.call("max", "POST", "/api/v1/chats", json={"provider_id": provider["id"]}).json()
 
+    # A teammate's chat is private until the owner shares transcripts (ADR 0020).
+    assert server.call("vic", "GET", "/api/v1/chats").json() == []
+    share = {"share_transcripts": True}
+    url = f"/api/v1/projects/{server.project}"
+    assert server.call("olga", "PATCH", url, json=share).status_code == 200
     assert [c["id"] for c in server.call("vic", "GET", "/api/v1/chats").json()] == [chat["id"]]
     assert server.call("ada", "GET", "/api/v1/chats", project="default").json() == []
     other = server.call("ada", "GET", f"/api/v1/chats/{chat['id']}", project="default")
