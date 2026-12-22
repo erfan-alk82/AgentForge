@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS provider_usage (
     PRIMARY KEY (provider_id, day)
 );
 CREATE TABLE IF NOT EXISTS runs (
+    runner_id TEXT,
     project_id TEXT NOT NULL DEFAULT 'default',
     created_by TEXT,
     id TEXT PRIMARY KEY,
@@ -327,6 +328,7 @@ COLUMN_MIGRATIONS = (
     ("approvals", "decided_by", "TEXT"),
     ("providers", "owner_id", "TEXT"),
     ("providers", "shared_projects", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "runner_id", "TEXT"),
 )
 
 _TYPES = {

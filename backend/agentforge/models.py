@@ -118,6 +118,8 @@ class ProviderRecord(BaseModel):
 
 
 class RunRecord(BaseModel):
+    # The device whose folder the tools work in (ADR 0019); None: on the server.
+    runner_id: str | None = None
     project_id: str = "default"
     # Who started it (ADR 0017); None for runs from before users existed.
     created_by: str | None = None

@@ -403,12 +403,13 @@ class SqlStorage:
             update={"project_id": project_for_new_rows(), "created_by": actor_name()}
         )
         await self._run(
-            "INSERT INTO runs (project_id, created_by,"
+            "INSERT INTO runs (runner_id, project_id, created_by,"
             " id, task, provider_id, workspace, status, result, error,"
             " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
             " workflow_id, workflow_name, skills, files, permissions, edges)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
+                run.runner_id,
                 run.project_id,
                 run.created_by,
                 run.id,

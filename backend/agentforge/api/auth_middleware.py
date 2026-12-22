@@ -21,6 +21,8 @@ from agentforge.services import Services
 
 logger = logging.getLogger(__name__)
 
+# A runner proves itself with its own token, which these routes check (ADR 0019).
+RUNNER_PREFIX = "/api/v1/runner-agent"
 PROJECT_HEADER = "x-agentforge-project"
 # Event streams can't send headers, so the UI also keeps the choice in a cookie.
 PROJECT_COOKIE = "agentforge_project"
@@ -53,7 +55,9 @@ class AuthMiddleware:
             return
         if scope["type"] != "http":
             return  # No route speaks anything else; refuse rather than skip the check.
-        if (scope["method"], scope["path"]) in PUBLIC:
+        path = scope["path"]
+        runner_call = path == RUNNER_PREFIX or path.startswith(RUNNER_PREFIX + "/")
+        if runner_call or (scope["method"], path) in PUBLIC:
             await self.app(scope, receive, send)
             return
         connection = HTTPConnection(scope)
