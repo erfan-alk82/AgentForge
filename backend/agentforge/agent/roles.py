@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from agentforge.agent.checks import Checks
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
 from agentforge.models import Permissions
@@ -81,6 +82,8 @@ class Member:
     decisions: DecisionLookup | None = None
     warnings: WarningLookup | None = None
     on_rejected: RejectionHook | None = None
+    # The project's checks this member's changes have to pass.
+    checks: Checks | None = None
 
     def tools_for(self, role: str) -> tuple[Tool, ...]:
         if role in READ_ONLY_ROLES:

@@ -7,6 +7,7 @@ import { AccountPanel } from "../components/AccountPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { ModelTiersPanel } from "../components/ModelTiersPanel";
 import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
+import { ProjectChecksPanel } from "../components/ProjectChecksPanel";
 import { ProjectsPanel } from "../components/ProjectsPanel";
 import { useResource } from "../hooks/useResource";
 
@@ -99,6 +100,7 @@ export function SettingsView() {
       <ProjectsPanel />
       <ProductOwnerPanel />
       <ModelTiersPanel />
+      <ProjectChecksPanel />
 
       <AccountPanel />
     </div>

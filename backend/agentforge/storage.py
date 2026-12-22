@@ -406,6 +406,8 @@ class SqlStorage:
                 "po_model_tier": project.po_model_tier,
                 "po_ask_level": project.po_ask_level,
                 "tier_providers": json.dumps(project.tier_providers),
+                "test_command": project.test_command,
+                "lint_command": project.lint_command,
                 "created_at": project.created_at.isoformat(),
             },
             ("id",),

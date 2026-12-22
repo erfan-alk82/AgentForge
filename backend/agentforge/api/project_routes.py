@@ -40,6 +40,9 @@ class ProjectUpdate(BaseModel):
     po_ask_level: AskLevel | None = None
     # The whole tier -> provider map; a tier left out is no longer mapped.
     tier_providers: dict[TierName, str] | None = None
+    # Shell commands every change has to pass; empty removes the check.
+    test_command: str | None = Field(default=None, max_length=1000)
+    lint_command: str | None = Field(default=None, max_length=1000)
 
 
 class ProjectOut(BaseModel):
@@ -49,6 +52,8 @@ class ProjectOut(BaseModel):
     po_model_tier: ModelTier
     po_ask_level: AskLevel
     tier_providers: dict[str, str]
+    test_command: str
+    lint_command: str
     id: str
     name: str
     role: ProjectRole
@@ -97,6 +102,9 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
         for provider_id in body.tier_providers.values():
             await services.providers.get(provider_id)
         project = await services.projects.set_tiers(project_id, dict(body.tier_providers))
+    commands = body.model_dump(include={"test_command", "lint_command"}, exclude_none=True)
+    if commands:
+        project = await services.projects.set_checks(project_id, commands)
     return _project(project, "owner")
 
 

@@ -237,6 +237,8 @@ CREATE TABLE IF NOT EXISTS projects (
     po_model_tier TEXT NOT NULL DEFAULT 'default',
     po_ask_level TEXT NOT NULL DEFAULT 'ask_when_unclear',
     tier_providers TEXT NOT NULL DEFAULT '{}',
+    test_command TEXT NOT NULL DEFAULT '',
+    lint_command TEXT NOT NULL DEFAULT '',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -412,6 +414,8 @@ COLUMN_MIGRATIONS = (
     ("projects", "tier_providers", "TEXT NOT NULL DEFAULT '{}'"),
     ("agents", "tier", "TEXT NOT NULL DEFAULT 'default'"),
     ("tasks", "tier_reason", "TEXT NOT NULL DEFAULT ''"),
+    ("projects", "test_command", "TEXT NOT NULL DEFAULT ''"),
+    ("projects", "lint_command", "TEXT NOT NULL DEFAULT ''"),
 )
 
 _TYPES = {

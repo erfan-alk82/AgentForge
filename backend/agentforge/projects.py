@@ -146,6 +146,12 @@ class ProjectService:
         await self._storage.save_project(changed)
         return changed
 
+    async def set_checks(self, project_id: str, commands: dict[str, str]) -> ProjectRecord:
+        project = await self._require(project_id)
+        changed = project.model_copy(update={k: v.strip() for k, v in commands.items()})
+        await self._storage.save_project(changed)
+        return changed
+
     async def sees_transcript(self, run: RunRecord) -> bool:
         """Whether the caller reads the whole timeline of a task, or only its progress."""
         user = session_user()
