@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta
 
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import SpecRecord, TaskRecord, utcnow
 from agentforge.storage_contract import StorageBackend
+
+# Renewed while the task's run is alive; otherwise the claim lapses.
+LEASE = timedelta(minutes=10)
+
+
+def held(task: TaskRecord, now: datetime) -> bool:
+    return task.claimed_by is not None and task.lease_until is not None and task.lease_until > now
 
 
 class TaskTracker:
@@ -25,10 +33,18 @@ class TaskTracker:
         return await self._follow(task)
 
     async def ready_ids(self, tasks: list[TaskRecord]) -> set[str]:
-        """Unblocked tasks: nothing left to wait for, and an approved spec."""
-        done = {task.id for task in tasks if task.status == "done"}
+        """Tasks to offer: unblocked, with an approved spec and nobody holding them."""
+        now = utcnow()
+        return self._unblocked(tasks, await self._approved()) - {
+            task.id for task in tasks if held(task, now)
+        }
+
+    async def _approved(self) -> set[str]:
         specs = await self._storage.list_specs(limit=1000)
-        approved = {spec.id for spec in specs if spec.status == "approved"}
+        return {spec.id for spec in specs if spec.status == "approved"}
+
+    def _unblocked(self, tasks: list[TaskRecord], approved: set[str]) -> set[str]:
+        done = {task.id for task in tasks if task.status == "done"}
         return {
             task.id
             for task in tasks
@@ -53,7 +69,7 @@ class TaskTracker:
         for task in await self.list():
             if task.spec_id != spec.id:
                 continue
-            if task.status == "todo" and task.run_id is None:
+            if task.status == "todo" and task.run_id is None and task.claimed_by is None:
                 await self._storage.delete_task(task.id)
             else:
                 kept[task.title] = task.id
@@ -70,11 +86,22 @@ class TaskTracker:
         await self._storage.save_task(changed)
         return changed
 
-    async def require_ready(self, task_id: str) -> TaskRecord:
+    async def claim(self, task_id: str, holder: str, *, start: bool = False) -> TaskRecord:
+        """Take an unblocked task, or raise. Claiming your own again renews the lease."""
         task = await self.get(task_id)
-        if task.id not in await self.ready_ids(await self.list()):
-            raise ConflictError("task_not_ready", "This task is blocked or already taken.")
-        return task
+        if task.id not in self._unblocked(await self.list(), await self._approved()):
+            raise ConflictError("task_not_ready", "This task is blocked or already started.")
+        if not await self._storage.claim_task(task.id, holder, utcnow() + LEASE, start=start):
+            raise ConflictError("task_claimed", "Someone else holds this task.")
+        return await self.get(task_id)
+
+    async def release(self, task: TaskRecord) -> TaskRecord:
+        if task.status == "in_progress" and task.run_id is not None:
+            raise ConflictError("task_running", "Cancel the task's run first.")
+        if task.status == "in_progress":
+            await self.save(task, status="todo")
+        await self._storage.release_task(task.id)
+        return await self.get(task.id)
 
     async def _add(
         self, spec_id: str, title: str, detail: str, depends_on: list[str]
@@ -96,10 +123,18 @@ class TaskTracker:
 
     async def _follow(self, task: TaskRecord) -> TaskRecord:
         """A finished run finishes its task; a failed or lost one makes it available again."""
-        if task.status != "in_progress" or task.run_id is None:
+        if task.status != "in_progress":
             return task
+        now = utcnow()
+        if task.run_id is None:
+            # A start that never got as far as its run is freed when its claim lapses.
+            return task if held(task, now) else await self.save(task, status="todo")
         run = await self._storage.get_run(task.run_id)
         if run is not None and not run.status.is_terminal:
+            if task.lease_until is None or task.lease_until < now + LEASE / 2:
+                await self._storage.renew_task(task.id, now + LEASE)
             return task
         finished = run is not None and run.status.value == "completed"
-        return await self.save(task, status="done" if finished else "todo")
+        saved = await self.save(task, status="done" if finished else "todo", run_id=task.run_id)
+        await self._storage.release_task(task.id)
+        return saved.model_copy(update={"claimed_by": None, "lease_until": None})

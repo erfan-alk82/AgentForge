@@ -77,6 +77,7 @@ ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 logger = logging.getLogger(__name__)
 
 EVENT_ATTEMPTS = 5
+TASK_OPEN, TASK_STARTED = "todo", "in_progress"
 # Older ones are dropped: a client that far behind reloads everything anyway.
 PROJECT_EVENTS_KEPT = 5000
 
@@ -217,7 +218,11 @@ class SqlStorage:
         values["depends_on"] = json.dumps(values["depends_on"])
         values["created_at"] = task.created_at.isoformat()
         values["updated_at"] = task.updated_at.isoformat()
-        await self._upsert("tasks", values, ("id",), keep=("project_id", "created_by"))
+        if task.lease_until is not None:
+            values["lease_until"] = task.lease_until.isoformat()
+        # Claims change only through claim_task and release_task, which are atomic.
+        keep = ("project_id", "created_by", "claimed_by", "lease_until")
+        await self._upsert("tasks", values, ("id",), keep=keep)
         data = {"status": task.status}
         await self._announce("task.changed", task.id, task.project_id, data)
 
@@ -233,6 +238,42 @@ class SqlStorage:
             (*args, limit),
         )
         return [_task_record(row) for row in rows]
+
+    async def claim_task(
+        self, task_id: str, holder: str, until: datetime, *, start: bool = False
+    ) -> bool:
+        """Take a task that nobody else holds. Of any number racing, exactly one wins."""
+        mine, args = _mine()
+        status = TASK_STARTED if start else TASK_OPEN
+
+        def work(tx: Transaction) -> int:
+            now = utcnow().isoformat()
+            return tx.execute(
+                "UPDATE tasks SET claimed_by=?, lease_until=?, status=?, updated_at=?"
+                " WHERE id=? AND status=?"
+                " AND (claimed_by IS NULL OR claimed_by=? OR lease_until<?)" + mine,
+                (holder, until.isoformat(), status, now, task_id, TASK_OPEN, holder, now, *args),
+            ).rowcount
+
+        won = await self._transact(work) == 1
+        if won:
+            await self._announce("task.changed", task_id, project_for_new_rows())
+        return won
+
+    async def renew_task(self, task_id: str, until: datetime) -> None:
+        mine, args = _mine()
+        await self._run(
+            "UPDATE tasks SET lease_until=? WHERE id=? AND claimed_by IS NOT NULL" + mine,
+            (until.isoformat(), task_id, *args),
+        )
+
+    async def release_task(self, task_id: str) -> None:
+        mine, args = _mine()
+        await self._run(
+            "UPDATE tasks SET claimed_by=NULL, lease_until=NULL WHERE id=?" + mine,
+            (task_id, *args),
+        )
+        await self._announce("task.changed", task_id, project_for_new_rows())
 
     async def delete_task(self, task_id: str) -> None:
         mine, args = _mine()

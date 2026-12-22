@@ -8,7 +8,8 @@ import { useResource } from "../hooks/useResource";
 const COLUMNS: { title: string; of: (task: ProjectTask) => boolean }[] = [
   { title: "Ready", of: (task) => task.status === "todo" && task.ready },
   { title: "In progress", of: (task) => task.status === "in_progress" },
-  { title: "Blocked", of: (task) => task.status === "todo" && !task.ready },
+  { title: "Held", of: (task) => task.status === "todo" && !task.ready && !!task.claimed_by },
+  { title: "Blocked", of: (task) => task.status === "todo" && !task.ready && !task.claimed_by },
   { title: "Done", of: (task) => task.status === "done" },
 ];
 
@@ -22,11 +23,11 @@ export function TaskBoard() {
   const titles = new Map(list.map((task) => [task.id, task.title]));
   if (list.length === 0) return null;
 
-  const start = async (id: string) => {
+  const act = async (id: string, action: (taskId: string) => Promise<unknown>) => {
     setError(null);
     setBusy(id);
     try {
-      await api.startTask(id);
+      await action(id);
       await tasks.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -61,12 +62,27 @@ export function TaskBoard() {
                     </span>
                   )}{" "}
                   {task.run_id && <a href={routeHref.run(task.run_id)}>Open task</a>}
+                  {task.claimed_by && (
+                    <>
+                      <span className="field__hint">held by {task.claimed_by}</span>{" "}
+                      {task.status === "todo" && (
+                        <button
+                          className="btn"
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => void act(task.id, api.releaseTask)}
+                        >
+                          Release
+                        </button>
+                      )}
+                    </>
+                  )}
                   {task.status === "todo" && task.ready && (
                     <button
                       className="btn"
                       type="button"
                       disabled={busy !== null}
-                      onClick={() => void start(task.id)}
+                      onClick={() => void act(task.id, api.startTask)}
                     >
                       {busy === task.id ? "Starting…" : "Start"}
                     </button>

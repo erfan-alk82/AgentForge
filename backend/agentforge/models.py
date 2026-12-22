@@ -509,6 +509,9 @@ class TaskRecord(BaseModel):
     runner_id: str | None = None
     run_id: str | None = None
     pr_url: str = ""
+    # Who holds it, until when. A claim that isn't renewed lapses.
+    claimed_by: str | None = None
+    lease_until: datetime | None = None
     created_at: datetime
     updated_at: datetime
     project_id: str = "default"
