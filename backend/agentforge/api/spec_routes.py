@@ -31,12 +31,16 @@ class FeedbackIn(BaseModel):
     feedback: Text
 
 
+class ContentIn(BaseModel):
+    content: str = Field(min_length=1, max_length=100_000)
+
+
 class SpecOut(SpecRecord):
     content: str
 
 
 def _out(spec: SpecRecord) -> SpecOut:
-    return SpecOut(**spec.model_dump(), content=document(spec))
+    return SpecOut(**spec.model_dump(), content=spec.body or document(spec))
 
 
 @router.get("/api/v1/specs", response_model=list[SpecOut])
@@ -69,3 +73,13 @@ async def build_prototype(spec_id: str, services: ServicesDep) -> SpecOut:
 @router.post("/api/v1/specs/{spec_id}/feedback", response_model=SpecOut)
 async def prototype_feedback(spec_id: str, body: FeedbackIn, services: ServicesDep) -> SpecOut:
     return _out(await services.specs.finish_prototype(spec_id, body.feedback, services.runs))
+
+
+@router.post("/api/v1/specs/{spec_id}/draft", response_model=SpecOut)
+async def write_spec(spec_id: str, services: ServicesDep) -> SpecOut:
+    return _out(await services.specs.write_draft(spec_id))
+
+
+@router.put("/api/v1/specs/{spec_id}/content", response_model=SpecOut)
+async def edit_spec(spec_id: str, body: ContentIn, services: ServicesDep) -> SpecOut:
+    return _out(await services.specs.edit(spec_id, body.content))

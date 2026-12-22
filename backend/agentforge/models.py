@@ -431,7 +431,7 @@ class ProjectEvent(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
 
 
-SpecStatus = Literal["clarifying", "ready", "prototyping"]
+SpecStatus = Literal["clarifying", "ready", "prototyping", "drafted"]
 
 
 class Question(BaseModel):
@@ -443,6 +443,22 @@ class QuestionRound(BaseModel):
     questions: list[Question]
     # One per question once the owner has answered; empty until then.
     answers: list[str] = Field(default_factory=list)
+
+
+class DraftTask(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    detail: str = Field(default="", max_length=2000)
+    # Numbers (from 1) of earlier tasks that must be done first.
+    depends_on: list[int] = Field(default_factory=list, max_length=20)
+
+
+class SpecDraft(BaseModel):
+    goal: str = Field(min_length=1, max_length=2000)
+    non_goals: list[str] = Field(default_factory=list, max_length=20)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=30)
+    files: list[str] = Field(default_factory=list, max_length=50)
+    test_plan: str = Field(default="", max_length=4000)
+    tasks: list[DraftTask] = Field(min_length=1, max_length=20)
 
 
 class SpecRecord(BaseModel):
@@ -459,6 +475,11 @@ class SpecRecord(BaseModel):
     prototype_branch: str | None = None
     prototype_run_id: str | None = None
     feedback: list[str] = Field(default_factory=list)
+    # The committed specification: its plan, path in the repository, text and version.
+    draft: SpecDraft | None = None
+    path: str | None = None
+    body: str = ""
+    version: int = 0
     created_at: datetime
     updated_at: datetime
     project_id: str = "default"

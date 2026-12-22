@@ -250,6 +250,10 @@ CREATE TABLE IF NOT EXISTS specs (
     prototype_branch TEXT,
     prototype_run_id TEXT,
     feedback TEXT NOT NULL DEFAULT '[]',
+    draft TEXT,
+    path TEXT,
+    body TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     project_id TEXT NOT NULL DEFAULT 'default',
@@ -370,6 +374,10 @@ COLUMN_MIGRATIONS = (
     ("specs", "prototype_branch", "TEXT"),
     ("specs", "prototype_run_id", "TEXT"),
     ("specs", "feedback", "TEXT NOT NULL DEFAULT '[]'"),
+    ("specs", "draft", "TEXT"),
+    ("specs", "path", "TEXT"),
+    ("specs", "body", "TEXT NOT NULL DEFAULT ''"),
+    ("specs", "version", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _TYPES = {

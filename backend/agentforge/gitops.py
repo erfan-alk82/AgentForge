@@ -35,3 +35,34 @@ def _git(root: Path, args: tuple[str, ...]) -> str:
         detail = (done.stderr.strip().splitlines() or ["unknown error"])[-1]
         raise AppError("git_failed", f"git {args[0]} failed: {detail[:300]}")
     return done.stdout.strip()
+
+
+async def commit_file(root: Path, relative: str, content: str, message: str) -> None:
+    """Write one file in the repository and commit only that file."""
+    await git(root, "rev-parse", "--is-inside-work-tree")
+    await asyncio.to_thread(_write_inside, root, relative, content)
+    await git(root, "add", "--", relative)
+    if not await git(root, "status", "--porcelain", "--", relative):
+        return  # unchanged, so there is nothing to commit
+    identity: tuple[str, ...] = ()
+    try:
+        await git(root, "config", "user.email")
+    except AppError:
+        identity = ("-c", "user.name=AgentForge", "-c", "user.email=agentforge@localhost")
+    await git(root, *identity, "commit", "-q", "-m", message, "--", relative)
+
+
+def _write_inside(root: Path, relative: str, content: str) -> None:
+    target = root / relative
+    # A symlink in the repository must not carry the write outside the workspace.
+    if target.is_symlink() or not target.resolve().is_relative_to(root.resolve()):
+        raise AppError("unsafe_path", "The spec file would be written outside the workspace.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8", newline="\n")
+
+
+def read_file(root: Path, relative: str) -> str | None:
+    target = root / relative
+    if target.is_symlink() or not target.is_file():
+        return None
+    return target.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
