@@ -22,7 +22,9 @@ def _provider(client: TestClient, name: str) -> str:
 
 
 def _agent(client: TestClient, tier: str) -> dict[str, Any]:
-    created = client.post("/api/v1/agents", json={"name": "Tiered", "role": "agent", "tier": tier})
+    created = client.post(
+        "/api/v1/agents", json={"name": "Tiered", "role": "executor", "tier": tier}
+    )
     assert created.status_code == 201, created.text
     return created.json()
 
@@ -54,7 +56,8 @@ def test_the_mapping_alone_changes_which_model_serves_a_tier(client: TestClient)
 
     _map(client, {"economy": second})
     assert _run(client, agent["id"], default)["provider_id"] == second
-    assert client.get("/api/v1/agents").json()[-1]["tier"] == "economy"
+    saved = {a["id"]: a for a in client.get("/api/v1/agents").json()}
+    assert saved[agent["id"]]["tier"] == "economy"
 
 
 def test_a_tier_cannot_point_at_an_unknown_provider(client: TestClient) -> None:
