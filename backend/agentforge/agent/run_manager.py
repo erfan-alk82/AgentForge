@@ -651,24 +651,25 @@ class RunManager:
         self._pending[approval.id] = future
         # Parallel branches can wait on several approvals at once (graph.py).
         self._waiting[run_id] += 1
-        # Status first: whoever sees the approval must also see the task waiting for it.
-        await self._storage.update_run_status(run_id, RunStatus.AWAITING_APPROVAL)
-        await self._storage.add_approval(approval)
-        await self.emit(
-            run_id,
-            "approval.requested",
-            {
-                "approval_id": approval.id,
-                "call_id": call.id,
-                "tool": call.name,
-                "arguments": call.arguments,
-                # Which agent asks (role, node, name), so queued approvals stay clear.
-                **dict(acting_agent.get()),
-            },
-        )
+        saving = asyncio.ensure_future(self._storage.add_approval(approval))
         try:
+            await asyncio.shield(saving)
+            await self.emit(
+                run_id,
+                "approval.requested",
+                {
+                    "approval_id": approval.id,
+                    "call_id": call.id,
+                    "tool": call.name,
+                    "arguments": call.arguments,
+                    # Which agent asks (role, node, name), so queued approvals stay clear.
+                    **dict(acting_agent.get()),
+                },
+            )
             decision = await future
         except asyncio.CancelledError:
+            # A cancel must not leave the question open, even while it is being saved.
+            await asyncio.wait([saving])
             await self._storage.decide_approval(approval.id, ApprovalStatus.EXPIRED)
             await self.emit(run_id, "approval.expired", {"approval_id": approval.id})
             raise
