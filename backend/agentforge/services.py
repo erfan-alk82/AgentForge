@@ -25,6 +25,7 @@ from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.runners import RunnerHub
 from agentforge.skills_service import SkillService
+from agentforge.specs import SpecService
 from agentforge.storage import open_storage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
 from agentforge.workflow_service import WorkflowService
@@ -56,6 +57,7 @@ class Services:
     auth: AuthService
     projects: ProjectService
     runner_hub: RunnerHub
+    specs: SpecService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -121,6 +123,7 @@ class Services:
             auth=AuthService(storage, settings),
             projects=ProjectService(storage),
             runner_hub=runner_hub,
+            specs=SpecService(storage, providers, agents),
         )
 
     async def startup(self) -> None:

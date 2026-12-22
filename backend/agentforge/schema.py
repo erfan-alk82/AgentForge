@@ -239,6 +239,19 @@ CREATE TABLE IF NOT EXISTS projects (
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS specs (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    request TEXT NOT NULL,
+    workspace TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    rounds TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    project_id TEXT NOT NULL DEFAULT 'default',
+    created_by TEXT
+);
 CREATE TABLE IF NOT EXISTS project_events (
     project_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -300,6 +313,7 @@ DATA_TABLES = (
     "projects",
     "project_members",
     "project_events",
+    "specs",
     "audit_log",
 )
 # Tables whose id counts up by itself: after copying rows with their ids, the counter must

@@ -11,6 +11,7 @@ export type Route =
   | { name: "memory" }
   | { name: "settings" }
   | { name: "approvals" }
+  | { name: "specs" }
   | { name: "chat"; chatId: string | null }
   | { name: "run"; runId: string };
 
@@ -27,6 +28,7 @@ export function parseHash(hash: string): Route {
   if (path === "/memory") return { name: "memory" };
   if (path === "/settings") return { name: "settings" };
   if (path === "/approvals") return { name: "approvals" };
+  if (path === "/specs") return { name: "specs" };
   if (path === "/chat") return { name: "chat", chatId: null };
   const chatMatch = /^\/chat\/([\w-]+)$/.exec(path);
   if (chatMatch) return { name: "chat", chatId: chatMatch[1] };
@@ -44,6 +46,7 @@ export const routeHref = {
   memory: "#/memory",
   settings: "#/settings",
   approvals: "#/approvals",
+  specs: "#/specs",
   chat: (id?: string) => (id ? `#/chat/${id}` : "#/chat"),
   run: (id: string) => `#/runs/${id}`,
 };

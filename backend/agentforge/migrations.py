@@ -43,6 +43,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(5, "runs on device runners", schema.baseline),
     Migration(6, "project events and shared transcripts", schema.baseline),
     Migration(7, "product owner per project", schema.baseline),
+    Migration(8, "specifications and clarification rounds", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

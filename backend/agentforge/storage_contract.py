@@ -29,6 +29,7 @@ from agentforge.models import (
     SessionRecord,
     SkillRecord,
     SkillSourceRecord,
+    SpecRecord,
     UserRecord,
     WorkflowRecord,
     WorkspaceRecord,
@@ -71,6 +72,11 @@ class StorageBackend(Protocol):
         self, project_id: str, after_seq: int, limit: int = 500
     ) -> list[ProjectEvent]: ...
     async def last_project_seq(self, project_id: str) -> int: ...
+
+    # specifications
+    async def save_spec(self, spec: SpecRecord) -> None: ...
+    async def get_spec(self, spec_id: str) -> SpecRecord | None: ...
+    async def list_specs(self, limit: int = 100) -> list[SpecRecord]: ...
 
     def close(self) -> None:
         """Release connections. The backend is unusable afterwards."""
