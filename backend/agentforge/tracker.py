@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.gitops import git
 from agentforge.identity import actor_name, project_for_new_rows
-from agentforge.models import SpecRecord, TaskRecord, utcnow
+from agentforge.models import ModelTier, SpecRecord, TaskRecord, utcnow
+from agentforge.routing import route
 from agentforge.storage_contract import StorageBackend
 
 
@@ -17,6 +20,13 @@ LEASE = timedelta(minutes=10)
 
 def held(task: TaskRecord, now: datetime) -> bool:
     return task.claimed_by is not None and task.lease_until is not None and task.lease_until > now
+
+
+async def _repository_files(workspace: str) -> list[str]:
+    try:
+        return (await git(Path(workspace), "ls-files")).splitlines()
+    except AppError:
+        return []  # Without a listing, a file simply counts as untested.
 
 
 class TaskTracker:
@@ -74,13 +84,17 @@ class TaskTracker:
                 await self._storage.delete_task(task.id)
             else:
                 kept[task.title] = task.id
+        repository = await _repository_files(spec.workspace)
         ids: list[str] = []
         for planned in spec.draft.tasks:
             if planned.title in kept:
                 ids.append(kept[planned.title])
                 continue
             after = [ids[n - 1] for n in planned.depends_on if 0 < n <= len(ids)]
-            ids.append((await self._add(spec.id, planned.title, planned.detail, after)).id)
+            added = await self._add(
+                spec.id, planned.title, planned.detail, after, route(planned.files, repository)
+            )
+            ids.append(added.id)
 
     async def save(self, task: TaskRecord, **changes: object) -> TaskRecord:
         changed = task.model_copy(update={**changes, "updated_at": utcnow()})
@@ -105,7 +119,12 @@ class TaskTracker:
         return await self.get(task.id)
 
     async def _add(
-        self, spec_id: str, title: str, detail: str, depends_on: list[str]
+        self,
+        spec_id: str,
+        title: str,
+        detail: str,
+        depends_on: list[str],
+        routed: tuple[ModelTier, str] = ("default", ""),
     ) -> TaskRecord:
         now = utcnow()
         task = TaskRecord(
@@ -114,6 +133,8 @@ class TaskTracker:
             detail=detail,
             spec_id=spec_id,
             depends_on=depends_on,
+            tier=routed[0],
+            tier_reason=routed[1],
             created_at=now,
             updated_at=now,
             project_id=project_for_new_rows(),

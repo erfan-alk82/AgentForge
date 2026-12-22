@@ -14,3 +14,9 @@ REQUIREMENTS: dict[ModelTier, ModelRequirements] = {
     "mid": ModelRequirements(tool_calling=True),
     "strong": ModelRequirements(tool_calling=True, min_context=128_000),
 }
+
+
+def from_tier_down(tier: ModelTier) -> list[ModelTier]:
+    """The tier and then each cheaper one."""
+    ordered = list(REQUIREMENTS)
+    return ordered[: ordered.index(tier) + 1][::-1]

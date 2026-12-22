@@ -273,6 +273,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     depends_on TEXT NOT NULL DEFAULT '[]',
     agent_id TEXT,
     tier TEXT NOT NULL DEFAULT 'default',
+    tier_reason TEXT NOT NULL DEFAULT '',
     runner_id TEXT,
     run_id TEXT,
     pr_url TEXT NOT NULL DEFAULT '',
@@ -410,6 +411,7 @@ COLUMN_MIGRATIONS = (
     ("tasks", "lease_until", "TEXT"),
     ("projects", "tier_providers", "TEXT NOT NULL DEFAULT '{}'"),
     ("agents", "tier", "TEXT NOT NULL DEFAULT 'default'"),
+    ("tasks", "tier_reason", "TEXT NOT NULL DEFAULT ''"),
 )
 
 _TYPES = {

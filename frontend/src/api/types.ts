@@ -832,6 +832,9 @@ export interface ProjectTask {
   detail: string;
   status: "todo" | "in_progress" | "done";
   depends_on: string[];
+  tier?: ModelTier;
+  /** Why the task has that tier. */
+  tier_reason?: string;
   run_id: string | null;
   claimed_by?: string | null;
   ready: boolean;

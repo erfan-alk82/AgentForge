@@ -456,6 +456,8 @@ class DraftTask(BaseModel):
     detail: str = Field(default="", max_length=2000)
     # Numbers (from 1) of earlier tasks that must be done first.
     depends_on: list[int] = Field(default_factory=list, max_length=20)
+    # What it is expected to change; decides its model tier (ADR 0025).
+    files: list[str] = Field(default_factory=list, max_length=50)
 
 
 class SpecDraft(BaseModel):
@@ -512,6 +514,8 @@ class TaskRecord(BaseModel):
     # Who it is meant for, and where it went.
     agent_id: str | None = None
     tier: ModelTier = "default"
+    # Why it has that tier.
+    tier_reason: str = ""
     runner_id: str | None = None
     run_id: str | None = None
     pr_url: str = ""

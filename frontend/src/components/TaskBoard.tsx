@@ -56,6 +56,11 @@ export function TaskBoard() {
               {rows.map((task) => (
                 <li key={task.id}>
                   <strong>{task.title}</strong>{" "}
+                  {task.tier && task.tier !== "default" && (
+                    <span className="field__hint">
+                      {task.tier} tier{task.tier_reason ? `: ${task.tier_reason}` : ""}
+                    </span>
+                  )}{" "}
                   {task.status === "todo" && !task.ready && task.depends_on.length > 0 && (
                     <span className="field__hint">
                       after {task.depends_on.map((id) => titles.get(id) ?? "another task").join(", ")}
