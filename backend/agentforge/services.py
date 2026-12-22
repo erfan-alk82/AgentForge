@@ -19,8 +19,8 @@ from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
 from agentforge.packages_service import PackageService
-from agentforge.provider_health import HealthMonitor
 from agentforge.projects import ProjectService
+from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
 from agentforge.storage import open_storage
