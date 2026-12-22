@@ -649,7 +649,10 @@ class SqlStorage:
                     if attempt >= EVENT_ATTEMPTS:
                         raise
 
-        return await asyncio.to_thread(insert)
+        event = await asyncio.to_thread(insert)
+        if closes is not None:
+            await self._announce_run("run.changed", run_id, run_id, closes.value)
+        return event
 
     async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]:
         rows = await self._run(
