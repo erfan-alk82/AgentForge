@@ -17,8 +17,6 @@ from agentforge.models import (
     AgentRecord,
     AgentRole,
     AskLevel,
-    ModelRequirements,
-    ModelTier,
     ProjectRecord,
 )
 
@@ -26,11 +24,6 @@ from agentforge.models import (
 JOB_PREFIX = "Product owner:"
 INTAKE, ACCEPT = "po-intake", "po-accept"
 
-_TIERS: dict[ModelTier, ModelRequirements] = {
-    "local": ModelRequirements(local_only=True),
-    "economy": ModelRequirements(max_input_price=1.0),
-    "strong": ModelRequirements(tool_calling=True, min_context=128_000),
-}
 _ASKING: dict[AskLevel, str] = {
     "ask_first": "Keep the plan small and state your assumptions. Every change waits for "
     "the owner's approval.",
@@ -66,11 +59,9 @@ async def lead(
 
     async def stage(role: AgentRole, job: str, node_id: str | None) -> Assignment:
         leader = _as_leader(owner, role)
-        requirements = _TIERS.get(project.po_model_tier)
-        if requirements is not None:
-            leader = leader.model_copy(update={"provider_id": None, "requirements": requirements})
+        tier = None if project.po_model_tier == "default" else project.po_model_tier
         return await agents.assign(
-            role.value, leader, default_provider_id, node_id=node_id, job=job
+            role.value, leader, default_provider_id, node_id=node_id, job=job, tier=tier
         )
 
     if lineup.workflow_id is None:

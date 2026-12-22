@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
 from agentforge.api.auth_routes import caller
-from agentforge.api.routes import create_run
+from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
 from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import AgentRole, ModelTier, RunMode, TaskRecord
@@ -137,5 +137,5 @@ async def run_task(services: Services, task: TaskRecord) -> TaskRecord:
         team=team,
         runner_id=task.runner_id,
     )
-    run = await create_run(body, services)
+    run = await start_run(body, services, tier=task.tier)
     return await services.tracker.save(task, status="in_progress", run_id=run.id)

@@ -208,6 +208,7 @@ class AgentRecord(BaseModel):
     params: ModelParams = Field(default_factory=ModelParams)
     # Providers to try, in order, when the agent's own provider can't answer (quota.py).
     fallback_provider_ids: list[str] = Field(default_factory=list)
+    tier: ModelTier = "default"
 
 
 class RunAgent(BaseModel):
@@ -384,7 +385,10 @@ class SessionRecord(BaseModel):
 ProjectRole = Literal["viewer", "member", "owner"]
 
 
-ModelTier = Literal["default", "local", "economy", "strong"]
+# A tier names how much model a job needs. Which provider serves it is project
+# configuration (ADR 0024), so agents and specs never name a model.
+TierName = Literal["local", "economy", "mid", "strong"]
+ModelTier = Literal["default", "local", "economy", "mid", "strong"]
 AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
 
 
@@ -399,6 +403,8 @@ class ProjectRecord(BaseModel):
     po_instructions: str = ""
     po_model_tier: ModelTier = "default"
     po_ask_level: AskLevel = "ask_when_unclear"
+    # Which provider serves each model tier here (ADR 0024).
+    tier_providers: dict[str, str] = Field(default_factory=dict)
 
 
 class MemberRecord(BaseModel):

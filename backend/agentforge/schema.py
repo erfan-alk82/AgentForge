@@ -98,7 +98,8 @@ CREATE TABLE IF NOT EXISTS agents (
     skills TEXT NOT NULL DEFAULT '[]',
     requirements TEXT NOT NULL DEFAULT '{}',
     params TEXT NOT NULL DEFAULT '{}',
-    fallback_provider_ids TEXT NOT NULL DEFAULT '[]'
+    fallback_provider_ids TEXT NOT NULL DEFAULT '[]',
+    tier TEXT NOT NULL DEFAULT 'default'
 );
 CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY,
@@ -235,6 +236,7 @@ CREATE TABLE IF NOT EXISTS projects (
     po_instructions TEXT NOT NULL DEFAULT '',
     po_model_tier TEXT NOT NULL DEFAULT 'default',
     po_ask_level TEXT NOT NULL DEFAULT 'ask_when_unclear',
+    tier_providers TEXT NOT NULL DEFAULT '{}',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -406,6 +408,8 @@ COLUMN_MIGRATIONS = (
     ("specs", "approved_at", "TEXT"),
     ("tasks", "claimed_by", "TEXT"),
     ("tasks", "lease_until", "TEXT"),
+    ("projects", "tier_providers", "TEXT NOT NULL DEFAULT '{}'"),
+    ("agents", "tier", "TEXT NOT NULL DEFAULT 'default'"),
 )
 
 _TYPES = {

@@ -18,6 +18,7 @@ from agentforge.models import (
     ModelTier,
     ProjectRecord,
     ProjectRole,
+    TierName,
 )
 from agentforge.services import Services, get_services
 
@@ -37,6 +38,8 @@ class ProjectUpdate(BaseModel):
     po_instructions: str | None = Field(default=None, max_length=4000)
     po_model_tier: ModelTier | None = None
     po_ask_level: AskLevel | None = None
+    # The whole tier -> provider map; a tier left out is no longer mapped.
+    tier_providers: dict[TierName, str] | None = None
 
 
 class ProjectOut(BaseModel):
@@ -45,6 +48,7 @@ class ProjectOut(BaseModel):
     po_instructions: str
     po_model_tier: ModelTier
     po_ask_level: AskLevel
+    tier_providers: dict[str, str]
     id: str
     name: str
     role: ProjectRole
@@ -89,6 +93,10 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
     }
     if owner_settings:
         project = await services.projects.set_product_owner(project_id, owner_settings)
+    if body.tier_providers is not None:
+        for provider_id in body.tier_providers.values():
+            await services.providers.get(provider_id)
+        project = await services.projects.set_tiers(project_id, dict(body.tier_providers))
     return _project(project, "owner")
 
 
