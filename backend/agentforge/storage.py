@@ -647,19 +647,33 @@ class SqlStorage:
     # -- approvals ---------------------------------------------------------
 
     async def add_approval(self, approval: ApprovalRecord) -> ApprovalRecord:
-        await self._run(
-            "INSERT INTO approvals (id, run_id, tool, arguments, status, created_at, decided_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                approval.id,
-                approval.run_id,
-                approval.tool,
-                json.dumps(approval.arguments),
-                approval.status.value,
-                approval.created_at.isoformat(),
-                None,
-            ),
-        )
+        """Save the question and mark its task as waiting, in one step for every reader."""
+
+        def work(tx: Transaction) -> None:
+            tx.execute(
+                "INSERT INTO approvals (id, run_id, tool, arguments, status, created_at,"
+                " decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    approval.id,
+                    approval.run_id,
+                    approval.tool,
+                    json.dumps(approval.arguments),
+                    approval.status.value,
+                    approval.created_at.isoformat(),
+                    None,
+                ),
+            )
+            tx.execute(
+                "UPDATE runs SET status=?, updated_at=? WHERE id=? AND status=?",
+                (
+                    RunStatus.AWAITING_APPROVAL.value,
+                    utcnow().isoformat(),
+                    approval.run_id,
+                    RunStatus.RUNNING.value,
+                ),
+            )
+
+        await self._transact(work)
         await self._announce_run(
             "approval.requested", approval.id, approval.run_id, approval.status.value
         )
