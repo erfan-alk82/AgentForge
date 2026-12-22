@@ -13,7 +13,6 @@ from agentforge.models import ModelTier, SpecRecord, TaskRecord, utcnow
 from agentforge.routing import route
 from agentforge.storage_contract import StorageBackend
 
-
 # Renewed while the task's run is alive; otherwise the claim lapses.
 LEASE = timedelta(minutes=10)
 
