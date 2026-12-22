@@ -231,6 +231,10 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS projects (
     share_transcripts INTEGER NOT NULL DEFAULT 0,
+    product_owner_agent_id TEXT,
+    po_instructions TEXT NOT NULL DEFAULT '',
+    po_model_tier TEXT NOT NULL DEFAULT 'default',
+    po_ask_level TEXT NOT NULL DEFAULT 'ask_when_unclear',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -342,6 +346,10 @@ COLUMN_MIGRATIONS = (
     ("providers", "shared_projects", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "runner_id", "TEXT"),
     ("projects", "share_transcripts", "INTEGER NOT NULL DEFAULT 0"),
+    ("projects", "product_owner_agent_id", "TEXT"),
+    ("projects", "po_instructions", "TEXT NOT NULL DEFAULT ''"),
+    ("projects", "po_model_tier", "TEXT NOT NULL DEFAULT 'default'"),
+    ("projects", "po_ask_level", "TEXT NOT NULL DEFAULT 'ask_when_unclear'"),
 )
 
 _TYPES = {

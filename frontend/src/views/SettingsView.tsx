@@ -5,6 +5,7 @@ import { LoadError } from "../components/States";
 import type { Permissions } from "../api/types";
 import { AccountPanel } from "../components/AccountPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
+import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
 import { ProjectsPanel } from "../components/ProjectsPanel";
 import { useResource } from "../hooks/useResource";
 
@@ -95,6 +96,7 @@ export function SettingsView() {
       </section>
 
       <ProjectsPanel />
+      <ProductOwnerPanel />
 
       <AccountPanel />
     </div>

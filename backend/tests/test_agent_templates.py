@@ -11,7 +11,14 @@ from agentforge.models import AgentRole
 
 def test_templates_use_known_tools_and_safe_roles() -> None:
     keys = [t.key for t in TEMPLATES]
-    assert keys == ["researcher", "fullstack", "test-writer", "docs-writer", "security-reviewer"]
+    assert keys == [
+        "researcher",
+        "fullstack",
+        "test-writer",
+        "docs-writer",
+        "security-reviewer",
+        "product-owner",
+    ]
     for template in TEMPLATES:
         assert set(template.tools) <= TOOLS_BY_NAME.keys(), template.key
         assert template.instructions and template.description
@@ -33,6 +40,7 @@ def test_list_templates(client: TestClient) -> None:
         "test-writer": False,
         "docs-writer": False,
         "security-reviewer": True,
+        "product-owner": True,
     }
     assert body[0]["suggested_skills"]
 

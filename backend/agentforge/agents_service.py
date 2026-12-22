@@ -142,6 +142,17 @@ class AgentService:
                 f"{agent.name} is used in {', '.join(flows)}. "
                 "Remove it from those workflows first.",
             )
+        leads = [
+            p.name
+            for p in await self._storage.list_projects()
+            if p.product_owner_agent_id == agent_id
+        ]
+        if leads:
+            raise ConflictError(
+                "agent_is_product_owner",
+                f"{agent.name} is the product owner of {', '.join(leads)}. "
+                "Choose another one first.",
+            )
         await self._storage.delete_agent(agent_id)
 
     async def get_team(self) -> dict[str, str]:

@@ -117,6 +117,22 @@ TEMPLATES: tuple[AgentTemplate, ...] = (
         max_steps=25,
         suggested_skills=("security-review",),
     ),
+    AgentTemplate(
+        key="product-owner",
+        name="Product owner",
+        role=AgentRole.PLANNER,
+        description="Leads a project: clarifies, specifies, plans and accepts. Changes nothing.",
+        instructions=(
+            "You own the product for this project. Understand what the request is for before "
+            "how to build it. Say what is out of scope, write acceptance criteria that can be "
+            "checked, prefer a small prototype over a long design, and give each worker a "
+            "step with a clear result. At the end, accept only work that meets the criteria, "
+            "and report to the owner what was built, what you assumed and what is still open. "
+            "You never change files yourself."
+        ),
+        tools=READ + GITHUB_READ,
+        max_steps=30,
+    ),
 )
 
 TEMPLATES_BY_KEY = {template.key: template for template in TEMPLATES}

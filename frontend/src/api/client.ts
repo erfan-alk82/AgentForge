@@ -9,6 +9,7 @@ import type {
   MemoryList,
   Me,
   Member,
+  ProductOwnerSettings,
   Project,
   ProjectRole,
   MemoryStatus,
@@ -128,6 +129,8 @@ export const api = {
   projects: () => request<Project[]>("/api/v1/projects"),
   setShareTranscripts: (projectId: string, share: boolean) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { share_transcripts: share })),
+  setProductOwner: (projectId: string, settings: ProductOwnerSettings) =>
+    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", settings)),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
   setMember: (projectId: string, name: string, role: ProjectRole) =>
