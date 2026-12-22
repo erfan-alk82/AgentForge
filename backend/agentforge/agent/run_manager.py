@@ -651,8 +651,9 @@ class RunManager:
         self._pending[approval.id] = future
         # Parallel branches can wait on several approvals at once (graph.py).
         self._waiting[run_id] += 1
-        await self._storage.add_approval(approval)
+        # Status first: whoever sees the approval must also see the task waiting for it.
         await self._storage.update_run_status(run_id, RunStatus.AWAITING_APPROVAL)
+        await self._storage.add_approval(approval)
         await self.emit(
             run_id,
             "approval.requested",
