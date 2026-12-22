@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Agent, AskLevel, ModelTier, Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { TIERS } from "../lib/tiers";
 
 /** Who leads the tasks of the current project. Shown to its owner. */
 export function ProductOwnerPanel() {
@@ -93,9 +94,11 @@ function ProductOwnerForm({
                 onChange={(event) => setTier(event.target.value as ModelTier)}
               >
                 <option value="default">The agent’s own</option>
-                <option value="local">Local only</option>
-                <option value="economy">Low cost</option>
-                <option value="strong">Large context, tool use</option>
+                {TIERS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="field">

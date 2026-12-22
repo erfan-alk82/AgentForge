@@ -48,7 +48,7 @@ from agentforge.context import build_context, load_context_runs
 from agentforge.errors import AppError, ConflictError
 from agentforge.identity import current_scope, project_for_new_rows, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
-from agentforge.models import ApprovalStatus, Permissions, RunMode
+from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode
 from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
 from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
@@ -131,6 +131,11 @@ async def list_runs(services: ServicesDep) -> list[RunOut]:
 
 @router.post("/api/v1/runs", response_model=RunOut, status_code=201)
 async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
+    return await start_run(body, services)
+
+
+async def start_run(body: RunCreate, services: Services, *, tier: ModelTier = "default") -> RunOut:
+    """Start a task; `tier` is the model tier a tracked task asks of its executors."""
     parent = await services.runs.get(body.parent_run_id) if body.parent_run_id else None
     if parent is not None and not parent.status.is_terminal:
         raise ConflictError("parent_active", "Wait for the run to finish before continuing it.")
@@ -143,6 +148,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
     if lineup is None:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+    lineup = await services.agents.retier(lineup, tier, body.provider_id)
     permissions = await _run_permissions(services, body.permissions)
     mode = body.mode
     project = await services.storage.get_project(project_for_new_rows())

@@ -10,16 +10,19 @@ still needs the user's approval (see agent/team.py and agent/loop.py).
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from agentforge import tiers
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.identity import project_for_new_rows
 from agentforge.model_selection import select
 from agentforge.models import (
     AgentRecord,
     AgentRole,
     ModelParams,
     ModelRequirements,
+    ModelTier,
     ProviderRecord,
     RunAgent,
     RunMode,
@@ -53,6 +56,7 @@ class AgentInput:
     requirements: ModelRequirements = field(default_factory=ModelRequirements)
     params: ModelParams = field(default_factory=ModelParams)
     fallback_provider_ids: list[str] = field(default_factory=list)
+    tier: ModelTier = "default"
 
 
 @dataclass(frozen=True)
@@ -209,7 +213,14 @@ class AgentService:
         *,
         node_id: str | None = None,
         job: str = "",
+        tier: ModelTier | None = None,
     ) -> Assignment:
+        """Give a job to an agent. A tier (the task's, else the agent's) decides the model."""
+        tier = tier or (agent.tier if agent else "default")
+        if tier != "default":
+            name = agent.name if agent else role
+            provider, reason = await self._for_tier(tier, name, default_provider_id)
+            return Assignment(role, agent, provider, node_id=node_id, job=job, selection=reason)
         if agent and not agent.provider_id and not agent.requirements.is_empty:
             chosen = select(
                 agent.name,
@@ -224,6 +235,45 @@ class AgentService:
         provider_id = (agent.provider_id if agent else None) or default_provider_id
         provider = await self._providers.get(provider_id)
         return Assignment(role, agent, provider, node_id=node_id, job=job)
+
+    async def retier(self, lineup: Lineup, tier: ModelTier, default_provider_id: str) -> Lineup:
+        """The same lineup with its executors on the given tier."""
+        if tier == "default":
+            return lineup
+        assignments = []
+        for a in lineup.assignments:
+            if a.role in ("agent", "executor"):
+                a = await self.assign(
+                    a.role,
+                    a.agent,
+                    default_provider_id,
+                    node_id=a.node_id,
+                    job=a.job,
+                    tier=tier,
+                )
+            assignments.append(a)
+        return replace(lineup, assignments=assignments)
+
+    async def _for_tier(
+        self, tier: ModelTier, name: str, default_provider_id: str
+    ) -> tuple[ProviderRecord, str]:
+        project = await self._storage.get_project(project_for_new_rows())
+        mapped = project.tier_providers.get(tier) if project else None
+        if mapped is not None:
+            try:
+                provider = await self._providers.get(mapped)
+            except NotFoundError:
+                pass  # The provider was removed; fall back to the tier's requirements.
+            else:
+                return provider, f"{tier} tier: {provider.name}, set for this project"
+        chosen = select(
+            name,
+            tiers.REQUIREMENTS[tier],
+            await self._providers.list(),
+            default_provider_id,
+            self._providers.capabilities,
+        )
+        return chosen.provider, f"{tier} tier: {chosen.reason}"
 
     async def restore(
         self, snapshots: list[RunAgent], edges: list[list[str]], delegation: bool
@@ -275,5 +325,6 @@ class AgentService:
             requirements=data.requirements,
             params=data.params,
             fallback_provider_ids=list(dict.fromkeys(data.fallback_provider_ids)),
+            tier=data.tier,
         )
         return await self._storage.save_agent(record)

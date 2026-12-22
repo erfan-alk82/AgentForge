@@ -238,7 +238,8 @@ export interface DirectoryListing {
   truncated: boolean;
 }
 
-export type ModelTier = "default" | "local" | "economy" | "strong";
+export type TierName = "local" | "economy" | "mid" | "strong";
+export type ModelTier = "default" | TierName;
 export type AskLevel = "ask_first" | "ask_when_unclear" | "autonomous";
 
 export interface ProductOwnerSettings {
@@ -313,6 +314,8 @@ export interface Agent {
   params?: ModelParams;
   /** Providers to try, in order, when the agent's model can't answer. */
   fallback_provider_ids?: string[];
+  /** The model tier this agent asks for; the project decides which model that is. */
+  tier?: ModelTier;
 }
 
 /** How an agent calls its model. Unset values use the provider's defaults. */
@@ -783,6 +786,8 @@ export type Project = {
   po_instructions?: string;
   po_model_tier?: ModelTier;
   po_ask_level?: AskLevel;
+  /** Which provider serves each model tier in this project. */
+  tier_providers?: Partial<Record<TierName, string>>;
 };
 
 export type Member = {

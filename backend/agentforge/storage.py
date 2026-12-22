@@ -405,6 +405,7 @@ class SqlStorage:
                 "po_instructions": project.po_instructions,
                 "po_model_tier": project.po_model_tier,
                 "po_ask_level": project.po_ask_level,
+                "tier_providers": json.dumps(project.tier_providers),
                 "created_at": project.created_at.isoformat(),
             },
             ("id",),
@@ -413,11 +414,11 @@ class SqlStorage:
 
     async def get_project(self, project_id: str) -> ProjectRecord | None:
         rows = await self._run("SELECT * FROM projects WHERE id=?", (project_id,))
-        return ProjectRecord(**dict(rows[0])) if rows else None
+        return _project_record(rows[0]) if rows else None
 
     async def list_projects(self) -> list[ProjectRecord]:
         rows = await self._run("SELECT * FROM projects ORDER BY created_at, name")
-        return [ProjectRecord(**dict(row)) for row in rows]
+        return [_project_record(row) for row in rows]
 
     async def set_member(self, project_id: str, user_id: str, role: str) -> None:
         await self._upsert(
@@ -937,6 +938,7 @@ class SqlStorage:
                 "requirements": agent.requirements.model_dump_json(),
                 "params": agent.params.model_dump_json(exclude_defaults=True),
                 "fallback_provider_ids": json.dumps(agent.fallback_provider_ids),
+                "tier": agent.tier,
             },
             ("id",),
         )
@@ -1480,6 +1482,12 @@ def _workflow_record(row: Row) -> WorkflowRecord:
     data["edges"] = json.loads(data["edges"])
     data["delegation"] = bool(data["delegation"])
     return WorkflowRecord(**data)
+
+
+def _project_record(row: Row) -> ProjectRecord:
+    data = dict(row)
+    data["tier_providers"] = json.loads(data.get("tier_providers") or "{}")
+    return ProjectRecord(**data)
 
 
 def _agent_record(row: Row) -> AgentRecord:

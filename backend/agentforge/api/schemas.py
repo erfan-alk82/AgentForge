@@ -18,6 +18,7 @@ from agentforge.models import (
     ModelCapabilities,
     ModelParams,
     ModelRequirements,
+    ModelTier,
     Permissions,
     ProviderKind,
     ProviderLimits,
@@ -400,6 +401,7 @@ class AgentIn(BaseModel):
     fallback_provider_ids: list[Annotated[str, StringConstraints(max_length=64)]] = Field(
         default_factory=list, max_length=5
     )
+    tier: ModelTier = "default"
 
     def to_input(self) -> AgentInput:
         return AgentInput(
@@ -414,6 +416,7 @@ class AgentIn(BaseModel):
             self.requirements,
             self.params,
             self.fallback_provider_ids,
+            self.tier,
         )
 
 
@@ -431,6 +434,7 @@ class AgentOut(BaseModel):
     requirements: ModelRequirements
     params: ModelParams
     fallback_provider_ids: list[str]
+    tier: ModelTier
 
     @classmethod
     def from_record(cls, record: AgentRecord) -> AgentOut:
