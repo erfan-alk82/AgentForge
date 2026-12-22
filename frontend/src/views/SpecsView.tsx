@@ -9,6 +9,7 @@ const STATUS_LABEL: Record<string, string> = {
   clarifying: "Waiting for your answers",
   ready: "No open questions",
   prototyping: "Prototype out for feedback",
+  drafted: "Waiting for sign-off",
 };
 
 /** Turn a request into an agreed specification before anyone builds it. */
@@ -175,8 +176,29 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
           onAnswer={(answers) => act(() => api.answerSpec(spec.id, answers))}
         />
       )}
+      {spec.path && (
+        <p className="field__hint">
+          Version {spec.version}, committed as <code>{spec.path}</code>
+        </p>
+      )}
+      {spec.path && (
+        <Editor
+          key={spec.version}
+          content={spec.content}
+          busy={busy}
+          onSave={(text) => act(() => api.editSpec(spec.id, text))}
+        />
+      )}
       {spec.status === "ready" && (
         <div className="form-actions">
+          <button
+            className="btn btn--primary"
+            type="button"
+            disabled={busy}
+            onClick={() => void act(() => api.writeSpec(spec.id))}
+          >
+            Write the spec and plan
+          </button>
           <button
             className="btn"
             type="button"
@@ -200,6 +222,47 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
         </p>
       )}
     </section>
+  );
+}
+
+function Editor({
+  content,
+  busy,
+  onSave,
+}: {
+  content: string;
+  busy: boolean;
+  onSave: (content: string) => unknown;
+}) {
+  const [text, setText] = useState(content);
+  return (
+    <details>
+      <summary>Edit the spec</summary>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(text);
+        }}
+      >
+        <label className="field">
+          <span className="field__label">Spec text</span>
+          <textarea
+            className="input"
+            rows={16}
+            required
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <span className="field__hint">Saving commits a new version.</span>
+        </label>
+        <div className="form-actions">
+          <button className="btn" type="submit" disabled={busy || text === content}>
+            Save new version
+          </button>
+        </div>
+      </form>
+    </details>
   );
 }
 

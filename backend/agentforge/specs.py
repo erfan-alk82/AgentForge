@@ -6,6 +6,7 @@ they are parsed into questions and never run.
 
 from __future__ import annotations
 
+import re
 import uuid
 from pathlib import Path
 
@@ -16,8 +17,17 @@ from agentforge.agent.roles import extract_json
 from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
+from agentforge.gitops import commit_file
 from agentforge.identity import actor_name, project_for_new_rows
-from agentforge.models import Question, QuestionRound, RunMode, SpecRecord, utcnow
+from agentforge.models import (
+    DraftTask,
+    Question,
+    QuestionRound,
+    RunMode,
+    SpecDraft,
+    SpecRecord,
+    utcnow,
+)
 from agentforge.provider_service import ProviderService
 from agentforge.providers.base import Message, ProviderError
 from agentforge.storage_contract import StorageBackend
@@ -33,6 +43,15 @@ would change what gets built, at most {MAX_QUESTIONS} questions, with choices wh
 Do not repeat answered questions. If nothing material is open, return an empty list.
 Reply with ONLY this JSON:
 {{"questions": [{{"text": "the question", "choices": ["option", "option"]}}]}}"""
+
+
+DRAFT_PROMPT = """Role: PRODUCT OWNER. Write the specification and plan for the request,
+using the recorded answers and feedback. Acceptance criteria must be checkable. Split the work
+into tasks small enough for one worker each; `depends_on` lists numbers (from 1) of earlier
+tasks. Do not add a task for writing the acceptance tests: it is added for you.
+Reply with ONLY this JSON:
+{"goal": "...", "non_goals": ["..."], "acceptance_criteria": ["..."], "files": ["path"],
+ "test_plan": "...", "tasks": [{"title": "...", "detail": "...", "depends_on": []}]}"""
 
 
 class _Interview(BaseModel):
@@ -138,6 +157,36 @@ class SpecService:
             feedback=[*spec.feedback, feedback],
         )
 
+    async def write_draft(self, spec_id: str) -> SpecRecord:
+        """Have the product owner write the spec, and commit it to the repository."""
+        spec = await self.get(spec_id)
+        if spec.status not in ("ready", "drafted"):
+            raise ConflictError("spec_not_ready", "Answer the open questions first.")
+        reply = await self.ask(spec, DRAFT_PROMPT, document(spec))
+        try:
+            draft = SpecDraft.model_validate(extract_json(reply))
+        except (ValueError, ValidationError) as exc:
+            raise AppError(
+                "bad_model_reply", "The model didn't return a usable spec. Try again.", 502
+            ) from exc
+        draft = tests_first(draft)
+        return await self._commit(spec, render(spec, draft), draft=draft)
+
+    async def edit(self, spec_id: str, content: str) -> SpecRecord:
+        """The owner's own wording, committed as the next version."""
+        spec = await self.get(spec_id)
+        if spec.draft is None:
+            raise ConflictError("no_draft", "Write the spec first.")
+        return await self._commit(spec, content.rstrip() + "\n")
+
+    async def _commit(self, spec: SpecRecord, body: str, **changes: object) -> SpecRecord:
+        path = spec.path or f"docs/specs/{spec.id[:8]}-{slug(spec.title)}.md"
+        version = spec.version + 1
+        await commit_file(Path(spec.workspace), path, body, f"spec: {spec.title} (v{version})")
+        return await self._save(
+            spec, status="drafted", path=path, body=body, version=version, **changes
+        )
+
     async def _interview(self, spec: SpecRecord) -> SpecRecord:
         reply = await self.ask(spec, INTERVIEW_PROMPT, document(spec))
         try:
@@ -190,4 +239,40 @@ def document(spec: SpecRecord) -> str:
     if spec.feedback:
         lines += ["", "## Prototype feedback", ""]
         lines += [f"- {text}" for text in spec.feedback]
+    return "\n".join(lines) + "\n"
+
+
+def slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "spec"
+
+
+def tests_first(draft: SpecDraft) -> SpecDraft:
+    """Put writing the acceptance tests before every implementation task."""
+    first = DraftTask(
+        title="Write the acceptance tests",
+        detail="Turn each acceptance criterion of the spec into a test. They should fail now.",
+    )
+    rest = []
+    for number, task in enumerate(draft.tasks, start=2):
+        later = sorted({d + 1 for d in task.depends_on if 0 < d + 1 < number} - {1})
+        rest.append(task.model_copy(update={"depends_on": [1, *later]}))
+    return draft.model_copy(update={"tasks": [first, *rest]})
+
+
+def render(spec: SpecRecord, draft: SpecDraft) -> str:
+    def bullets(items: list[str], mark: str = "-") -> list[str]:
+        return [f"{mark} {item}" for item in items] or ["- None."]
+
+    lines = [f"# {spec.title}", "", "## Goal", "", draft.goal, "", "## Non-goals", ""]
+    lines += bullets(draft.non_goals)
+    lines += ["", "## Acceptance criteria", "", *bullets(draft.acceptance_criteria, "- [ ]")]
+    lines += ["", "## Files touched", "", *bullets(draft.files)]
+    lines += ["", "## Test plan", "", draft.test_plan or "Run the acceptance tests."]
+    lines += ["", "## Tasks", ""]
+    for number, task in enumerate(draft.tasks, start=1):
+        after = ", ".join(str(d) for d in task.depends_on)
+        suffix = f" (after {after})" if after else ""
+        lines.append(f"{number}. **{task.title}**{suffix} {task.detail}".rstrip())
+    # The request and what was settled about it, without repeating the title.
+    lines += ["", *document(spec).splitlines()[2:]]
     return "\n".join(lines) + "\n"

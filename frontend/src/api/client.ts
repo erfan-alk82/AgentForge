@@ -132,6 +132,9 @@ export const api = {
   prototypeSpec: (id: string) => request<Spec>(`/api/v1/specs/${id}/prototype`, json("POST", {})),
   prototypeFeedback: (id: string, feedback: string) =>
     request<Spec>(`/api/v1/specs/${id}/feedback`, json("POST", { feedback })),
+  writeSpec: (id: string) => request<Spec>(`/api/v1/specs/${id}/draft`, json("POST", {})),
+  editSpec: (id: string, content: string) =>
+    request<Spec>(`/api/v1/specs/${id}/content`, json("PUT", { content })),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),

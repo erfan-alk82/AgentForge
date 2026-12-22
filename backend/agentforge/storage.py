@@ -186,6 +186,8 @@ class SqlStorage:
         values = spec.model_dump(mode="json")
         values["rounds"] = json.dumps(values["rounds"])
         values["feedback"] = json.dumps(values["feedback"])
+        if values["draft"] is not None:
+            values["draft"] = json.dumps(values["draft"])
         values["created_at"] = spec.created_at.isoformat()
         values["updated_at"] = spec.updated_at.isoformat()
         await self._upsert("specs", values, ("id",), keep=("project_id", "created_by"))
@@ -1325,6 +1327,8 @@ def _spec_record(row: Row) -> SpecRecord:
     values = dict(row)
     values["rounds"] = json.loads(values["rounds"])
     values["feedback"] = json.loads(values["feedback"])
+    if values["draft"] is not None:
+        values["draft"] = json.loads(values["draft"])
     return SpecRecord(**values)
 
 

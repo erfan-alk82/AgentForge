@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).
 - Optional throwaway prototype on its own branch; your reaction feeds the spec and the branch is discarded (#76).
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).

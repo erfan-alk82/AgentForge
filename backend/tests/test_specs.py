@@ -133,3 +133,46 @@ def test_a_prototype_is_built_apart_and_discarded_with_the_feedback_kept(
     assert "Too many buttons." in done.json()["content"]
     assert "prototype/" not in git(settings.default_workspace, "branch", "--list")
     assert not (settings.data_dir / "prototypes" / spec["id"]).exists()
+
+
+DRAFT = {
+    "goal": "Let owners delete.",
+    "acceptance_criteria": ["A member cannot delete."],
+    "tasks": [
+        {"title": "API", "detail": "Add the route."},
+        {"title": "UI", "detail": "Add the button.", "depends_on": [1]},
+    ],
+}
+
+
+def draft_spec(api: TestClient, model: Model, workspace: Path) -> dict[str, Any]:
+    make_repository(workspace)
+    model.replies = [{"questions": []}, DRAFT]
+    spec = create_spec(api)
+    response = api.post(f"/api/v1/specs/{spec['id']}/draft")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_the_spec_is_committed_with_tests_first_and_versioned(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    workspace = settings.default_workspace
+    spec = draft_spec(api, model, workspace)
+
+    assert spec["status"] == "drafted" and spec["version"] == 1
+    assert spec["path"].startswith("docs/specs/")
+    text = (workspace / spec["path"]).read_text(encoding="utf-8")
+    assert "- [ ] A member cannot delete." in text
+    assert [t["title"] for t in spec["draft"]["tasks"]] == [
+        "Write the acceptance tests",
+        "API",
+        "UI",
+    ]
+    assert [t["depends_on"] for t in spec["draft"]["tasks"]] == [[], [1], [1, 2]]
+    assert git(workspace, "status", "--porcelain") == ""
+
+    url = f"/api/v1/specs/{spec['id']}/content"
+    edited = api.put(url, json={"content": "# Changed"}).json()
+    assert edited["version"] == 2
+    assert git(workspace, "log", "--format=%s", "-1").strip() == "spec: Add delete (v2)"

@@ -25,3 +25,10 @@ The planner starts from the task text as written, so unclear rules are guessed.
 - Recording the owner's reaction deletes the worktree and the branch, uncommitted work
   included. The reaction goes into the spec. Nothing merges a prototype.
 - The repository's git hooks are off for these commands.
+
+## The spec file (issue #77)
+
+- The product owner's JSON reply becomes `docs/specs/<id>-<slug>.md` in the workspace: goal,
+  non-goals, acceptance criteria, files, test plan and tasks. It is committed alone, one commit
+  per version, with hooks off. Edits in the UI are new versions.
+- The first task is always "write the acceptance tests" and every other task depends on it.
