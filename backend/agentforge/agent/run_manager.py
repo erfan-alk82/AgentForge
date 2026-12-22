@@ -488,8 +488,10 @@ class RunManager:
                 status_code=403,
             )
 
-    async def emit(self, run_id: str, kind: str, data: dict[str, Any]) -> None:
-        self.bus.publish(await self._storage.add_event(run_id, kind, data))
+    async def emit(
+        self, run_id: str, kind: str, data: dict[str, Any], *, closes: RunStatus | None = None
+    ) -> None:
+        self.bus.publish(await self._storage.add_event(run_id, kind, data, closes=closes))
 
     async def shutdown(self) -> None:
         # Runs stopped by a shutdown stay interrupted (not cancelled), so team runs can resume.
@@ -632,11 +634,8 @@ class RunManager:
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage
     ) -> None:
         await self._storage.update_run_usage(run_id, usage.input_tokens, usage.output_tokens)
-        await self._storage.update_run_status(
-            run_id, status, result=data.get("result"), error=data.get("error")
-        )
+        await self.emit(run_id, kind, data, closes=status)
         await self._storage.drop_checkpoint(run_id)  # only interrupted runs resume
-        await self.emit(run_id, kind, data)
 
     async def _request_approval(self, run_id: str, call: ToolCall) -> Decision:
         approval = ApprovalRecord(
