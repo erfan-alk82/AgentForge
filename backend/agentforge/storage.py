@@ -26,6 +26,7 @@ from agentforge.database import (
     upsert,
 )
 from agentforge.db_config import database_target
+from agentforge.identity import actor_name, current_project, project_for_new_rows
 from agentforge.memory.models import (
     MemoryChange,
     MemoryEdge,
@@ -37,9 +38,12 @@ from agentforge.models import (
     AgentRecord,
     ApprovalRecord,
     ApprovalStatus,
+    AuditEntry,
     ChatMessageRecord,
     ChatRecord,
     McpServerRecord,
+    MemberRecord,
+    ProjectRecord,
     ProviderRecord,
     ProviderUsage,
     RunEvent,
@@ -89,8 +93,14 @@ class SqlStorage:
     async def _run(self, sql: str, params: tuple[Any, ...] = ()) -> list[Row]:
         return await asyncio.to_thread(self._db.query, sql, params)
 
-    async def _upsert(self, table: str, values: dict[str, Any], key: tuple[str, ...]) -> None:
-        await self._run(*upsert(table, values, key))
+    async def _upsert(
+        self,
+        table: str,
+        values: dict[str, Any],
+        key: tuple[str, ...],
+        keep: tuple[str, ...] = (),
+    ) -> None:
+        await self._run(*upsert(table, values, key, keep))
 
     async def _transact(self, work: Callable[[Transaction], T]) -> T:
         """Run `work` on a transaction, in a worker thread."""
@@ -154,6 +164,77 @@ class SqlStorage:
     async def delete_expired_sessions(self, now: datetime) -> None:
         # Every timestamp is UTC ISO text, so text order is time order.
         await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
+
+    # -- projects, members and audit ---------------------------------------
+
+    async def save_project(self, project: ProjectRecord) -> None:
+        await self._upsert(
+            "projects",
+            {
+                "id": project.id,
+                "name": project.name,
+                "created_at": project.created_at.isoformat(),
+            },
+            ("id",),
+            keep=("created_at",),
+        )
+
+    async def get_project(self, project_id: str) -> ProjectRecord | None:
+        rows = await self._run("SELECT * FROM projects WHERE id=?", (project_id,))
+        return ProjectRecord(**dict(rows[0])) if rows else None
+
+    async def list_projects(self) -> list[ProjectRecord]:
+        rows = await self._run("SELECT * FROM projects ORDER BY created_at, name")
+        return [ProjectRecord(**dict(row)) for row in rows]
+
+    async def set_member(self, project_id: str, user_id: str, role: str) -> None:
+        await self._upsert(
+            "project_members",
+            {"project_id": project_id, "user_id": user_id, "role": role},
+            ("project_id", "user_id"),
+        )
+
+    async def remove_member(self, project_id: str, user_id: str) -> None:
+        await self._run(
+            "DELETE FROM project_members WHERE project_id=? AND user_id=?", (project_id, user_id)
+        )
+
+    async def list_members(self, project_id: str) -> list[MemberRecord]:
+        rows = await self._run(
+            "SELECT m.project_id, m.user_id, u.name, m.role FROM project_members m"
+            " JOIN users u ON u.id = m.user_id WHERE m.project_id=? ORDER BY u.name",
+            (project_id,),
+        )
+        return [MemberRecord(**dict(row)) for row in rows]
+
+    async def memberships(self, user_id: str) -> dict[str, str]:
+        """Project id -> the user's role in it."""
+        rows = await self._run(
+            "SELECT project_id, role FROM project_members WHERE user_id=?", (user_id,)
+        )
+        return {row["project_id"]: row["role"] for row in rows}
+
+    async def add_audit(self, entry: AuditEntry) -> None:
+        await self._run(
+            "INSERT INTO audit_log (at, actor_id, actor, project_id, method, path, status)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                entry.at.isoformat(),
+                entry.actor_id,
+                entry.actor,
+                entry.project_id,
+                entry.method,
+                entry.path,
+                entry.status,
+            ),
+        )
+
+    async def list_audit(self, project_id: str | None, limit: int) -> list[AuditEntry]:
+        where, args = ("", ()) if project_id is None else (" WHERE project_id=?", (project_id,))
+        rows = await self._run(
+            f"SELECT * FROM audit_log{where} ORDER BY id DESC LIMIT ?", (*args, limit)
+        )
+        return [AuditEntry(**dict(row)) for row in rows]
 
     # -- providers ---------------------------------------------------------
 
@@ -241,12 +322,18 @@ class SqlStorage:
     # -- runs --------------------------------------------------------------
 
     async def add_run(self, run: RunRecord) -> RunRecord:
+        run = run.model_copy(
+            update={"project_id": project_for_new_rows(), "created_by": actor_name()}
+        )
         await self._run(
-            "INSERT INTO runs (id, task, provider_id, workspace, status, result, error,"
+            "INSERT INTO runs (project_id, created_by,"
+            " id, task, provider_id, workspace, status, result, error,"
             " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
             " workflow_id, workflow_name, skills, files, permissions, edges)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
+                run.project_id,
+                run.created_by,
                 run.id,
                 run.task,
                 run.provider_id,
@@ -291,11 +378,15 @@ class SqlStorage:
         )
 
     async def get_run(self, run_id: str) -> RunRecord | None:
-        rows = await self._run("SELECT * FROM runs WHERE id=?", (run_id,))
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM runs WHERE id=?" + mine, (run_id, *args))
         return _run_record(rows[0]) if rows else None
 
     async def list_runs(self, limit: int = RUN_LIST_LIMIT) -> list[RunRecord]:
-        rows = await self._run("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
+        mine, args = _mine()
+        rows = await self._run(
+            f"SELECT * FROM runs WHERE 1=1{mine} ORDER BY created_at DESC LIMIT ?", (*args, limit)
+        )
         return [_run_record(row) for row in rows]
 
     async def fail_interrupted_runs(self) -> list[str]:
@@ -426,7 +517,8 @@ class SqlStorage:
 
         def work(tx: Transaction) -> None:
             tx.execute(
-                "INSERT INTO approvals VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO approvals (id, run_id, tool, arguments, status, created_at,"
+                " decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     approval.id,
                     approval.run_id,
@@ -452,59 +544,72 @@ class SqlStorage:
 
     async def decide_approval(self, approval_id: str, status: ApprovalStatus) -> None:
         await self._run(
-            "UPDATE approvals SET status=?, decided_at=? WHERE id=?",
-            (status.value, utcnow().isoformat(), approval_id),
+            "UPDATE approvals SET status=?, decided_at=?, decided_by=? WHERE id=?",
+            (status.value, utcnow().isoformat(), actor_name(), approval_id),
         )
 
     async def get_approval(self, approval_id: str) -> ApprovalRecord | None:
-        rows = await self._run("SELECT * FROM approvals WHERE id=?", (approval_id,))
+        mine, args = _mine_through_run()
+        rows = await self._run("SELECT * FROM approvals WHERE id=?" + mine, (approval_id, *args))
         return _approval(rows[0]) if rows else None
 
     async def run_statistics(self, *, since: str, failures: int) -> dict[str, Any]:
         """Aggregates for the monitoring page (one round trip per query, all bounded)."""
+
+        mine, args = _mine()
+        joined, _ = _mine("r.project_id")
+        waiting, _ = _mine_through_run()
 
         def query() -> dict[str, Any]:
             with self._db.transaction() as tx:
                 by_status = {
                     row["status"]: row["n"]
                     for row in tx.execute(
-                        "SELECT status, COUNT(*) AS n FROM runs GROUP BY status"
+                        f"SELECT status, COUNT(*) AS n FROM runs WHERE 1=1{mine} GROUP BY status",
+                        args,
                     ).rows
                 }
                 by_mode = {
                     row["mode"]: row["n"]
-                    for row in tx.execute("SELECT mode, COUNT(*) AS n FROM runs GROUP BY mode").rows
+                    for row in tx.execute(
+                        f"SELECT mode, COUNT(*) AS n FROM runs WHERE 1=1{mine} GROUP BY mode", args
+                    ).rows
                 }
                 tokens = tx.execute(
                     "SELECT COALESCE(SUM(input_tokens), 0) AS tokens_in,"
-                    " COALESCE(SUM(output_tokens), 0) AS tokens_out FROM runs"
+                    f" COALESCE(SUM(output_tokens), 0) AS tokens_out FROM runs WHERE 1=1{mine}",
+                    args,
                 ).rows[0]
                 by_provider = tx.execute(
                     "SELECT p.id AS id, COALESCE(p.name, '(deleted provider)') AS name,"
                     " COALESCE(p.model, '') AS model, COUNT(*) AS runs,"
                     " SUM(r.input_tokens) AS input_tokens, SUM(r.output_tokens) AS output_tokens"
                     " FROM runs r LEFT JOIN providers p ON p.id = r.provider_id"
+                    f" WHERE 1=1{joined}"
                     " GROUP BY r.provider_id, p.id, p.name, p.model"
-                    " ORDER BY SUM(r.input_tokens + r.output_tokens) DESC, r.provider_id"
+                    " ORDER BY SUM(r.input_tokens + r.output_tokens) DESC, r.provider_id",
+                    args,
                 ).rows
                 duration = tx.execute(
                     f"SELECT {_AVG_DURATION[self._postgres]} AS seconds"
-                    " FROM runs WHERE status = 'completed'"
+                    f" FROM runs WHERE status = 'completed'{mine}",
+                    args,
                 ).rows[0]["seconds"]
                 activity = tx.execute(
                     "SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS runs,"
                     " SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,"
                     " SUM(input_tokens + output_tokens) AS tokens"
-                    " FROM runs WHERE substr(created_at, 1, 10) >= ? GROUP BY day ORDER BY day",
-                    (since,),
+                    f" FROM runs WHERE substr(created_at, 1, 10) >= ?{mine}"
+                    " GROUP BY day ORDER BY day",
+                    (since, *args),
                 ).rows
                 failed = tx.execute(
                     "SELECT id, task, error, updated_at FROM runs WHERE status = 'failed'"
-                    " ORDER BY updated_at DESC LIMIT ?",
-                    (failures,),
+                    f"{mine} ORDER BY updated_at DESC LIMIT ?",
+                    (*args, failures),
                 ).rows
                 pending = tx.execute(
-                    "SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'"
+                    f"SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'{waiting}", args
                 ).rows[0]["n"]
             return {
                 "runs_by_status": by_status,
@@ -597,21 +702,26 @@ class SqlStorage:
                 "delegation": int(workflow.delegation),
                 "created_at": workflow.created_at.isoformat(),
                 "updated_at": workflow.updated_at.isoformat(),
+                "project_id": project_for_new_rows(),
             },
             ("id",),
+            keep=("project_id",),
         )
         return workflow
 
     async def list_workflows(self) -> list[WorkflowRecord]:
-        rows = await self._run("SELECT * FROM workflows ORDER BY created_at")
+        mine, args = _mine()
+        rows = await self._run(f"SELECT * FROM workflows WHERE 1=1{mine} ORDER BY created_at", args)
         return [_workflow_record(row) for row in rows]
 
     async def get_workflow(self, workflow_id: str) -> WorkflowRecord | None:
-        rows = await self._run("SELECT * FROM workflows WHERE id=?", (workflow_id,))
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM workflows WHERE id=?" + mine, (workflow_id, *args))
         return _workflow_record(rows[0]) if rows else None
 
     async def delete_workflow(self, workflow_id: str) -> None:
-        await self._run("DELETE FROM workflows WHERE id=?", (workflow_id,))
+        mine, args = _mine()
+        await self._run("DELETE FROM workflows WHERE id=?" + mine, (workflow_id, *args))
 
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
         await self._upsert(
@@ -700,14 +810,19 @@ class SqlStorage:
 
     async def runs_by_workspace(self) -> dict[str, tuple[int, str | None]]:
         """Workspace path -> (number of runs, latest run time)."""
+        mine, args = _mine()
         rows = await self._run(
-            "SELECT workspace, COUNT(*) AS n, MAX(created_at) AS last FROM runs GROUP BY workspace"
+            "SELECT workspace, COUNT(*) AS n, MAX(created_at) AS last FROM runs"
+            f" WHERE 1=1{mine} GROUP BY workspace",
+            args,
         )
         return {row["workspace"]: (row["n"], row["last"]) for row in rows}
 
     async def list_runs_in_workspace(self, path: str, limit: int = 20) -> list[RunRecord]:
+        mine, args = _mine()
         rows = await self._run(
-            "SELECT * FROM runs WHERE workspace=? ORDER BY created_at DESC LIMIT ?", (path, limit)
+            f"SELECT * FROM runs WHERE workspace=?{mine} ORDER BY created_at DESC LIMIT ?",
+            (path, *args, limit),
         )
         return [_run_record(row) for row in rows]
 
@@ -722,20 +837,29 @@ class SqlStorage:
                 "provider_id": chat.provider_id,
                 "created_at": chat.created_at.isoformat(),
                 "updated_at": chat.updated_at.isoformat(),
+                "project_id": project_for_new_rows(),
+                "created_by": actor_name(),
             },
             ("id",),
+            keep=("project_id", "created_by"),
         )
         return chat
 
     async def list_chats(self, limit: int = RUN_LIST_LIMIT) -> list[ChatRecord]:
-        rows = await self._run("SELECT * FROM chats ORDER BY updated_at DESC LIMIT ?", (limit,))
+        mine, args = _mine()
+        rows = await self._run(
+            f"SELECT * FROM chats WHERE 1=1{mine} ORDER BY updated_at DESC LIMIT ?", (*args, limit)
+        )
         return [ChatRecord(**dict(row)) for row in rows]
 
     async def get_chat(self, chat_id: str) -> ChatRecord | None:
-        rows = await self._run("SELECT * FROM chats WHERE id=?", (chat_id,))
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM chats WHERE id=?" + mine, (chat_id, *args))
         return ChatRecord(**dict(rows[0])) if rows else None
 
     async def delete_chat(self, chat_id: str) -> None:
+        if await self.get_chat(chat_id) is None:
+            return
         await self._run("DELETE FROM chat_messages WHERE chat_id=?", (chat_id,))
         await self._run("DELETE FROM chats WHERE id=?", (chat_id,))
 
@@ -799,27 +923,46 @@ class SqlStorage:
 
     async def add_workspace(self, workspace: WorkspaceRecord) -> WorkspaceRecord:
         await self._run(
-            "INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)",
-            (workspace.id, workspace.name, workspace.path, workspace.created_at.isoformat()),
+            "INSERT INTO workspaces (id, name, path, created_at, project_id)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (
+                workspace.id,
+                workspace.name,
+                workspace.path,
+                workspace.created_at.isoformat(),
+                project_for_new_rows(),
+            ),
         )
         return workspace
 
     async def list_workspaces(self) -> list[WorkspaceRecord]:
+        mine, args = _mine()
         rows = await self._run(
-            "SELECT * FROM workspaces ORDER BY last_used_at IS NULL, last_used_at DESC, name"
+            f"SELECT * FROM workspaces WHERE 1=1{mine}"
+            " ORDER BY last_used_at IS NULL, last_used_at DESC, name",
+            args,
         )
         return [WorkspaceRecord(**dict(row)) for row in rows]
 
     async def get_workspace(self, workspace_id: str) -> WorkspaceRecord | None:
-        rows = await self._run("SELECT * FROM workspaces WHERE id=?", (workspace_id,))
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM workspaces WHERE id=?" + mine, (workspace_id, *args))
         return WorkspaceRecord(**dict(rows[0])) if rows else None
 
     async def find_workspace_by_path(self, path: str) -> WorkspaceRecord | None:
         rows = await self._run("SELECT * FROM workspaces WHERE path=?", (path,))
         return WorkspaceRecord(**dict(rows[0])) if rows else None
 
+    async def workspace_folders(self) -> list[tuple[str, str]]:
+        """(path, project id) of every workspace, whichever project asks."""
+        rows = await self._run("SELECT path, project_id FROM workspaces")
+        return [(row["path"], row["project_id"]) for row in rows]
+
     async def rename_workspace(self, workspace_id: str, name: str) -> None:
-        await self._run("UPDATE workspaces SET name=? WHERE id=?", (name, workspace_id))
+        mine, args = _mine()
+        await self._run(
+            "UPDATE workspaces SET name=? WHERE id=?" + mine, (name, workspace_id, *args)
+        )
 
     async def touch_workspace(self, workspace_id: str) -> None:
         await self._run(
@@ -828,14 +971,19 @@ class SqlStorage:
         )
 
     async def delete_workspace(self, workspace_id: str) -> None:
-        await self._run("DELETE FROM workspaces WHERE id=?", (workspace_id,))
+        mine, args = _mine()
+        await self._run("DELETE FROM workspaces WHERE id=?" + mine, (workspace_id, *args))
 
     async def list_approvals(self, status: ApprovalStatus | None = None) -> list[ApprovalRecord]:
+        mine, args = _mine_through_run()
         if status is None:
-            rows = await self._run("SELECT * FROM approvals ORDER BY created_at DESC")
+            rows = await self._run(
+                f"SELECT * FROM approvals WHERE 1=1{mine} ORDER BY created_at DESC", args
+            )
         else:
             rows = await self._run(
-                "SELECT * FROM approvals WHERE status=? ORDER BY created_at", (status.value,)
+                f"SELECT * FROM approvals WHERE status=?{mine} ORDER BY created_at",
+                (status.value, *args),
             )
         return [_approval(row) for row in rows]
 
@@ -850,26 +998,31 @@ class SqlStorage:
         before: MemoryItem | None = None,
         at: datetime,
     ) -> MemoryItem:
+        project = project_for_new_rows()
+
         def work(tx: Transaction) -> None:
-            tx.execute(*upsert("memory_items", _memory_item_values(item), ("id",)))
+            values = {**_memory_item_values(item), "project_id": project}
+            tx.execute(*upsert("memory_items", values, ("id",), keep=("project_id",)))
             _record_memory_change(tx, item.id, at, actor, action, before, item)
 
         await self._transact(work)
         return item
 
     async def get_memory_item(self, item_id: str) -> MemoryItem | None:
+        mine, args = _mine()
         rows = await self._run(
-            f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE id=?", (item_id,)
+            f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE id=?{mine}", (item_id, *args)
         )
         return _memory_item(rows[0]) if rows else None
 
     async def list_memory_items(
         self, workspace: str, *, include_deleted: bool = False
     ) -> list[MemoryItem]:
-        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE workspace=?"
+        mine, args = _mine()
+        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE workspace=?{mine}"
         if not include_deleted:
             sql += f" AND status != '{MemoryStatus.DELETED.value}'"
-        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace,))
+        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace, *args))
         return [_memory_item(row) for row in rows]
 
     async def purge_memory_item(self, item_id: str, *, actor: str, at: datetime) -> None:
@@ -918,8 +1071,11 @@ class SqlStorage:
         return result.rowcount > 0
 
     async def remove_memory_edge(self, edge_id: str) -> MemoryEdge | None:
+        mine, args = _mine_through_item()
+
         def work(tx: Transaction) -> MemoryEdge | None:
-            rows = tx.execute("SELECT * FROM memory_edges WHERE id=?", (edge_id,)).rows
+            sql = "SELECT * FROM memory_edges WHERE id=?" + mine
+            rows = tx.execute(sql, (edge_id, *args)).rows
             if not rows:
                 return None
             tx.execute("DELETE FROM memory_edges WHERE id=?", (edge_id,))
@@ -928,10 +1084,28 @@ class SqlStorage:
         return await self._transact(work)
 
     async def list_memory_edges(self, workspace: str) -> list[MemoryEdge]:
+        mine, args = _mine_through_item()
         rows = await self._run(
-            "SELECT * FROM memory_edges WHERE workspace=? ORDER BY created_at", (workspace,)
+            f"SELECT * FROM memory_edges WHERE workspace=?{mine} ORDER BY created_at",
+            (workspace, *args),
         )
         return [_memory_edge(row) for row in rows]
+
+
+def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
+    """SQL limiting a statement to the request's project; nothing outside a request."""
+    project = current_project()
+    return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _mine_through_run() -> tuple[str, tuple[str, ...]]:
+    mine, args = _mine()
+    return (f" AND run_id IN (SELECT id FROM runs WHERE 1=1{mine})" if args else "", args)
+
+
+def _mine_through_item() -> tuple[str, tuple[str, ...]]:
+    mine, args = _mine()
+    return (f" AND src IN (SELECT id FROM memory_items WHERE 1=1{mine})" if args else "", args)
 
 
 def _approval(row: Row) -> ApprovalRecord:

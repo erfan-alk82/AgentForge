@@ -1,0 +1,89 @@
+"""Projects, their members and the audit log."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
+
+from agentforge.api.auth_routes import caller
+from agentforge.errors import AppError
+from agentforge.identity import current_scope
+from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, ProjectRole
+from agentforge.services import Services, get_services
+
+router = APIRouter()
+ServicesDep = Annotated[Services, Depends(get_services)]
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    role: ProjectRole
+    current: bool
+    created_at: datetime
+
+
+class MemberIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    role: ProjectRole
+
+
+def _project(record: ProjectRecord, role: str) -> ProjectOut:
+    scope = current_scope.get()
+    current = scope is not None and scope.project_id == record.id
+    return ProjectOut(**record.model_dump(), role=role, current=current)
+
+
+@router.get("/api/v1/projects", response_model=list[ProjectOut])
+async def list_projects(services: ServicesDep) -> list[ProjectOut]:
+    return [_project(p, role) for p, role in await services.projects.list_for(caller())]
+
+
+@router.post("/api/v1/projects", response_model=ProjectOut, status_code=201)
+async def create_project(body: ProjectIn, services: ServicesDep) -> ProjectOut:
+    if not caller().is_admin:
+        raise AppError("forbidden", "Only an administrator creates projects.", status_code=403)
+    return _project(await services.projects.create(body.name), "owner")
+
+
+@router.patch("/api/v1/projects/{project_id}", response_model=ProjectOut)
+async def rename_project(project_id: str, body: ProjectIn, services: ServicesDep) -> ProjectOut:
+    await services.projects.require_role(caller(), project_id, "owner")
+    return _project(await services.projects.rename(project_id, body.name), "owner")
+
+
+@router.get("/api/v1/projects/{project_id}/members", response_model=list[MemberRecord])
+async def list_members(project_id: str, services: ServicesDep) -> list[MemberRecord]:
+    await services.projects.require_role(caller(), project_id, "viewer")
+    return await services.projects.members(project_id)
+
+
+@router.put("/api/v1/projects/{project_id}/members", response_model=list[MemberRecord])
+async def set_member(project_id: str, body: MemberIn, services: ServicesDep) -> list[MemberRecord]:
+    await services.projects.require_role(caller(), project_id, "owner")
+    await services.projects.set_member(project_id, body.name, body.role)
+    return await services.projects.members(project_id)
+
+
+@router.delete("/api/v1/projects/{project_id}/members/{user_id}", status_code=204)
+async def remove_member(project_id: str, user_id: str, services: ServicesDep) -> Response:
+    await services.projects.require_role(caller(), project_id, "owner")
+    await services.projects.remove_member(project_id, user_id)
+    return Response(status_code=204)
+
+
+@router.get("/api/v1/audit", response_model=list[AuditEntry])
+async def audit_log(
+    services: ServicesDep, limit: Annotated[int, Query(ge=1, le=500)] = 100
+) -> list[AuditEntry]:
+    """Who did what: an administrator sees everything, an owner their current project."""
+    scope = current_scope.get()
+    project = None if caller().is_admin or scope is None else scope.project_id
+    return await services.storage.list_audit(project, limit)

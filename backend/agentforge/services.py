@@ -19,6 +19,7 @@ from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
 from agentforge.packages_service import PackageService
+from agentforge.projects import ProjectService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
 from agentforge.skills_service import SkillService
@@ -49,6 +50,7 @@ class Services:
     health: HealthMonitor
     packages: PackageService
     auth: AuthService
+    projects: ProjectService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -111,10 +113,12 @@ class Services:
             ),
             workspaces=workspaces,
             auth=AuthService(storage, settings),
+            projects=ProjectService(storage),
         )
 
     async def startup(self) -> None:
         await self.auth.startup()
+        await self.projects.startup()
         for run_id in await self.storage.fail_interrupted_runs():
             # A terminal event ends open event streams; team runs can still resume (ADR 0013).
             await self.storage.add_event(run_id, "run.failed", {"error": INTERRUPTED})

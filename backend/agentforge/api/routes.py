@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
 from agentforge import __version__
+from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
 from agentforge.api.schemas import (
     AgentIn,
@@ -42,7 +43,8 @@ from agentforge.api.schemas import (
 from agentforge.api.sse import stream_run_events
 from agentforge.approval_inbox import decide_many, pending_items
 from agentforge.context import build_context, load_context_runs
-from agentforge.errors import ConflictError
+from agentforge.errors import AppError, ConflictError
+from agentforge.identity import current_scope, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
 from agentforge.models import ApprovalStatus, Permissions, RunMode
 from agentforge.providers.litellm_adapter import litellm_available
@@ -155,7 +157,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         context_run_ids=[r.id for r in context_runs],
         skills=skills,
         files=files,
-        permissions=body.permissions or await _default_permissions(services),
+        permissions=await _run_permissions(services, body.permissions),
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
@@ -211,6 +213,17 @@ async def run_events_json(run_id: str, services: ServicesDep) -> list[RunEventOu
     return [RunEventOut(**e.model_dump(exclude={"run_id"})) for e in events]
 
 
+async def _run_permissions(services: Services, requested: Permissions | None) -> Permissions:
+    """The project's defaults, or the task's own; only an owner may loosen them."""
+    defaults = await _default_permissions(services)
+    if requested is None:
+        return defaults
+    scope = current_scope.get()
+    if scope is None or scope.at_least("owner"):
+        return requested
+    return strictest(requested, defaults)
+
+
 # -- approvals ---------------------------------------------------------------
 
 
@@ -252,7 +265,7 @@ PERMISSIONS_SETTING = "permissions"
 
 
 async def _default_permissions(services: Services) -> Permissions:
-    stored = await services.storage.get_setting(PERMISSIONS_SETTING)
+    stored = await services.storage.get_setting(scoped_key(PERMISSIONS_SETTING))
     return Permissions.model_validate(stored) if isinstance(stored, dict) else Permissions()
 
 
@@ -263,7 +276,7 @@ async def get_permissions(services: ServicesDep) -> Permissions:
 
 @router.put("/api/v1/settings/permissions", response_model=Permissions)
 async def set_permissions(body: Permissions, services: ServicesDep) -> Permissions:
-    await services.storage.set_setting(PERMISSIONS_SETTING, body.model_dump())
+    await services.storage.set_setting(scoped_key(PERMISSIONS_SETTING), body.model_dump())
     return body
 
 
@@ -271,7 +284,12 @@ async def set_permissions(body: Permissions, services: ServicesDep) -> Permissio
 
 
 async def _default_path(services: Services) -> str:
-    return (await services.workspaces.default()).path
+    try:
+        return (await services.workspaces.default()).path
+    except AppError as exc:
+        if exc.code != "no_workspace":
+            raise
+        return ""
 
 
 @router.get("/api/v1/workspaces", response_model=list[WorkspaceOut])

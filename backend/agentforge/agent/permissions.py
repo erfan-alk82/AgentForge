@@ -90,3 +90,16 @@ def needs_approval(tool: Tool, arguments: dict[str, Any], permissions: Permissio
     if permissions is None or getattr(permissions, kind) != "auto":
         return True
     return kind == "commands" and is_risky(arguments)
+
+
+_STRICTNESS = {"off": 0, "ask": 1, "auto": 2}
+
+
+def strictest(first: Permissions, second: Permissions) -> Permissions:
+    """For each kind of action, the more cautious of the two."""
+    return Permissions(
+        **{
+            kind: min(mode, getattr(second, kind), key=_STRICTNESS.__getitem__)
+            for kind, mode in first.model_dump().items()
+        }
+    )

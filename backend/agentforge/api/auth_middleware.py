@@ -6,15 +6,36 @@ streaming responses alone, and the caller it sets is visible to the route and it
 
 from __future__ import annotations
 
+import logging
+from urllib.parse import unquote
+
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from agentforge.auth import SESSION_COOKIE
-from agentforge.identity import current_principal
+from agentforge.errors import AppError
+from agentforge.identity import Principal, current_principal, current_scope
+from agentforge.projects import SAFE_METHODS, required_role
+from agentforge.services import Services
+
+logger = logging.getLogger(__name__)
+
+PROJECT_HEADER = "x-agentforge-project"
+# Event streams can't send headers, so the UI also keeps the choice in a cookie.
+PROJECT_COOKIE = "agentforge_project"
 
 # The only requests that need no credentials: the health check, and signing in.
 PUBLIC = frozenset({("GET", "/health"), ("HEAD", "/health"), ("POST", "/api/v1/auth/login")})
+
+
+def _refusal(status: int, code: str, message: str) -> JSONResponse:
+    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"code": code, "message": message}},
+        headers=headers,
+    )
 
 
 def bearer_token(connection: HTTPConnection) -> str:
@@ -36,7 +57,8 @@ class AuthMiddleware:
             await self.app(scope, receive, send)
             return
         connection = HTTPConnection(scope)
-        auth = scope["app"].state.services.auth
+        services: Services = scope["app"].state.services
+        auth = services.auth
         principal = await auth.authenticate(
             bearer_token(connection), connection.cookies.get(SESSION_COOKIE, "")
         )
@@ -46,15 +68,48 @@ class AuthMiddleware:
                 if auth.mode == "users"
                 else ("token_required", "This request needs the local API token.")
             )
-            response = JSONResponse(
-                status_code=401,
-                content={"error": {"code": code, "message": message}},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-            await response(scope, receive, send)
+            await _refusal(401, code, message)(scope, receive, send)
             return
-        token = current_principal.set(principal)
+        await self._in_project(scope, receive, send, connection, services, principal)
+
+    async def _in_project(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        connection: HTTPConnection,
+        services: Services,
+        principal: Principal,
+    ) -> None:
+        """Pick the project, check the role there, then run the route inside both."""
+        header = connection.headers.get(PROJECT_HEADER, "")
+        requested = header or unquote(connection.cookies.get(PROJECT_COOKIE, ""))
+        method, path = scope["method"], scope["path"]
         try:
-            await self.app(scope, receive, send)
+            project = await services.projects.scope_for(principal, requested, explicit=bool(header))
+        except AppError as exc:
+            await _refusal(exc.status_code, exc.code, exc.message)(scope, receive, send)
+            return
+
+        async def audited(message: Message) -> None:
+            if message["type"] == "http.response.start" and method not in SAFE_METHODS:
+                try:
+                    await services.projects.audit(
+                        principal, project.project_id, method, path, message["status"]
+                    )
+                except Exception:  # the action already happened; still answer it
+                    logger.exception("Could not record %s %s in the audit log", method, path)
+            await send(message)
+
+        role = required_role(method, path)
+        if role is not None and not project.at_least(role):
+            refusal = _refusal(403, "forbidden", f"This needs the {role} role in this project.")
+            await refusal(scope, receive, audited)
+            return
+        actor = current_principal.set(principal)
+        chosen = current_scope.set(project)
+        try:
+            await self.app(scope, receive, audited)
         finally:
-            current_principal.reset(token)
+            current_scope.reset(chosen)
+            current_principal.reset(actor)

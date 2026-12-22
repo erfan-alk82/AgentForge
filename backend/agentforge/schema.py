@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS provider_usage (
     PRIMARY KEY (provider_id, day)
 );
 CREATE TABLE IF NOT EXISTS runs (
+    project_id TEXT NOT NULL DEFAULT 'default',
+    created_by TEXT,
     id TEXT PRIMARY KEY,
     task TEXT NOT NULL,
     provider_id TEXT NOT NULL,
@@ -69,6 +71,7 @@ CREATE TABLE IF NOT EXISTS events (
     PRIMARY KEY (run_id, seq)
 );
 CREATE TABLE IF NOT EXISTS approvals (
+    decided_by TEXT,
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL,
     tool TEXT NOT NULL,
@@ -99,6 +102,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS workflows (
+    project_id TEXT NOT NULL DEFAULT 'default',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
@@ -138,6 +142,8 @@ CREATE TABLE IF NOT EXISTS skill_sources (
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chats (
+    project_id TEXT NOT NULL DEFAULT 'default',
+    created_by TEXT,
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     provider_id TEXT NOT NULL,
@@ -168,6 +174,7 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
     record_outcomes INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS workspaces (
+    project_id TEXT NOT NULL DEFAULT 'default',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     path TEXT NOT NULL UNIQUE,
@@ -175,6 +182,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     last_used_at TEXT
 );
 CREATE TABLE IF NOT EXISTS memory_items (
+    project_id TEXT NOT NULL DEFAULT 'default',
     id TEXT PRIMARY KEY,
     workspace TEXT NOT NULL,
     kind TEXT NOT NULL,
@@ -218,6 +226,27 @@ CREATE TABLE IF NOT EXISTS users (
     disabled INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_members (
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    PRIMARY KEY (project_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id @AUTOID@,
+    at TEXT NOT NULL,
+    actor_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -250,10 +279,13 @@ DATA_TABLES = (
     "memory_history",
     "users",
     "sessions",
+    "projects",
+    "project_members",
+    "audit_log",
 )
 # Tables whose id counts up by itself: after copying rows with their ids, the counter must
 # continue after the largest one.
-IDENTITY_TABLES = ("skill_versions", "memory_history")
+IDENTITY_TABLES = ("skill_versions", "memory_history", "audit_log")
 
 # (table, column, definition) added after v0.1. Databases created before a column existed get
 # it from `add_missing_columns`; the same definitions are in TABLES for new databases.
@@ -283,6 +315,14 @@ COLUMN_MIGRATIONS = (
     ("mcp_servers", "record_outcomes", "INTEGER NOT NULL DEFAULT 0"),
     ("agents", "params", "TEXT NOT NULL DEFAULT '{}'"),
     ("agents", "fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
+    ("runs", "created_by", "TEXT"),
+    ("chats", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
+    ("chats", "created_by", "TEXT"),
+    ("workflows", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
+    ("workspaces", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
+    ("memory_items", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
+    ("approvals", "decided_by", "TEXT"),
 )
 
 _TYPES = {

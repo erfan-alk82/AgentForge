@@ -115,6 +115,9 @@ class ProviderRecord(BaseModel):
 
 
 class RunRecord(BaseModel):
+    project_id: str = "default"
+    # Who started it (ADR 0017); None for runs from before users existed.
+    created_by: str | None = None
     id: str
     task: str
     provider_id: str
@@ -343,6 +346,7 @@ class WorkspaceRecord(BaseModel):
 
 
 class ApprovalRecord(BaseModel):
+    decided_by: str | None = None
     id: str
     run_id: str
     tool: str
@@ -370,3 +374,30 @@ class SessionRecord(BaseModel):
     user_id: str
     created_at: datetime
     expires_at: datetime
+
+
+ProjectRole = Literal["viewer", "member", "owner"]
+
+
+class ProjectRecord(BaseModel):
+    id: str
+    name: str
+    created_at: datetime
+
+
+class MemberRecord(BaseModel):
+    project_id: str
+    user_id: str
+    name: str
+    role: ProjectRole
+
+
+class AuditEntry(BaseModel):
+    id: int = 0
+    at: datetime
+    actor_id: str
+    actor: str
+    project_id: str
+    method: str
+    path: str
+    status: int

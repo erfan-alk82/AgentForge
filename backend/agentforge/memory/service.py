@@ -22,6 +22,7 @@ from pathlib import Path
 
 from agentforge.agent.errors import WorkspaceError
 from agentforge.errors import AppError, NotFoundError
+from agentforge.identity import current_project
 from agentforge.memory.index import IndexEntry, MemoryIndex, load_index_engine
 from agentforge.memory.models import (
     RECALLABLE,
@@ -348,7 +349,7 @@ class MemoryService:
             index.remove(item.id)
         else:
             index.upsert(_entry(item))
-        self._titles[item.workspace][item.id] = item.title
+        self._titles[_cache_key(item.workspace)][item.id] = item.title
         return item
 
     async def _apply_supersedes(self, item: MemoryItem, actor: str) -> None:
@@ -368,19 +369,20 @@ class MemoryService:
         return found
 
     async def _index(self, key: str) -> MemoryIndex:
-        index = self._indexes.get(key)
+        cache = _cache_key(key)
+        index = self._indexes.get(cache)
         if index is not None:
             return index
-        async with self._locks[key]:
-            if key in self._indexes:
-                return self._indexes[key]
+        async with self._locks[cache]:
+            if cache in self._indexes:
+                return self._indexes[cache]
             index = self._engine()
             for item in await self._storage.list_memory_items(key):
                 index.upsert(_entry(item))
-                self._titles[key][item.id] = item.title
+                self._titles[cache][item.id] = item.title
             for edge in await self._storage.list_memory_edges(key):
                 index.link(edge.src, edge.dst, edge.kind.value)
-            self._indexes[key] = index
+            self._indexes[cache] = index
             return index
 
     def _reason(
@@ -398,7 +400,7 @@ class MemoryService:
         if terms:
             parts.append("mentions " + ", ".join(terms[:5]))
         if via is not None:
-            title = self._titles[key].get(via, via[:8])
+            title = self._titles[_cache_key(key)].get(via, via[:8])
             kind = (via_kind or "relates_to").replace("_", " ")
             parts.append(f"linked ({kind}) to “{title}”")
         parts.append(f"confidence {item.confidence:.2f}")
@@ -467,6 +469,11 @@ def _confirms(before: MemoryItem, after: MemoryItem) -> bool:
 
 def _actor(source: MemorySource) -> str:
     return source.agent or source.type.value
+
+
+def _cache_key(workspace: str) -> str:
+    """The index holds what one project may see, so it is cached per project."""
+    return f"{current_project()}\0{workspace}"
 
 
 def _titles(items: dict[str, MemoryItem], ids: list[str]) -> str:

@@ -69,6 +69,7 @@ async def login(
     body: LoginIn, request: Request, response: Response, services: ServicesDep
 ) -> LoginOut:
     token, principal = await services.auth.login(body.name, body.password)
+    await services.projects.audit(principal, "", "POST", request.url.path, 200)
     _set_cookie(response, request, services, token)
     return LoginOut(**_me(principal, services.auth.mode).model_dump(), token=token)
 
