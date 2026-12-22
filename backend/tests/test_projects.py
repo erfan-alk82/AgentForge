@@ -77,7 +77,7 @@ def test_a_member_sees_only_their_project(server: Server) -> None:
 
 
 def test_data_stays_in_its_project(server: Server) -> None:
-    provider = server.call("ada", "POST", "/api/v1/providers", json=PROVIDER).json()
+    provider = server.call("max", "POST", "/api/v1/providers", json=PROVIDER).json()
     chat = server.call("max", "POST", "/api/v1/chats", json={"provider_id": provider["id"]}).json()
 
     assert [c["id"] for c in server.call("vic", "GET", "/api/v1/chats").json()] == [chat["id"]]
@@ -95,8 +95,8 @@ def test_data_stays_in_its_project(server: Server) -> None:
         ("vic", "POST", "/api/v1/runs", {}),
         ("vic", "POST", "/api/v1/approvals/x", {}),
         ("max", "PUT", "/api/v1/settings/permissions", {}),
-        ("max", "POST", "/api/v1/providers", {}),
-        ("olga", "POST", "/api/v1/providers", {}),
+        ("vic", "POST", "/api/v1/providers", {}),
+        ("max", "POST", "/api/v1/agents", {}),
         ("olga", "POST", "/api/v1/workspaces", {}),
         ("olga", "GET", "/api/v1/workspaces/browse", None),
         ("olga", "POST", "/api/v1/mcp/servers", {}),
@@ -154,12 +154,12 @@ def test_permissions_are_kept_per_project(server: Server) -> None:
 
 
 def test_the_audit_log_names_who_did_what(server: Server) -> None:
-    server.call("max", "POST", "/api/v1/providers", json=PROVIDER)
+    server.call("max", "POST", "/api/v1/agents", json={})
 
     entries = server.call("olga", "GET", "/api/v1/audit").json()
 
     assert any(
-        e["actor"] == "max" and e["path"] == "/api/v1/providers" and e["status"] == 403
+        e["actor"] == "max" and e["path"] == "/api/v1/agents" and e["status"] == 403
         for e in entries
     )
     assert PASSWORD not in str(server.call("ada", "GET", "/api/v1/audit").json())
@@ -188,3 +188,20 @@ def test_roles_are_ordered() -> None:
     assert not member.at_least("owner") and not member.at_least("admin")
     assert not ProjectScope("", None).at_least("viewer")
     assert ProjectScope("p", None, is_admin=True).at_least("admin")
+
+
+def test_a_key_is_private_until_its_owner_shares_it(server: Server) -> None:
+    created = server.call("max", "POST", "/api/v1/providers", json=PROVIDER)
+    url = f"/api/v1/providers/{created.json()['id']}"
+
+    def seen(who: str) -> list[str]:
+        return [p["name"] for p in server.call(who, "GET", "/api/v1/providers").json()]
+
+    assert seen("max") == ["local"] and seen("olga") == [] and seen("ada") == []
+    body = {"project_ids": [server.project]}
+    assert server.call("olga", "PUT", f"{url}/sharing", json=body).status_code == 404
+    assert server.call("max", "PUT", f"{url}/sharing", json=body).status_code == 200
+    assert seen("olga") == ["local"]
+    # Sharing lets others use the key, not change where it is sent.
+    assert server.call("olga", "PUT", url, json=PROVIDER).status_code == 403
+    assert server.call("olga", "DELETE", url).status_code == 403

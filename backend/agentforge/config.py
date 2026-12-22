@@ -57,6 +57,8 @@ class Settings:
     auth_shared_dir: str = ""
     # How long a sign-in lasts.
     session_hours: int = 168
+    # The key that encrypts saved secrets; empty uses the OS store or a key file (ADR 0018).
+    secret_key: str = field(default="", repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -106,6 +108,7 @@ class Settings:
             database_url=env.get("AGENTFORGE_DATABASE_URL", "").strip(),
             auth_mode=env.get("AGENTFORGE_AUTH", defaults.auth_mode).strip().lower(),
             auth_token=env.get("AGENTFORGE_AUTH_TOKEN", "").strip(),
+            secret_key=env.get("AGENTFORGE_SECRET_KEY", "").strip(),
             auth_shared_dir=env.get("AGENTFORGE_AUTH_SHARED_DIR", "").strip(),
             session_hours=max(1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),

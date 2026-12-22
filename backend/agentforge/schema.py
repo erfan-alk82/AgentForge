@@ -10,6 +10,8 @@ from agentforge.database import POSTGRESQL, SQLITE, Transaction
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS providers (
+    owner_id TEXT,
+    shared_projects TEXT NOT NULL DEFAULT '[]',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     kind TEXT NOT NULL,
@@ -323,6 +325,8 @@ COLUMN_MIGRATIONS = (
     ("workspaces", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
     ("memory_items", "project_id", "TEXT NOT NULL DEFAULT 'default'"),
     ("approvals", "decided_by", "TEXT"),
+    ("providers", "owner_id", "TEXT"),
+    ("providers", "shared_projects", "TEXT NOT NULL DEFAULT '[]'"),
 )
 
 _TYPES = {

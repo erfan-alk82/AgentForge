@@ -71,3 +71,21 @@ def scoped_key(key: str) -> str:
     """A setting's key in the current project. The default project keeps the plain key."""
     project = current_project()
     return key if project in (None, DEFAULT_PROJECT_ID) else f"{key}:{project}"
+
+
+def session_user() -> Principal | None:
+    """The signed-in user, when the caller is one. None in local mode and outside requests."""
+    principal = current_principal.get()
+    return principal if principal is not None and principal.kind == "session" else None
+
+
+def may_change_owned(owner_id: str | None) -> bool:
+    """Whether the caller may change, or share, something with this owner (ADR 0018)."""
+    user = session_user()
+    if user is None or owner_id == user.user_id:
+        return True
+    return user.is_admin and owner_id in (None, LOCAL_USER_ID)
+
+
+def may_use_owned(owner_id: str | None, shared_projects: list[str]) -> bool:
+    return may_change_owned(owner_id) or current_project() in shared_projects

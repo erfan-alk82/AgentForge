@@ -43,6 +43,8 @@ services:
       # local: the UI's web server signs requests; users: people sign in (ADR 0016).
       AGENTFORGE_AUTH: ${AGENTFORGE_AUTH:-local}
       AGENTFORGE_AUTH_SHARED_DIR: /auth
+      # Encrypts saved secrets; empty keeps a key file in the data volume (ADR 0018).
+      AGENTFORGE_SECRET_KEY: ${AGENTFORGE_SECRET_KEY:-}
     volumes:
       - agentforge-data:/data
       # The local API token, shared with the frontend only.

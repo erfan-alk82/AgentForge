@@ -96,6 +96,7 @@ export function ProvidersView({ providers, inContainer, litellmAvailable = false
                 fallback={list.find((p) => p.id === provider.fallback_provider_id)}
                 health={health.data?.find((h) => h.provider_id === provider.id)}
                 onEdit={() => setForm({ mode: "edit", provider })}
+                onShared={providers.reload}
                 onDeleted={async () => {
                   await providers.reload();
                   onChange();
@@ -117,9 +118,10 @@ type RowProps = {
   health?: ProviderHealth;
   onEdit: () => void;
   onDeleted: () => Promise<void>;
+  onShared: () => void | Promise<void>;
 };
 
-function ProviderRow({ provider, fallback, health, onEdit, onDeleted }: RowProps) {
+function ProviderRow({ provider, fallback, health, onEdit, onDeleted, onShared }: RowProps) {
   const [test, setTest] = useState<ConnectionTest | { error: string } | null>(null);
   const [isTesting, setTesting] = useState(false);
 
@@ -132,6 +134,22 @@ function ProviderRow({ provider, fallback, health, onEdit, onDeleted }: RowProps
       setTest({ error: errorMessage(err) });
     } finally {
       setTesting(false);
+    }
+  };
+
+  const toggleSharing = async () => {
+    try {
+      const current = (await api.projects()).find((project) => project.current);
+      if (!current) return;
+      const others = (provider.shared_projects ?? []).filter((id) => id !== current.id);
+      await api.shareProvider(
+        provider.id,
+        provider.shared_here ? others : [...others, current.id],
+      );
+      toast(provider.shared_here ? "Sharing stopped" : "Shared with this project");
+      await onShared();
+    } catch (err) {
+      setTest({ error: errorMessage(err) });
     }
   };
 
@@ -194,12 +212,21 @@ function ProviderRow({ provider, fallback, health, onEdit, onDeleted }: RowProps
           {isTesting ? <Loader2 size={16} className="spin" aria-hidden /> : <Zap size={16} aria-hidden />}
           {isTesting ? "Testing…" : "Test"}
         </button>
-        <button type="button" className="icon-btn" onClick={onEdit} aria-label={`Edit ${provider.name}`}>
-          <Pencil size={16} aria-hidden />
-        </button>
-        <button type="button" className="icon-btn" onClick={remove} aria-label={`Remove ${provider.name}`}>
-          <Trash2 size={16} aria-hidden />
-        </button>
+        {provider.can_share && (
+          <button type="button" className="btn" onClick={() => void toggleSharing()}>
+            {provider.shared_here ? "Stop sharing here" : "Share with this project"}
+          </button>
+        )}
+        {provider.can_manage !== false && (
+          <>
+            <button type="button" className="icon-btn" onClick={onEdit} aria-label={`Edit ${provider.name}`}>
+              <Pencil size={16} aria-hidden />
+            </button>
+            <button type="button" className="icon-btn" onClick={remove} aria-label={`Remove ${provider.name}`}>
+              <Trash2 size={16} aria-hidden />
+            </button>
+          </>
+        )}
       </div>
       <div className="provider-row__result" aria-live="polite">
         {message && (

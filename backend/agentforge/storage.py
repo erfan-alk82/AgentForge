@@ -26,7 +26,13 @@ from agentforge.database import (
     upsert,
 )
 from agentforge.db_config import database_target
-from agentforge.identity import actor_name, current_project, project_for_new_rows
+from agentforge.identity import (
+    actor_name,
+    current_project,
+    may_use_owned,
+    project_for_new_rows,
+    session_user,
+)
 from agentforge.memory.models import (
     MemoryChange,
     MemoryEdge,
@@ -58,6 +64,7 @@ from agentforge.models import (
     utcnow,
 )
 from agentforge.schema import COLUMN_MIGRATIONS
+from agentforge.secretbox import SecretBox, is_sealed
 from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT, StorageBackend
 
 T = TypeVar("T")
@@ -81,8 +88,9 @@ _MESSAGE_ORDER = {False: "created_at, rowid", True: "created_at, id"}
 class SqlStorage:
     """All persistence, over any `Database`."""
 
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, secrets: SecretBox) -> None:
         self._db = db
+        self._secrets = secrets
         self._postgres = db.dialect == POSTGRESQL
 
     def close(self) -> None:
@@ -165,6 +173,50 @@ class SqlStorage:
         # Every timestamp is UTC ISO text, so text order is time order.
         await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
 
+    # -- secrets -----------------------------------------------------------
+
+    async def encrypt_secrets(self) -> int:
+        """Encrypt secrets saved before encryption. Safe to run at every start."""
+        return await asyncio.to_thread(self._encrypt_secrets)
+
+    def _encrypt_secrets(self) -> int:
+        changed = 0
+        with self._db.transaction() as tx:
+            for row in tx.execute("SELECT id, api_key FROM providers").rows:
+                key = row["api_key"]
+                if key is not None and not is_sealed(key):
+                    sealed = self._secrets.seal(key, f"providers:{row['id']}")
+                    tx.execute("UPDATE providers SET api_key=? WHERE id=?", (sealed, row["id"]))
+                    changed += 1
+            for row in tx.execute("SELECT key, value FROM app_settings").rows:
+                value = json.loads(row["value"])
+                if not _is_secret_setting(row["key"]) or value is None or "sealed" in value:
+                    continue
+                context = f"app_settings:{row['key']}"
+                sealed = json.dumps({"sealed": self._secrets.seal(row["value"], context)})
+                tx.execute("UPDATE app_settings SET value=? WHERE key=?", (sealed, row["key"]))
+                changed += 1
+            for row in tx.execute("SELECT id, env FROM mcp_servers").rows:
+                env = json.loads(row["env"])
+                if all(is_sealed(value) for value in env.values()):
+                    continue
+                sealed_env = {
+                    name: value
+                    if is_sealed(value)
+                    else self._secrets.seal(value, f"mcp_servers:{row['id']}:{name}")
+                    for name, value in env.items()
+                }
+                tx.execute(
+                    "UPDATE mcp_servers SET env=? WHERE id=?", (json.dumps(sealed_env), row["id"])
+                )
+                changed += 1
+        if changed:
+            self._after_encryption()
+        return changed
+
+    def _after_encryption(self) -> None:
+        """PostgreSQL reclaims old row versions itself."""
+
     # -- projects, members and audit ---------------------------------------
 
     async def save_project(self, project: ProjectRecord) -> None:
@@ -238,17 +290,36 @@ class SqlStorage:
 
     # -- providers ---------------------------------------------------------
 
+    def _sealed_key(self, provider: ProviderRecord) -> str | None:
+        if provider.api_key is None:
+            return None
+        return self._secrets.seal(provider.api_key, f"providers:{provider.id}")
+
+    def _provider(self, row: Row) -> ProviderRecord:
+        record = _provider_record(row)
+        if record.api_key is None:
+            return record
+        plain = self._secrets.open(record.api_key, f"providers:{record.id}")
+        return record.model_copy(update={"api_key": plain})
+
     async def add_provider(self, provider: ProviderRecord) -> ProviderRecord:
+        user = session_user()
+        if user is not None:
+            provider = provider.model_copy(update={"owner_id": user.user_id})
         await self._run(
-            "INSERT INTO providers (id, name, kind, base_url, model, api_key, created_at,"
-            " capabilities, limits, fallback_provider_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO providers (owner_id, shared_projects,"
+            " id, name, kind, base_url, model, api_key, created_at,"
+            " capabilities, limits, fallback_provider_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
+                provider.owner_id,
+                json.dumps(provider.shared_projects),
                 provider.id,
                 provider.name,
                 provider.kind.value,
                 provider.base_url,
                 provider.model,
-                provider.api_key,
+                self._sealed_key(provider),
                 provider.created_at.isoformat(),
                 provider.capabilities.model_dump_json(exclude_none=True),
                 provider.limits.model_dump_json(exclude_none=True),
@@ -266,7 +337,7 @@ class SqlStorage:
                 provider.kind.value,
                 provider.base_url,
                 provider.model,
-                provider.api_key,
+                self._sealed_key(provider),
                 provider.capabilities.model_dump_json(exclude_none=True),
                 provider.limits.model_dump_json(exclude_none=True),
                 provider.fallback_provider_id,
@@ -305,11 +376,17 @@ class SqlStorage:
 
     async def get_provider(self, provider_id: str) -> ProviderRecord | None:
         rows = await self._run("SELECT * FROM providers WHERE id=?", (provider_id,))
-        return _provider_record(rows[0]) if rows else None
+        return self._provider(rows[0]) if rows and _usable(rows[0]) else None
 
     async def list_providers(self) -> list[ProviderRecord]:
         rows = await self._run("SELECT * FROM providers ORDER BY created_at")
-        return [_provider_record(row) for row in rows]
+        return [self._provider(row) for row in rows if _usable(row)]
+
+    async def set_provider_sharing(self, provider_id: str, project_ids: list[str]) -> None:
+        await self._run(
+            "UPDATE providers SET shared_projects=? WHERE id=?",
+            (json.dumps(project_ids), provider_id),
+        )
 
     async def delete_provider(self, provider_id: str) -> None:
         await self._run("DELETE FROM providers WHERE id=?", (provider_id,))
@@ -683,9 +760,14 @@ class SqlStorage:
 
     async def get_setting(self, key: str) -> Any:
         rows = await self._run("SELECT value FROM app_settings WHERE key=?", (key,))
-        return json.loads(rows[0]["value"]) if rows else None
+        value = json.loads(rows[0]["value"]) if rows else None
+        if _is_secret_setting(key) and isinstance(value, dict) and "sealed" in value:
+            return json.loads(self._secrets.open(value["sealed"], f"app_settings:{key}"))
+        return value
 
     async def set_setting(self, key: str, value: Any) -> None:
+        if _is_secret_setting(key) and value is not None:
+            value = {"sealed": self._secrets.seal(json.dumps(value), f"app_settings:{key}")}
         await self._upsert("app_settings", {"key": key, "value": json.dumps(value)}, ("key",))
 
     # -- workflows and skills ------------------------------------------------
@@ -896,7 +978,7 @@ class SqlStorage:
                 "name": server.name,
                 "command": server.command,
                 "args": json.dumps(server.args),
-                "env": json.dumps(server.env),
+                "env": json.dumps(self._seal_env(server.id, server.env)),
                 "enabled": int(server.enabled),
                 "tools": json.dumps([tool.model_dump() for tool in server.tools]),
                 "last_error": server.last_error,
@@ -910,11 +992,25 @@ class SqlStorage:
 
     async def list_mcp_servers(self) -> list[McpServerRecord]:
         rows = await self._run("SELECT * FROM mcp_servers ORDER BY created_at")
-        return [_mcp_record(row) for row in rows]
+        return [self._mcp(row) for row in rows]
 
     async def get_mcp_server(self, server_id: str) -> McpServerRecord | None:
         rows = await self._run("SELECT * FROM mcp_servers WHERE id=?", (server_id,))
-        return _mcp_record(rows[0]) if rows else None
+        return self._mcp(rows[0]) if rows else None
+
+    def _seal_env(self, server_id: str, env: dict[str, str]) -> dict[str, str]:
+        return {
+            name: self._secrets.seal(value, f"mcp_servers:{server_id}:{name}")
+            for name, value in env.items()
+        }
+
+    def _mcp(self, row: Row) -> McpServerRecord:
+        record = _mcp_record(row)
+        env = {
+            name: self._secrets.open(value, f"mcp_servers:{record.id}:{name}")
+            for name, value in record.env.items()
+        }
+        return record.model_copy(update={"env": env})
 
     async def delete_mcp_server(self, server_id: str) -> None:
         await self._run("DELETE FROM mcp_servers WHERE id=?", (server_id,))
@@ -1108,6 +1204,15 @@ def _mine_through_item() -> tuple[str, tuple[str, ...]]:
     return (f" AND src IN (SELECT id FROM memory_items WHERE 1=1{mine})" if args else "", args)
 
 
+def _usable(row: Row) -> bool:
+    """A key belongs to its owner and the projects they share it with (ADR 0018)."""
+    return may_use_owned(row["owner_id"], json.loads(row["shared_projects"] or "[]"))
+
+
+def _is_secret_setting(key: str) -> bool:
+    return key == "github" or key.startswith("github:")
+
+
 def _approval(row: Row) -> ApprovalRecord:
     data = dict(row)
     data["arguments"] = json.loads(data["arguments"])
@@ -1118,6 +1223,7 @@ def _provider_record(row: Row) -> ProviderRecord:
     data = dict(row)
     data["capabilities"] = json.loads(data.get("capabilities") or "{}")
     data["limits"] = json.loads(data.get("limits") or "{}")
+    data["shared_projects"] = json.loads(data.get("shared_projects") or "[]")
     return ProviderRecord(**data)
 
 
@@ -1221,7 +1327,7 @@ def _memory_edge(row: Row) -> MemoryEdge:
 class SqliteStorage(SqlStorage):
     """The embedded database: one file, no service to run."""
 
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, secrets: SecretBox | None = None) -> None:
         db = SqliteDatabase(path)
         try:
             with db.lock:
@@ -1233,20 +1339,27 @@ class SqliteStorage(SqlStorage):
         except Exception:
             db.close()
             raise
-        super().__init__(db)
+        super().__init__(db, secrets or SecretBox(Path(path).parent))
+
+    def _after_encryption(self) -> None:
+        # Rewrite the file, so the plain text doesn't linger in free pages or the journal.
+        with self._db.lock:  # type: ignore[attr-defined]
+            connection = self._db.connection  # type: ignore[attr-defined]
+            connection.execute("VACUUM")
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
 
 class PostgresStorage(SqlStorage):
     """A shared PostgreSQL database, local or hosted."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(self, url: str, secrets: SecretBox | None = None) -> None:
         db = PostgresDatabase(url)
         try:
             migrations.migrate(db)
         except Exception:
             db.close()
             raise
-        super().__init__(db)
+        super().__init__(db, secrets or SecretBox(Settings().data_dir))
 
 
 # The name services and tests have always used.
@@ -1260,6 +1373,7 @@ def open_storage(settings: Settings) -> StorageBackend:
     can't be reached; both messages are safe to show.
     """
     target = database_target(settings)
+    secrets = SecretBox(settings.data_dir, settings.secret_key)
     if target is None:
-        return SqliteStorage(settings.db_path)
-    return PostgresStorage(target.url)
+        return SqliteStorage(settings.db_path, secrets)
+    return PostgresStorage(target.url, secrets)

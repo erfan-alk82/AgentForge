@@ -12,6 +12,7 @@ import httpx
 
 from agentforge.budgets import BudgetGuard, GuardedProvider, RunSpend
 from agentforge.errors import AppError, NotFoundError
+from agentforge.identity import may_change_owned
 from agentforge.models import (
     ModelCapabilities,
     ModelParams,
@@ -108,6 +109,7 @@ class ProviderService:
         self, provider_id: str, data: ProviderInput, *, clear_api_key: bool = False
     ) -> ProviderRecord:
         current = await self.get(provider_id)
+        _check_owner(current)
         _check_cost_budget(data)
         await self._check_fallback(data.fallback_provider_id, provider_id)
         api_key = None if clear_api_key else (data.api_key or current.api_key)
@@ -133,8 +135,14 @@ class ProviderService:
         if await self._storage.get_provider(fallback_id) is None:
             raise AppError("invalid_fallback", "The fallback provider doesn't exist.")
 
+    async def share(self, provider_id: str, project_ids: list[str]) -> ProviderRecord:
+        """Let the members of these projects use the key. Only its owner decides."""
+        _check_owner(await self.get(provider_id))
+        await self._storage.set_provider_sharing(provider_id, list(dict.fromkeys(project_ids)))
+        return await self.get(provider_id)
+
     async def delete(self, provider_id: str) -> None:
-        await self.get(provider_id)
+        _check_owner(await self.get(provider_id))
         await self._storage.delete_provider(provider_id)
         self.health.forget(provider_id)
 
@@ -232,6 +240,13 @@ def _elapsed_ms(started: float) -> int:
 def _cost_of(record: ProviderRecord, usage: Usage) -> float | None:
     resolved = ProviderService.capabilities(record)
     return resolved.estimate_cost(usage.input_tokens, usage.output_tokens)
+
+
+def _check_owner(record: ProviderRecord) -> None:
+    if not may_change_owned(record.owner_id):
+        raise AppError(
+            "provider_not_yours", "Only the key's owner can change this provider.", status_code=403
+        )
 
 
 def _check_cost_budget(data: ProviderInput) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -28,6 +29,8 @@ from agentforge.storage_contract import INTERRUPTED, StorageBackend
 from agentforge.workflow_service import WorkflowService
 from agentforge.workspace_insights import WorkspaceInsights
 from agentforge.workspace_service import WorkspaceService
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -117,6 +120,9 @@ class Services:
         )
 
     async def startup(self) -> None:
+        encrypted = await self.storage.encrypt_secrets()
+        if encrypted:
+            logger.warning("Encrypted %d saved secrets. Older backups still hold them.", encrypted)
         await self.auth.startup()
         await self.projects.startup()
         for run_id in await self.storage.fail_interrupted_runs():
