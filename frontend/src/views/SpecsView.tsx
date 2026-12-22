@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Spec, SpecQuestionRound } from "../api/types";
+import { routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
 
 const STATUS_LABEL: Record<string, string> = {
   clarifying: "Waiting for your answers",
   ready: "No open questions",
+  prototyping: "Prototype out for feedback",
 };
 
 /** Turn a request into an agreed specification before anyone builds it. */
@@ -173,12 +175,72 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
           onAnswer={(answers) => act(() => api.answerSpec(spec.id, answers))}
         />
       )}
+      {spec.status === "ready" && (
+        <div className="form-actions">
+          <button
+            className="btn"
+            type="button"
+            disabled={busy}
+            onClick={() => void act(() => api.prototypeSpec(spec.id))}
+          >
+            Build a throwaway prototype
+          </button>
+        </div>
+      )}
+      {spec.status === "prototyping" && (
+        <Feedback
+          runId={spec.prototype_run_id}
+          busy={busy}
+          onSend={(text) => act(() => api.prototypeFeedback(spec.id, text))}
+        />
+      )}
       {error && (
         <p className="field__error" role="alert">
           {error}
         </p>
       )}
     </section>
+  );
+}
+
+function Feedback({
+  runId,
+  busy,
+  onSend,
+}: {
+  runId?: string | null;
+  busy: boolean;
+  onSend: (feedback: string) => unknown;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend(text);
+      }}
+    >
+      {runId && <a href={routeHref.run(runId)}>Open the prototype task</a>}
+      <label className="field">
+        <span className="field__label">What do you think of it?</span>
+        <textarea
+          className="input"
+          rows={3}
+          required
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <span className="field__hint">
+          Saving your reaction deletes the prototype branch and anything changed on it.
+        </span>
+      </label>
+      <div className="form-actions">
+        <button className="btn btn--primary" type="submit" disabled={busy}>
+          Save and discard prototype
+        </button>
+      </div>
+    </form>
   );
 }
 

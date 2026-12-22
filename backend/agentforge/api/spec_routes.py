@@ -27,6 +27,10 @@ class AnswersIn(BaseModel):
     answers: list[Answer] = Field(min_length=1, max_length=10)
 
 
+class FeedbackIn(BaseModel):
+    feedback: Text
+
+
 class SpecOut(SpecRecord):
     content: str
 
@@ -55,3 +59,13 @@ async def create_spec(body: SpecCreate, services: ServicesDep) -> SpecOut:
 @router.post("/api/v1/specs/{spec_id}/answers", response_model=SpecOut)
 async def answer_questions(spec_id: str, body: AnswersIn, services: ServicesDep) -> SpecOut:
     return _out(await services.specs.answer(spec_id, body.answers))
+
+
+@router.post("/api/v1/specs/{spec_id}/prototype", response_model=SpecOut)
+async def build_prototype(spec_id: str, services: ServicesDep) -> SpecOut:
+    return _out(await services.specs.start_prototype(spec_id, services.runs))
+
+
+@router.post("/api/v1/specs/{spec_id}/feedback", response_model=SpecOut)
+async def prototype_feedback(spec_id: str, body: FeedbackIn, services: ServicesDep) -> SpecOut:
+    return _out(await services.specs.finish_prototype(spec_id, body.feedback, services.runs))

@@ -7,19 +7,23 @@ they are parsed into questions and never run.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
+from agentforge import prototypes
 from agentforge.agent.roles import extract_json
+from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.identity import actor_name, project_for_new_rows
-from agentforge.models import Question, QuestionRound, SpecRecord, utcnow
+from agentforge.models import Question, QuestionRound, RunMode, SpecRecord, utcnow
 from agentforge.provider_service import ProviderService
 from agentforge.providers.base import Message, ProviderError
 from agentforge.storage_contract import StorageBackend
 
 MAX_ROUNDS = 3
+MAX_PROTOTYPES = 5
 MAX_QUESTIONS = 5
 MAX_TITLE_CHARS = 80
 
@@ -37,8 +41,13 @@ class _Interview(BaseModel):
 
 class SpecService:
     def __init__(
-        self, storage: StorageBackend, providers: ProviderService, agents: AgentService
+        self,
+        storage: StorageBackend,
+        providers: ProviderService,
+        agents: AgentService,
+        data_dir: Path,
     ) -> None:
+        self._data_dir = data_dir
         self._storage = storage
         self._providers = providers
         self._agents = agents
@@ -81,6 +90,53 @@ class SpecService:
         if len(spec.rounds) >= MAX_ROUNDS:
             return await self._save(spec, status="ready")
         return await self._interview(spec)
+
+    async def start_prototype(self, spec_id: str, runs: RunManager) -> SpecRecord:
+        """Start a task that builds something to react to, away from the real branches."""
+        spec = await self.get(spec_id)
+        if spec.status != "ready":
+            raise ConflictError("spec_not_ready", "Answer the open questions first.")
+        if len(spec.feedback) >= MAX_PROTOTYPES:
+            raise ConflictError("too_many_prototypes", "Write the spec from what you have.")
+        workspace = Path(spec.workspace)
+        branch = f"{prototypes.BRANCH_PREFIX}{spec.id[:8]}-{len(spec.feedback) + 1}"
+        target = prototypes.folder(self._data_dir, spec.id)
+        root = await prototypes.open_branch(workspace, target, branch)
+        try:
+            lineup = await self._agents.resolve(RunMode.SINGLE, spec.provider_id, None, None)
+            run = await runs.start(
+                "Build a small throwaway prototype of the request below so the owner can react "
+                "to it: a UI mock or one thin slice. Skip tests and polish.\n\n" + spec.request,
+                lineup,
+                root,
+                RunMode.SINGLE,
+                provider_id=spec.provider_id,
+                context=document(spec),
+            )
+        except BaseException:
+            await prototypes.discard(workspace, target, branch)
+            raise
+        return await self._save(
+            spec, status="prototyping", prototype_branch=branch, prototype_run_id=run.id
+        )
+
+    async def finish_prototype(self, spec_id: str, feedback: str, runs: RunManager) -> SpecRecord:
+        """Record the owner's reaction and discard the prototype."""
+        spec = await self.get(spec_id)
+        if spec.status != "prototyping" or spec.prototype_branch is None:
+            raise ConflictError("no_prototype", "There is no prototype to react to.")
+        if spec.prototype_run_id is not None:
+            run = await runs.get(spec.prototype_run_id)
+            if not run.status.is_terminal:
+                raise ConflictError("prototype_running", "Wait for the task, or cancel it.")
+        target = prototypes.folder(self._data_dir, spec.id)
+        await prototypes.discard(Path(spec.workspace), target, spec.prototype_branch)
+        return await self._save(
+            spec,
+            status="ready",
+            prototype_branch=None,
+            feedback=[*spec.feedback, feedback],
+        )
 
     async def _interview(self, spec: SpecRecord) -> SpecRecord:
         reply = await self.ask(spec, INTERVIEW_PROMPT, document(spec))
@@ -131,4 +187,7 @@ def document(spec: SpecRecord) -> str:
     if answered:
         lines += ["", "## Answered questions", ""]
         lines += [f"- **{question}** {answer}" for question, answer in answered]
+    if spec.feedback:
+        lines += ["", "## Prototype feedback", ""]
+        lines += [f"- {text}" for text in spec.feedback]
     return "\n".join(lines) + "\n"

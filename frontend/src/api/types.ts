@@ -815,4 +815,5 @@ export interface Spec {
   status: string;
   rounds: SpecQuestionRound[];
   content: string;
+  prototype_run_id?: string | null;
 }
