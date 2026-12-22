@@ -72,6 +72,21 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
             </select>
           </label>
         )}
+        {current?.role === "owner" && (
+          <label className="field__hint">
+            <input
+              type="checkbox"
+              checked={Boolean(current.share_transcripts)}
+              onChange={(event) =>
+                void api
+                  .setShareTranscripts(current.id, event.target.checked)
+                  .then(projects.reload)
+                  .catch((err: unknown) => setError(errorMessage(err)))
+              }
+            />{" "}
+            Members can read each other’s chats and task transcripts
+          </label>
+        )}
         {current && <Members key={current.id} project={current} />}
         {isAdmin && (
           <form className="form-actions" onSubmit={(event) => void create(event)}>

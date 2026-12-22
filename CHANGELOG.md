@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).
 - Device runners: `agentforge runner` lets a task work in a checkout on your own computer while the server keeps models, keys and approvals (#72, ADR 0019).
 - Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).

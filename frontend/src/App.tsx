@@ -7,6 +7,7 @@ import { ConnectionBanner } from "./components/States";
 import { ToastHost } from "./components/ToastHost";
 import { Topbar } from "./components/Topbar";
 import { useHashRoute } from "./hooks/useHashRoute";
+import { useProjectEvents } from "./hooks/useProjectEvents";
 import { useResource } from "./hooks/useResource";
 import { NewTaskView } from "./views/NewTaskView";
 import { ApprovalsView } from "./views/ApprovalsView";
@@ -49,6 +50,8 @@ export function App() {
   const workspaces = useResource(api.listWorkspaces);
   const [hasActiveRun, setHasActiveRun] = useState(false);
   const runs = useResource(api.listRuns, hasActiveRun ? RUNS_POLL_ACTIVE_MS : RUNS_POLL_IDLE_MS);
+
+  useProjectEvents(["run.", "approval."], runs.reload);
 
   const runList = runs.data;
   useEffect(() => {

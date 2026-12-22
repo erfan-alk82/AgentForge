@@ -230,9 +230,20 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS projects (
+    share_transcripts INTEGER NOT NULL DEFAULT 0,
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_events (
+    project_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    ref_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (project_id, seq)
 );
 CREATE TABLE IF NOT EXISTS project_members (
     project_id TEXT NOT NULL,
@@ -284,6 +295,7 @@ DATA_TABLES = (
     "sessions",
     "projects",
     "project_members",
+    "project_events",
     "audit_log",
 )
 # Tables whose id counts up by itself: after copying rows with their ids, the counter must
@@ -329,6 +341,7 @@ COLUMN_MIGRATIONS = (
     ("providers", "owner_id", "TEXT"),
     ("providers", "shared_projects", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "runner_id", "TEXT"),
+    ("projects", "share_transcripts", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _TYPES = {

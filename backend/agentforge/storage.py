@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +50,7 @@ from agentforge.models import (
     ChatRecord,
     McpServerRecord,
     MemberRecord,
+    ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
@@ -70,7 +72,11 @@ from agentforge.storage_contract import INTERRUPTED, RUN_LIST_LIMIT, StorageBack
 T = TypeVar("T")
 ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 # Two writers can pick the same next event number; the loser tries again.
+logger = logging.getLogger(__name__)
+
 EVENT_ATTEMPTS = 5
+# Older ones are dropped: a client that far behind reloads everything anyway.
+PROJECT_EVENTS_KEPT = 5000
 
 MEMORY_ITEM_COLUMNS = (
     "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at"
@@ -173,6 +179,74 @@ class SqlStorage:
         # Every timestamp is UTC ISO text, so text order is time order.
         await self._run("DELETE FROM sessions WHERE expires_at<=?", (now.isoformat(),))
 
+    # -- project events ----------------------------------------------------
+
+    async def _announce(
+        self, kind: str, ref_id: str, project_id: str, data: dict[str, Any] | None = None
+    ) -> None:
+        """Tell the project something changed. Never fails the change itself."""
+        actor = actor_name() or "system"
+
+        def insert() -> None:
+            attempt = 0
+            while True:
+                try:
+                    with self._db.transaction() as tx:
+                        seq = tx.execute(
+                            "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM project_events"
+                            " WHERE project_id=?",
+                            (project_id,),
+                        ).rows[0]["seq"]
+                        tx.execute(
+                            "INSERT INTO project_events (project_id, seq, at, actor, kind,"
+                            " ref_id, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                project_id,
+                                seq,
+                                utcnow().isoformat(),
+                                actor,
+                                kind,
+                                ref_id,
+                                json.dumps(data or {}),
+                            ),
+                        )
+                        tx.execute(
+                            "DELETE FROM project_events WHERE project_id=? AND seq<=?",
+                            (project_id, seq - PROJECT_EVENTS_KEPT),
+                        )
+                        return
+                except self._db.integrity_error:
+                    attempt += 1
+                    if attempt >= EVENT_ATTEMPTS:
+                        raise
+
+        try:
+            await asyncio.to_thread(insert)
+        except Exception:  # live updates are a convenience; the change is already saved
+            logger.exception("Could not record the %s event", kind)
+
+    async def _announce_run(self, kind: str, ref_id: str, run_id: str, status: str) -> None:
+        rows = await self._run("SELECT project_id FROM runs WHERE id=?", (run_id,))
+        if rows:
+            data = {"run_id": run_id, "status": status}
+            await self._announce(kind, ref_id, rows[0]["project_id"], data)
+
+    async def list_project_events(
+        self, project_id: str, after_seq: int, limit: int = 500
+    ) -> list[ProjectEvent]:
+        rows = await self._run(
+            "SELECT * FROM project_events WHERE project_id=? AND seq>? ORDER BY seq LIMIT ?",
+            (project_id, after_seq, limit),
+        )
+        return [ProjectEvent(**{**dict(row), "data": json.loads(row["data"])}) for row in rows]
+
+    async def last_project_seq(self, project_id: str) -> int:
+        rows = await self._run(
+            "SELECT COALESCE(MAX(seq), 0) AS seq FROM project_events WHERE project_id=?",
+            (project_id,),
+        )
+        return rows[0]["seq"]
+
     # -- secrets -----------------------------------------------------------
 
     async def encrypt_secrets(self) -> int:
@@ -225,6 +299,7 @@ class SqlStorage:
             {
                 "id": project.id,
                 "name": project.name,
+                "share_transcripts": int(project.share_transcripts),
                 "created_at": project.created_at.isoformat(),
             },
             ("id",),
@@ -433,6 +508,8 @@ class SqlStorage:
                 json.dumps(run.edges),
             ),
         )
+        data = {"run_id": run.id, "status": run.status.value}
+        await self._announce("run.created", run.id, run.project_id, data)
         return run
 
     async def update_run_status(
@@ -448,6 +525,7 @@ class SqlStorage:
             " updated_at=? WHERE id=?",
             (status.value, result, error, utcnow().isoformat(), run_id),
         )
+        await self._announce_run("run.changed", run_id, run_id, status.value)
 
     async def update_run_usage(self, run_id: str, input_tokens: int, output_tokens: int) -> None:
         await self._run(
@@ -571,7 +649,10 @@ class SqlStorage:
                     if attempt >= EVENT_ATTEMPTS:
                         raise
 
-        return await asyncio.to_thread(insert)
+        event = await asyncio.to_thread(insert)
+        if closes is not None:
+            await self._announce_run("run.changed", run_id, run_id, closes.value)
+        return event
 
     async def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEvent]:
         rows = await self._run(
@@ -618,6 +699,9 @@ class SqlStorage:
             )
 
         await self._transact(work)
+        await self._announce_run(
+            "approval.requested", approval.id, approval.run_id, approval.status.value
+        )
         return approval
 
     async def decide_approval(self, approval_id: str, status: ApprovalStatus) -> None:
@@ -625,6 +709,11 @@ class SqlStorage:
             "UPDATE approvals SET status=?, decided_at=?, decided_by=? WHERE id=?",
             (status.value, utcnow().isoformat(), actor_name(), approval_id),
         )
+        rows = await self._run("SELECT run_id FROM approvals WHERE id=?", (approval_id,))
+        if rows:
+            await self._announce_run(
+                "approval.decided", approval_id, rows[0]["run_id"], status.value
+            )
 
     async def get_approval(self, approval_id: str) -> ApprovalRecord | None:
         mine, args = _mine_through_run()
@@ -790,6 +879,7 @@ class SqlStorage:
             ("id",),
             keep=("project_id",),
         )
+        await self._announce("workflow.changed", workflow.id, project_for_new_rows())
         return workflow
 
     async def list_workflows(self) -> list[WorkflowRecord]:
@@ -805,6 +895,7 @@ class SqlStorage:
     async def delete_workflow(self, workflow_id: str) -> None:
         mine, args = _mine()
         await self._run("DELETE FROM workflows WHERE id=?" + mine, (workflow_id, *args))
+        await self._announce("workflow.changed", workflow_id, project_for_new_rows())
 
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
         await self._upsert(
@@ -926,17 +1017,18 @@ class SqlStorage:
             ("id",),
             keep=("project_id", "created_by"),
         )
+        await self._announce("chat.changed", chat.id, project_for_new_rows())
         return chat
 
     async def list_chats(self, limit: int = RUN_LIST_LIMIT) -> list[ChatRecord]:
-        mine, args = _mine()
+        mine, args = _my_chats()
         rows = await self._run(
             f"SELECT * FROM chats WHERE 1=1{mine} ORDER BY updated_at DESC LIMIT ?", (*args, limit)
         )
         return [ChatRecord(**dict(row)) for row in rows]
 
     async def get_chat(self, chat_id: str) -> ChatRecord | None:
-        mine, args = _mine()
+        mine, args = _my_chats()
         rows = await self._run("SELECT * FROM chats WHERE id=?" + mine, (chat_id, *args))
         return ChatRecord(**dict(rows[0])) if rows else None
 
@@ -945,6 +1037,7 @@ class SqlStorage:
             return
         await self._run("DELETE FROM chat_messages WHERE chat_id=?", (chat_id,))
         await self._run("DELETE FROM chats WHERE id=?", (chat_id,))
+        await self._announce("chat.deleted", chat_id, project_for_new_rows())
 
     async def add_chat_message(self, message: ChatMessageRecord) -> ChatMessageRecord:
         await self._run(
@@ -1030,6 +1123,7 @@ class SqlStorage:
                 project_for_new_rows(),
             ),
         )
+        await self._announce("workspace.changed", workspace.id, project_for_new_rows())
         return workspace
 
     async def list_workspaces(self) -> list[WorkspaceRecord]:
@@ -1070,6 +1164,7 @@ class SqlStorage:
     async def delete_workspace(self, workspace_id: str) -> None:
         mine, args = _mine()
         await self._run("DELETE FROM workspaces WHERE id=?" + mine, (workspace_id, *args))
+        await self._announce("workspace.changed", workspace_id, project_for_new_rows())
 
     async def list_approvals(self, status: ApprovalStatus | None = None) -> list[ApprovalRecord]:
         mine, args = _mine_through_run()
@@ -1103,6 +1198,7 @@ class SqlStorage:
             _record_memory_change(tx, item.id, at, actor, action, before, item)
 
         await self._transact(work)
+        await self._announce("memory.changed", item.id, project)
         return item
 
     async def get_memory_item(self, item_id: str) -> MemoryItem | None:
@@ -1193,6 +1289,16 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     """SQL limiting a statement to the request's project; nothing outside a request."""
     project = current_project()
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _my_chats() -> tuple[str, tuple[str, ...]]:
+    """A signed-in user reads their own chats, and others' only where the project shares."""
+    mine, args = _mine()
+    user = session_user()
+    if user is None:
+        return mine, args
+    shared = "project_id IN (SELECT id FROM projects WHERE share_transcripts=1)"
+    return f"{mine} AND (created_by IS NULL OR created_by=? OR {shared})", (*args, user.name)
 
 
 def _mine_through_run() -> tuple[str, tuple[str, ...]]:

@@ -126,6 +126,8 @@ export const api = {
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),
   projects: () => request<Project[]>("/api/v1/projects"),
+  setShareTranscripts: (projectId: string, share: boolean) =>
+    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { share_transcripts: share })),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
   setMember: (projectId: string, name: string, role: ProjectRole) =>

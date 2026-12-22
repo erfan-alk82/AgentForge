@@ -19,7 +19,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # Increase when a change can't be expressed as an added table or column.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 BACKUP_DIR = "backups"
 KEEP_AUTOMATIC = 5
 AUTOMATIC_PREFIX = "before-upgrade-"

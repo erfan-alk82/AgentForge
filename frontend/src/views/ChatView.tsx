@@ -18,6 +18,7 @@ import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { ChatDetail, ChatMessage, Provider } from "../api/types";
 import { navigate, routeHref } from "../hooks/useHashRoute";
+import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource, type Resource } from "../hooks/useResource";
 import { splitMessage } from "../lib/chat";
 import { saveDraft } from "../lib/draft";
@@ -37,6 +38,7 @@ type Props = { chatId: string | null; providers: Resource<Provider[]> };
 
 export function ChatView({ chatId, providers }: Props) {
   const chats = useResource(api.listChats);
+  useProjectEvents(["chat."], chats.reload);
   const providerList = providers.data ?? [];
 
   if (providers.data && providerList.length === 0) {

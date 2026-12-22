@@ -19,6 +19,7 @@ from agentforge.models import (
     ChatRecord,
     McpServerRecord,
     MemberRecord,
+    ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
@@ -66,6 +67,10 @@ class StorageBackend(Protocol):
     async def workspace_folders(self) -> list[tuple[str, str]]: ...
     async def set_provider_sharing(self, provider_id: str, project_ids: list[str]) -> None: ...
     async def encrypt_secrets(self) -> int: ...
+    async def list_project_events(
+        self, project_id: str, after_seq: int, limit: int = 500
+    ) -> list[ProjectEvent]: ...
+    async def last_project_seq(self, project_id: str) -> int: ...
 
     def close(self) -> None:
         """Release connections. The backend is unusable afterwards."""
