@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- A project's test and lint commands must pass before a change is done or published (#83, ADR 0026).
 - The product owner routes each task to a model tier by the files it touches, and says why (#82, ADR 0025).
 - Model tiers: agents and tasks ask for `local`, `economy`, `mid` or `strong`, and each project chooses which model serves them (#81, ADR 0024).
 - Atomic task claims with a lease, so two devices never start the same task (#80).

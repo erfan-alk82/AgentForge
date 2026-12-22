@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from agentforge.agent.checks import Checks, VerificationError
 from agentforge.agent.graph import GraphWorkflow, Stage
 from agentforge.agent.loop import (
     AgentLoop,
@@ -31,7 +32,7 @@ from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
-from agentforge.identity import current_principal
+from agentforge.identity import current_principal, project_for_new_rows
 from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
@@ -138,12 +139,15 @@ class RunManager:
         files: list[str] | None = None,
         permissions: Permissions | None = None,
         runner_id: str | None = None,
+        verify: bool = True,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
         permissions = permissions or Permissions()
         run_id = uuid.uuid4().hex
         crew = await self._crew(assignments, run_id, root, permissions, task, runner_id)
+        if verify:
+            crew = await self._with_checks(crew, runner_id)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -204,6 +208,7 @@ class RunManager:
             raise ConflictError("workspace_missing", "The task's folder no longer exists.")
         setup, state = saved
         crew = await self._crew(lineup.assignments, run.id, root, run.permissions, run.task)
+        crew = await self._with_checks(crew, None)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
         spent = await self._spent_so_far(run)
         await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
@@ -264,6 +269,24 @@ class RunManager:
         if runner_id is not None:
             members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
         return _Crew(members, toolkit, github, recorder)
+
+    async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:
+        """Hold every member to the project's test and lint commands, if it has any."""
+        project = await self._storage.get_project(project_for_new_rows())
+        if project is None:
+            return crew
+        configured = (("test", project.test_command), ("lint", project.lint_command))
+        commands = tuple((label, command) for label, command in configured if command)
+        if not commands:
+            return crew
+        tool = TOOLS_BY_NAME["run_command"]
+        if runner_id is not None:
+            # The checks run where the changes are: on the device.
+            timeout_s = self._settings.command_timeout_s + 60
+            tool = remote_tool(tool, self._runners, runner_id, timeout_s)
+        checks = Checks(commands, tool)
+        members = {key: replace(m, checks=checks) for key, m in crew.members.items()}
+        return replace(crew, members=members)
 
     def _on_runner(self, member: Member, runner_id: str) -> Member:
         """The same member, with its file and command tools carried out on the device."""
@@ -330,6 +353,7 @@ class RunManager:
                 decisions=member.decisions,
                 warnings=member.warnings,
                 on_rejected=member.on_rejected,
+                checks=member.checks,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
@@ -579,7 +603,7 @@ class RunManager:
                 await self.emit(run.id, "run.interrupted", {"reason": "server_shutdown"})
                 raise
             return RunStatus.CANCELLED, "run.cancelled", {}
-        except (ProviderError, StepLimitError) as exc:
+        except (ProviderError, StepLimitError, VerificationError) as exc:
             message = exc.message if isinstance(exc, ProviderError) else str(exc)
             return RunStatus.FAILED, "run.failed", {"error": message}
         except Exception:

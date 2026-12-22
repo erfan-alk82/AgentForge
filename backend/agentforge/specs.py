@@ -135,6 +135,7 @@ class SpecService:
                 RunMode.SINGLE,
                 provider_id=spec.provider_id,
                 context=document(spec),
+                verify=False,  # thrown away, never reviewed or published
             )
         except BaseException:
             await prototypes.discard(workspace, target, branch)
@@ -307,7 +308,9 @@ def tests_first(draft: SpecDraft) -> SpecDraft:
     """Put writing the acceptance tests before every implementation task."""
     first = DraftTask(
         title="Write the acceptance tests",
-        detail="Turn each acceptance criterion of the spec into a test. They should fail now.",
+        detail="Turn each acceptance criterion of the spec into a test. Mark each as an expected "
+        "failure, so the project's checks stay green until the task that implements it "
+        "removes the mark.",
     )
     rest = []
     for number, task in enumerate(draft.tasks, start=2):

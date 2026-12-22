@@ -788,6 +788,9 @@ export type Project = {
   po_ask_level?: AskLevel;
   /** Which provider serves each model tier in this project. */
   tier_providers?: Partial<Record<TierName, string>>;
+  /** Changes are done only when these pass. */
+  test_command?: string;
+  lint_command?: string;
 };
 
 export type Member = {

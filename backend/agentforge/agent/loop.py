@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import platform
+import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
+from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
 from agentforge.agent.permissions import is_protected_path, needs_approval
 from agentforge.agent.roles import RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
@@ -94,6 +96,7 @@ class AgentLoop:
         decisions: DecisionLookup | None = None,
         warnings: WarningLookup | None = None,
         on_rejected: RejectionHook | None = None,
+        checks: Checks | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -110,6 +113,9 @@ class AgentLoop:
         self._decisions = decisions
         self._warnings = warnings
         self._on_rejected = on_rejected
+        self._checks = checks
+        # Something that needs approval ran since the checks last passed.
+        self._changed = False
 
     @property
     def usage(self) -> Usage:
@@ -133,6 +139,7 @@ class AgentLoop:
         ]
         specs = [tool.spec for tool in self._tools.values()]
         nudges = 0
+        fix_rounds = 0
         for step in range(1, self._max_steps + 1):
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
@@ -151,11 +158,35 @@ class AgentLoop:
                     nudges += 1
                     messages.append(Message(role="user", content=self._nudge()))
                     continue
+                failure = await self._verify() if self._changed else None
+                if failure is not None:
+                    if fix_rounds >= MAX_FIX_ROUNDS:
+                        raise VerificationError(failure)
+                    fix_rounds += 1
+                    messages.append(Message(role="user", content=_fix_request(failure)))
+                    continue
                 return turn.text or "(The agent finished without a summary.)"
             for call in calls:
                 output = await self._handle_call(call)
                 messages.append(Message(role="tool", content=output, tool_call_id=call.id))
         raise StepLimitError(f"Stopped after reaching the limit of {self._max_steps} steps.")
+
+    async def _verify(self) -> str | None:
+        """Run the project's checks; the first failure with its output, or None."""
+        if self._checks is None:
+            return None
+        for label, command in self._checks.commands:
+            call = ToolCall(f"verify-{uuid.uuid4().hex[:8]}", "run_command", {"command": command})
+            output = await self._handle_call(call, self._checks.tool)
+            passed = output.startswith("Exit code: 0\n")
+            await self._emit(
+                "verification.completed",
+                {"check": label, "command": command, "passed": passed},
+            )
+            if not passed:
+                return f"The {label} command `{command}` failed:\n{output}"
+        self._changed = False
+        return None
 
     def _nudge(self) -> str:
         names = ", ".join(self._tools)
@@ -173,8 +204,9 @@ class AgentLoop:
         )
         return f"{base}\n\n{self._role_prompt}" if self._role_prompt else base
 
-    async def _handle_call(self, call: ToolCall) -> str:
-        tool = self._tools.get(call.name)
+    async def _handle_call(self, call: ToolCall, check: Tool | None = None) -> str:
+        """Carry out one call. `check` is set for the project's checks themselves."""
+        tool = check or self._tools.get(call.name)
         preview, preview_error = await self._preview(tool, call)
         decisions = await self._decisions_about(tool, call)
         # A change to a file with recorded decisions always asks, even if permissions allow it,
@@ -211,6 +243,10 @@ class AgentLoop:
         if preview_error is not None:
             # The action cannot succeed, so don't ask the user to approve it.
             return await self._result(call, False, f"Error: {preview_error}")
+        if check is None and self._checks is not None and publishes(tool, call):
+            failure = await self._verify()
+            if failure is not None:
+                return await self._result(call, False, f"Not published. {failure}")
         if must_ask:
             decision = await self._request_approval(call)
             if not decision.approved:
@@ -266,6 +302,8 @@ class AgentLoop:
             return await self._result(call, False, f"Error: {exc}")
         except OSError as exc:
             return await self._result(call, False, f"Error: {exc.strerror or exc}")
+        if tool.requires_approval:
+            self._changed = True
         return await self._result(call, True, output)
 
     async def _result(
@@ -282,6 +320,13 @@ class AgentLoop:
             },
         )
         return output
+
+
+def _fix_request(failure: str) -> str:
+    return (
+        "The work isn't finished until the project's checks pass. Fix the cause, without "
+        f"weakening or removing tests, then reply.\n\n{failure}"
+    )
 
 
 UNCHECKED_DECISIONS = {

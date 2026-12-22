@@ -155,6 +155,8 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", settings)),
   setTierProviders: (projectId: string, tier_providers: Partial<Record<TierName, string>>) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { tier_providers })),
+  setProjectChecks: (projectId: string, commands: { test_command: string; lint_command: string }) =>
+    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
   setMember: (projectId: string, name: string, role: ProjectRole) =>

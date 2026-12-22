@@ -405,6 +405,9 @@ class ProjectRecord(BaseModel):
     po_ask_level: AskLevel = "ask_when_unclear"
     # Which provider serves each model tier here (ADR 0024).
     tier_providers: dict[str, str] = Field(default_factory=dict)
+    # Work is done only when these pass; empty: no check (ADR 0026).
+    test_command: str = ""
+    lint_command: str = ""
 
 
 class MemberRecord(BaseModel):
