@@ -134,8 +134,10 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
     return await start_run(body, services)
 
 
-async def start_run(body: RunCreate, services: Services, *, tier: ModelTier = "default") -> RunOut:
-    """Start a task; `tier` is the model tier a tracked task asks of its executors."""
+async def start_run(
+    body: RunCreate, services: Services, *, tier: ModelTier = "default", why: str = ""
+) -> RunOut:
+    """Start a task. A tracked task asks a model tier of its executors, and says why."""
     parent = await services.runs.get(body.parent_run_id) if body.parent_run_id else None
     if parent is not None and not parent.status.is_terminal:
         raise ConflictError("parent_active", "Wait for the run to finish before continuing it.")
@@ -148,7 +150,7 @@ async def start_run(body: RunCreate, services: Services, *, tier: ModelTier = "d
     if lineup is None:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
-    lineup = await services.agents.retier(lineup, tier, body.provider_id)
+    lineup = await services.agents.retier(lineup, tier, body.provider_id, why)
     permissions = await _run_permissions(services, body.permissions)
     mode = body.mode
     project = await services.storage.get_project(project_for_new_rows())

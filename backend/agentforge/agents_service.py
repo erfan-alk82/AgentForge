@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 
 from agentforge import tiers
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME
+from agentforge.budgets import today, used_up
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.identity import project_for_new_rows
 from agentforge.model_selection import select
@@ -24,6 +25,7 @@ from agentforge.models import (
     ModelRequirements,
     ModelTier,
     ProviderRecord,
+    ProviderUsage,
     RunAgent,
     RunMode,
     utcnow,
@@ -236,25 +238,62 @@ class AgentService:
         provider = await self._providers.get(provider_id)
         return Assignment(role, agent, provider, node_id=node_id, job=job)
 
-    async def retier(self, lineup: Lineup, tier: ModelTier, default_provider_id: str) -> Lineup:
-        """The same lineup with its executors on the given tier."""
+    async def retier(
+        self, lineup: Lineup, tier: ModelTier, default_provider_id: str, why: str = ""
+    ) -> Lineup:
+        """The same lineup with its executors on the tier a task was routed to."""
         if tier == "default":
             return lineup
+        because = f". Routed here: {why}" if why else ""
         assignments = []
         for a in lineup.assignments:
             if a.role in ("agent", "executor"):
-                a = await self.assign(
-                    a.role,
-                    a.agent,
-                    default_provider_id,
-                    node_id=a.node_id,
-                    job=a.job,
-                    tier=tier,
-                )
+                try:
+                    moved = await self.assign(
+                        a.role,
+                        a.agent,
+                        default_provider_id,
+                        node_id=a.node_id,
+                        job=a.job,
+                        tier=tier,
+                    )
+                    a = replace(moved, selection=f"{moved.selection}{because}")
+                except AppError:
+                    if tier == "local":
+                        raise  # Never send work meant to stay local anywhere else.
+                    note = f"No connected model meets the {tier} tier{because}"
+                    a = replace(a, selection=note)
             assignments.append(a)
         return replace(lineup, assignments=assignments)
 
     async def _for_tier(
+        self, tier: ModelTier, name: str, default_provider_id: str
+    ) -> tuple[ProviderRecord, str]:
+        """The tier's model, or a cheaper tier's when its daily budget is used up.
+
+        Request rates need no choice here: every call waits for a free slot (budgets.py).
+        """
+        usage = await self._storage.provider_usage(today())
+        spent_first: tuple[ProviderRecord, str] | None = None
+        note = ""
+        for candidate in tiers.from_tier_down(tier):
+            try:
+                provider, reason = await self._tier_model(candidate, name, default_provider_id)
+            except AppError:
+                if candidate == tier:
+                    raise
+                continue
+            budget = used_up(provider, usage.get(provider.id, ProviderUsage()))
+            if budget is None:
+                return provider, note + reason
+            if spent_first is None:
+                spent_first = provider, reason
+                note = f"{provider.name}'s {budget} is used up, so a cheaper tier. "
+        assert spent_first is not None  # the tier itself resolved or raised above
+        # Nothing cheaper has budget left: the budget check will stop the task and say why.
+        return spent_first
+
+    async def _tier_model(
         self, tier: ModelTier, name: str, default_provider_id: str
     ) -> tuple[ProviderRecord, str]:
         project = await self._storage.get_project(project_for_new_rows())

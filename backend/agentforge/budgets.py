@@ -46,6 +46,16 @@ def today() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+def used_up(record: ProviderRecord, usage: ProviderUsage) -> str | None:
+    """The provider's daily budget that has nothing left today, if any."""
+    limits = record.limits
+    if limits.tokens_per_day is not None and usage.tokens >= limits.tokens_per_day:
+        return "daily token budget"
+    if limits.cost_per_day is not None and usage.cost >= limits.cost_per_day:
+        return "daily cost budget"
+    return None
+
+
 class RateLimiter:
     """Sliding one-minute window of request start times, per provider."""
 

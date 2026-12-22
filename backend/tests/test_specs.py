@@ -182,6 +182,27 @@ def test_the_spec_is_committed_with_tests_first_and_versioned(
     assert git(workspace, "log", "--format=%s", "-1").strip() == "spec: Add delete (v2)"
 
 
+def test_tasks_are_routed_by_what_they_touch(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    make_repository(settings.default_workspace)
+    tasks = [
+        {"title": "One", "files": ["app/users.py"]},
+        {"title": "Across", "files": ["app/users.py", "web/Users.tsx"]},
+    ]
+    model.replies = [{"questions": []}, {**DRAFT, "tasks": tasks}]
+    spec = create_spec(api)
+    url = f"/api/v1/specs/{spec['id']}"
+    assert api.post(f"{url}/draft").status_code == 200
+    assert api.post(f"{url}/approve").status_code == 200
+
+    routed = {t["title"]: t for t in api.get("/api/v1/tasks").json()}
+
+    assert routed["One"]["tier"] == "mid"
+    assert routed["Across"]["tier"] == "strong"
+    assert routed["Across"]["tier_reason"] == "cross-module change: app, web"
+
+
 def test_no_work_starts_until_the_owner_approves_the_current_text(
     api: TestClient, model: Model, settings: Settings
 ) -> None:

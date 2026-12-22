@@ -50,10 +50,12 @@ Reply with ONLY this JSON:
 DRAFT_PROMPT = """Role: PRODUCT OWNER. Write the specification and plan for the request,
 using the recorded answers and feedback. Acceptance criteria must be checkable. Split the work
 into tasks small enough for one worker each; `depends_on` lists numbers (from 1) of earlier
-tasks. Do not add a task for writing the acceptance tests: it is added for you.
+tasks, and `files` lists every file that task changes or creates. Do not add a task for writing
+the acceptance tests: it is added for you.
 Reply with ONLY this JSON:
 {"goal": "...", "non_goals": ["..."], "acceptance_criteria": ["..."], "files": ["path"],
- "test_plan": "...", "tasks": [{"title": "...", "detail": "...", "depends_on": []}]}"""
+ "test_plan": "...",
+ "tasks": [{"title": "...", "detail": "...", "depends_on": [], "files": ["path"]}]}"""
 
 
 class _Interview(BaseModel):
@@ -328,6 +330,8 @@ def render(spec: SpecRecord, draft: SpecDraft) -> str:
         after = ", ".join(str(d) for d in task.depends_on)
         suffix = f" (after {after})" if after else ""
         lines.append(f"{number}. **{task.title}**{suffix} {task.detail}".rstrip())
+        if task.files:
+            lines.append(f"   Files: {', '.join(task.files)}")
     # The request and what was settled about it, without repeating the title.
     lines += ["", *document(spec).splitlines()[2:]]
     return "\n".join(lines) + "\n"

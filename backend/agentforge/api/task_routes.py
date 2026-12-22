@@ -70,6 +70,8 @@ async def update_task(task_id: str, body: TaskUpdate, services: ServicesDep) -> 
     task = await services.tracker.get(task_id)
     changes: dict[str, object] = body.model_dump(exclude_unset=True, exclude={"done"})
     changes = {name: value for name, value in changes.items() if value is not None}
+    if "tier" in changes:
+        changes["tier_reason"] = f"chosen by {actor_name() or 'you'}"
     if body.done is not None:
         changes["status"] = "done" if body.done else "todo"
     return await _out(services, await services.tracker.save(task, **changes))
@@ -137,5 +139,5 @@ async def run_task(services: Services, task: TaskRecord) -> TaskRecord:
         team=team,
         runner_id=task.runner_id,
     )
-    run = await start_run(body, services, tier=task.tier)
+    run = await start_run(body, services, tier=task.tier, why=task.tier_reason)
     return await services.tracker.save(task, status="in_progress", run_id=run.id)
