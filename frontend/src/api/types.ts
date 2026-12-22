@@ -238,6 +238,16 @@ export interface DirectoryListing {
   truncated: boolean;
 }
 
+export type ModelTier = "default" | "local" | "economy" | "strong";
+export type AskLevel = "ask_first" | "ask_when_unclear" | "autonomous";
+
+export interface ProductOwnerSettings {
+  product_owner_agent_id: string | null;
+  po_instructions: string;
+  po_model_tier: ModelTier;
+  po_ask_level: AskLevel;
+}
+
 export interface Runner {
   id: string;
   name: string;
@@ -769,6 +779,10 @@ export type Project = {
   current: boolean;
   created_at: string;
   share_transcripts?: boolean;
+  product_owner_agent_id?: string | null;
+  po_instructions?: string;
+  po_model_tier?: ModelTier;
+  po_ask_level?: AskLevel;
 };
 
 export type Member = {

@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
-from agentforge import __version__
+from agentforge import __version__, product_owner
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
 from agentforge.api.auth_routes import caller
@@ -144,6 +144,13 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
     permissions = await _run_permissions(services, body.permissions)
+    mode = body.mode
+    project = await services.storage.get_project(project_for_new_rows())
+    if project is not None and project.product_owner_agent_id:
+        lineup = await product_owner.lead(services.agents, project, lineup, body.provider_id)
+        mode = RunMode.TEAM
+        if project.po_ask_level == "ask_first":
+            permissions = strictest(permissions, Permissions())
     device = None
     if body.runner_id:
         if body.files or body.uploads:
@@ -177,7 +184,7 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
         body.task,
         lineup,
         root,
-        body.mode,
+        mode,
         provider_id=body.provider_id,
         context=context,
         parent_run_id=parent.id if parent else None,
@@ -209,7 +216,7 @@ async def resume_run(run_id: str, services: ServicesDep) -> RunOut:
     lineup = await services.agents.restore(
         run.agents, run.edges, bool(setup.get("delegation", False))
     )
-    return RunOut.from_record(await services.runs.resume(run_id, lineup))
+    return RunOut.from_record(await services.runs.resume(run_id, product_owner.restrict(lineup)))
 
 
 @router.post("/api/v1/runs/{run_id}/cancel", response_model=RunOut)

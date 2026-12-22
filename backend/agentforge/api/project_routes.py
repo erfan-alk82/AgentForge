@@ -11,7 +11,14 @@ from pydantic import BaseModel, Field
 from agentforge.api.auth_routes import caller
 from agentforge.errors import AppError
 from agentforge.identity import current_scope
-from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, ProjectRole
+from agentforge.models import (
+    AskLevel,
+    AuditEntry,
+    MemberRecord,
+    ModelTier,
+    ProjectRecord,
+    ProjectRole,
+)
 from agentforge.services import Services, get_services
 
 router = APIRouter()
@@ -25,10 +32,19 @@ class ProjectIn(BaseModel):
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     share_transcripts: bool | None = None
+    # Sent as null to remove the product owner; left out to keep it.
+    product_owner_agent_id: str | None = None
+    po_instructions: str | None = Field(default=None, max_length=4000)
+    po_model_tier: ModelTier | None = None
+    po_ask_level: AskLevel | None = None
 
 
 class ProjectOut(BaseModel):
     share_transcripts: bool
+    product_owner_agent_id: str | None
+    po_instructions: str
+    po_model_tier: ModelTier
+    po_ask_level: AskLevel
     id: str
     name: str
     role: ProjectRole
@@ -66,6 +82,13 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
         project = await services.projects.rename(project_id, body.name)
     if body.share_transcripts is not None:
         project = await services.projects.set_share_transcripts(project_id, body.share_transcripts)
+    owner_settings = {
+        name: value
+        for name, value in body.model_dump(exclude_unset=True).items()
+        if name == "product_owner_agent_id" or (name.startswith("po_") and value is not None)
+    }
+    if owner_settings:
+        project = await services.projects.set_product_owner(project_id, owner_settings)
     return _project(project, "owner")
 
 

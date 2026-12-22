@@ -384,12 +384,21 @@ class SessionRecord(BaseModel):
 ProjectRole = Literal["viewer", "member", "owner"]
 
 
+ModelTier = Literal["default", "local", "economy", "strong"]
+AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
+
+
 class ProjectRecord(BaseModel):
     id: str
     name: str
     created_at: datetime
     # Whether members read each other's chats and task transcripts (ADR 0020).
     share_transcripts: bool = False
+    # The agent that leads every task in the project, and how (ADR 0021).
+    product_owner_agent_id: str | None = None
+    po_instructions: str = ""
+    po_model_tier: ModelTier = "default"
+    po_ask_level: AskLevel = "ask_when_unclear"
 
 
 class MemberRecord(BaseModel):
