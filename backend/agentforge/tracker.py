@@ -10,7 +10,6 @@ from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import SpecRecord, TaskRecord, utcnow
 from agentforge.storage_contract import StorageBackend
 
-
 # Renewed while the task's run is alive; otherwise the claim lapses.
 LEASE = timedelta(minutes=10)
 
