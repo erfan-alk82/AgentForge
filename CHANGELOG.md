@@ -32,6 +32,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).
 - Optional throwaway prototype on its own branch; your reaction feeds the spec and the branch is discarded (#76).
 - A long run no longer overflows the model's context window or forgets its task: without a limit of its own, an agent's limit follows the window when it is known, older history is summarized (the task, the specification and the latest step are kept) and the timeline says so. `Summarize older history` can also be chosen with your own limit (#88, ADR 0028).
+- Tasks for an approved spec are reviewed by a different model when one is connected, which sees only the spec, the task and the diff. The recorded acceptance tests are protected by code: changing them (beyond removing an expected-failure mark) is rejected automatically, and a rejected task goes back with the findings (#89, ADR 0033).
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).
