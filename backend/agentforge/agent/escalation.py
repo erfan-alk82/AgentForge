@@ -68,6 +68,7 @@ class TierLadder:
 
     @property
     def record(self) -> ProviderRecord:
+        """The provider currently answering."""
         return self._client.record
 
     @property

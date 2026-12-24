@@ -67,6 +67,8 @@ export type TimelineEntry =
   | { kind: "escalation"; key: string; agentName: string; tier: string; from: string | null; model: string; reason: string }
   /** Older history was taken out of an agent's requests to fit the context window. */
   | { kind: "compacted"; key: string; agentName: string; messages: number; summarised: boolean }
+  /** What a spec task checks, and which model reviews it. */
+  | { kind: "notice"; key: string; agentName: string | null; model: string | null; message: string }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
   | MemoryEntry
@@ -161,6 +163,14 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         agentName: str(data.agent_name),
         messages: typeof data.messages === "number" ? data.messages : 0,
         summarised: data.summarised === true,
+      });
+    } else if (type === "acceptance.notice" || type === "review.model") {
+      entries.push({
+        kind: "notice",
+        key,
+        agentName: str(data.agent_name) || null,
+        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · ") || null,
+        message: str(data.message),
       });
     } else if (type === "run.resumed") {
       const kept = Array.isArray(data.completed_nodes) ? data.completed_nodes.length : 0;

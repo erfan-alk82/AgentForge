@@ -367,7 +367,13 @@ export interface PackageInfo {
     recommended_permissions: { files: string; commands: string; github: string };
     evals: number;
   }[];
-  skills: { key: string; name: string; description: string; body: string }[];
+  skills: {
+    key: string;
+    name: string;
+    description: string;
+    body: string;
+    findings: SkillFinding[];
+  }[];
   workflows: { name: string; steps: number }[];
 }
 
@@ -553,6 +559,15 @@ export interface SkillCatalog {
   skills: CatalogSkill[];
 }
 
+export interface SkillFinding {
+  /** "high" needs an explicit confirmation before saving; the others only inform. */
+  severity: "high" | "medium" | "low";
+  reason: string;
+  excerpt: string;
+  /** Packages only: which of their skills it is in. */
+  skill?: string;
+}
+
 export interface SkillPreview {
   source: string;
   name: string;
@@ -565,6 +580,7 @@ export interface SkillPreview {
   tags: string[];
   /** What the skill asks agents to do that deserves a look (it is never executed). */
   warnings: string[];
+  findings: SkillFinding[];
   installed: boolean;
 }
 

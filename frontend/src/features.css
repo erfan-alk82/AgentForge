@@ -770,11 +770,32 @@
   overflow-wrap: anywhere;
 }
 
-.skill-warnings ul {
+.skill-findings {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
+  min-width: 0;
+  max-height: 40vh;
+  overflow-y: auto;
   margin: 0;
-  padding-left: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.skill-findings li[data-severity="high"] .tag {
+  border-color: transparent;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.skill-findings code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The confirmation before saving a flagged skill needs room for its excerpts. */
+.confirm:has(.skill-findings) {
+  width: min(640px, calc(100vw - 2 * var(--space-4)));
 }
 
 .source-list {

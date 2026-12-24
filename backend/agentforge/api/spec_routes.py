@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
 from agentforge.api.auth_routes import caller
-from agentforge.api.routes import create_run
+from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate, RunOut
 from agentforge.identity import project_for_new_rows
 from agentforge.models import RunMode, SpecRecord
@@ -118,4 +118,4 @@ async def implement_spec(spec_id: str, services: ServicesDep) -> RunOut:
     body = RunCreate(
         task=task, provider_id=spec.provider_id, workspace=spec.workspace, mode=RunMode.TEAM
     )
-    return await create_run(body, services)
+    return await start_run(body, services, spec=spec)

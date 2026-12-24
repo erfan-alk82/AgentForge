@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from agentforge.agent.telemetry import Metered, RunTelemetry
 from agentforge.identity import ProjectScope, current_scope
 from agentforge.models import RoutingRecord, utcnow
 from agentforge.routing_report import report
@@ -89,3 +90,19 @@ async def test_records_are_kept_and_read_within_their_project(tmp_path: Path) ->
         assert len(await storage.list_routing_records()) == 2
     finally:
         storage.close()
+
+
+def test_metering_an_agent_still_says_which_model_answers() -> None:
+    """Choosing an independent reviewer looks at the model in use, not the one it began with."""
+
+    class Answering:
+        record = "first"
+
+        async def chat(self, messages: object, tools: object) -> None: ...
+
+    client = Answering()
+    telemetry = RunTelemetry(lambda *_: None)
+    metered = Metered(client, telemetry, lambda: "default", True)  # type: ignore[arg-type]
+    client.record = "after a fallback"
+
+    assert metered.record == "after a fallback"

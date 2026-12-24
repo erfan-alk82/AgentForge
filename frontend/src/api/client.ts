@@ -81,6 +81,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Extra data some errors carry, e.g. the findings of a skill scan. */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -103,12 +105,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    const error = (body as { error?: { code?: string; message?: string; details?: unknown } } | null)
+      ?.error;
     if (error?.code === "login_required") window.dispatchEvent(new Event(LOGIN_REQUIRED_EVENT));
     throw new ApiError(
       response.status,
       error?.code ?? "http_error",
       error?.message ?? `Request failed with HTTP ${response.status}.`,
+      error?.details,
     );
   }
   return body as T;
@@ -231,8 +235,8 @@ export const api = {
     request<{ name: string; description: string; url: string }[]>("/api/v1/packages/hub"),
   previewPackage: (input: { source: string } | { document: string }) =>
     request<PackagePreview>("/api/v1/packages/preview", json("POST", input)),
-  installPackage: (document: string, digest: string) =>
-    request<PackageInfo>("/api/v1/packages", json("POST", { document, digest })),
+  installPackage: (document: string, digest: string, acknowledged?: string) =>
+    request<PackageInfo>("/api/v1/packages", json("POST", { document, digest, acknowledged })),
   removePackage: (name: string) =>
     request<void>(`/api/v1/packages/${encodeURIComponent(name)}`, json("DELETE")),
   runPackageEvals: (name: string, providerId: string) =>
@@ -273,9 +277,10 @@ export const api = {
     request<Workflow>(`/api/v1/workflows/${id}/default`, json("POST")),
 
   listSkills: () => request<Skill[]>("/api/v1/skills"),
-  createSkill: (input: SkillInput) => request<Skill>("/api/v1/skills", json("POST", input)),
-  updateSkill: (id: string, input: SkillInput) =>
-    request<Skill>(`/api/v1/skills/${id}`, json("PUT", input)),
+  createSkill: (input: SkillInput, acknowledged?: string) =>
+    request<Skill>("/api/v1/skills", json("POST", { ...input, acknowledged })),
+  updateSkill: (id: string, input: SkillInput, acknowledged?: string) =>
+    request<Skill>(`/api/v1/skills/${id}`, json("PUT", { ...input, acknowledged })),
   deleteSkill: (id: string) => request<void>(`/api/v1/skills/${id}`, json("DELETE")),
   skillCatalog: (refresh = false) =>
     request<SkillCatalog>(`/api/v1/skills/catalog${refresh ? "?refresh=true" : ""}`),
@@ -284,14 +289,17 @@ export const api = {
       `/api/v1/skills/catalog/${encodeURIComponent(name)}?source=${encodeURIComponent(source)}` +
         (ref ? `&ref=${encodeURIComponent(ref)}` : ""),
     ),
-  installSkill: (name: string, source = "ecc", ref?: string) =>
-    request<Skill>("/api/v1/skills/install", json("POST", { name, source, ref: ref || null })),
+  installSkill: (name: string, source = "ecc", ref?: string, acknowledged?: string) =>
+    request<Skill>(
+      "/api/v1/skills/install",
+      json("POST", { name, source, ref: ref || null, acknowledged }),
+    ),
   skillVersions: (id: string) =>
     request<SkillVersion[]>(`/api/v1/skills/${encodeURIComponent(id)}/versions`),
-  rollbackSkill: (id: string, versionId: number) =>
+  rollbackSkill: (id: string, versionId: number, acknowledged?: string) =>
     request<Skill>(
       `/api/v1/skills/${encodeURIComponent(id)}/rollback`,
-      json("POST", { version_id: versionId }),
+      json("POST", { version_id: versionId, acknowledged }),
     ),
   publishSkill: (id: string, input: PublishInput) =>
     request<PublishResult>(`/api/v1/skills/${encodeURIComponent(id)}/publish`, json("POST", input)),
@@ -301,8 +309,11 @@ export const api = {
   removeSkillSource: (id: string) =>
     request<void>(`/api/v1/skills/sources/${encodeURIComponent(id)}`, json("DELETE")),
   skillUpdates: () => request<SkillUpdate[]>("/api/v1/skills/updates"),
-  updateSkillFromSource: (id: string) =>
-    request<Skill>(`/api/v1/skills/${encodeURIComponent(id)}/update`, json("POST")),
+  updateSkillFromSource: (id: string, acknowledged?: string) =>
+    request<Skill>(
+      `/api/v1/skills/${encodeURIComponent(id)}/update`,
+      json("POST", { acknowledged }),
+    ),
   setTeam: (team: Team) => request<Team>("/api/v1/team", json("PUT", team)),
 
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),

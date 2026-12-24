@@ -10,9 +10,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
+from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent.checks import Checks, VerificationError
 from agentforge.agent.escalation import Client, TierLadder
-from agentforge.agent.graph import GraphWorkflow, Stage
+from agentforge.agent.graph import GraphWorkflow, PickReviewer, Stage
 from agentforge.agent.loop import (
     AgentLoop,
     Decision,
@@ -39,6 +40,7 @@ from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
 from agentforge.memory.models import MemorySource, Recalled, SourceType
+from agentforge.memory.pitfalls import PITFALL_AGENT, Pitfalls
 from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
@@ -52,13 +54,15 @@ from agentforge.models import (
     RunRecord,
     RunStatus,
     SkillRecord,
+    SpecRecord,
     utcnow,
 )
 from agentforge.projectmem import OutcomeRecorder, ensure_workspace, precheck_warnings
 from agentforge.provider_service import ProviderService
 from agentforge.providers import ProviderError, ToolCall, Usage
 from agentforge.providers.base import ChatProvider
-from agentforge.quota import switch_reason
+from agentforge.providers.compaction import OnCompact
+from agentforge.quota import OnSwitch, switch_reason
 from agentforge.runners import REMOTE_TOOL_NAMES, RunnerHub, remote_tool
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage_contract import StorageBackend
@@ -114,6 +118,8 @@ class RunManager:
         self._github = github
         self._mcp = mcp
         self._memory = memory
+        # Repeated check failures, proposed as memory items (ADR 0036).
+        self._pitfalls = Pitfalls(storage, memory) if memory is not None else None
         # MCP server processes started by each active run; stopped when it ends.
         self._toolkits: dict[str, McpToolkit] = {}
         self._storage = storage
@@ -147,6 +153,8 @@ class RunManager:
         runner_id: str | None = None,
         verify: bool = True,
         kind: str = "",
+        spec: SpecRecord | None = None,
+        writes_tests: bool = False,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
@@ -158,6 +166,20 @@ class RunManager:
         )
         if verify:
             crew = await self._with_checks(crew, runner_id)
+        if spec is not None:
+            gate: SpecGate | None = await SpecGate.open(
+                self._storage,
+                spec,
+                root,
+                task,
+                writes_tests=writes_tests,
+                on_device=runner_id is not None,
+            )
+        else:
+            gate = await self._gate_of(parent_run_id, root, task, runner_id)
+        if gate is not None:
+            crew = _with_guard(crew, gate)
+            context = "\n\n".join(p for p in (context, await gate.brief()) if p)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -195,7 +217,7 @@ class RunManager:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
             await self._storage.save_checkpoint_setup(run.id, setup)
-        self._launch(run, lineup, root, context, crew, recalled, kind=kind)
+        self._launch(run, lineup, root, context, crew, recalled, kind=kind, gate=gate)
         return run
 
     async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
@@ -221,14 +243,41 @@ class RunManager:
             lineup.assignments, run.id, root, run.permissions, run.task, run.provider_id
         )
         crew = await self._with_checks(crew, None)
+        gate = await self._gate_of(run.id, root, run.task, None)
+        if gate is not None:
+            crew = _with_guard(crew, gate)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
         spent = await self._spent_so_far(run)
         await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
         await self._storage.reopen_run(run.id)
         run = await self.get(run.id)
         context, kind = str(setup.get("context", "")), str(setup.get("kind", ""))
-        self._launch(run, lineup, root, context, crew, [], resume=state, kind=kind)
+        self._launch(run, lineup, root, context, crew, [], resume=state, kind=kind, gate=gate)
         return run
+
+    async def _gate_of(
+        self, run_id: str | None, root: Path, task: str, runner_id: str | None
+    ) -> SpecGate | None:
+        """The spec gate an earlier run started with, for its resume or continuation."""
+        if run_id is None:
+            return None
+        events = await self._storage.list_events(run_id)
+        saved = next((e.data.get("gate") for e in events if e.type == "run.started"), None)
+        if not saved:
+            return None
+        spec = await self._storage.get_spec(saved["spec_id"])
+        if spec is None:
+            return None
+        return SpecGate(
+            self._storage,
+            spec,
+            root,
+            task,
+            base=saved.get("base"),
+            head=saved.get("head"),
+            writes_tests=bool(saved.get("writes_tests")),
+            on_device=runner_id is not None,
+        )
 
     async def _spent_so_far(self, run: RunRecord) -> Usage:
         stored = Usage(run.input_tokens, run.output_tokens)
@@ -293,7 +342,7 @@ class RunManager:
         }
         if runner_id is not None:
             members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
-        return _Crew(members, toolkit, github, recorder, telemetry)
+        return _Crew(members, toolkit, github, recorder, spend, telemetry)
 
     async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:
         """Hold every member to the project's test and lint commands, if it has any."""
@@ -336,6 +385,7 @@ class RunManager:
         *,
         resume: dict[str, Any] | None = None,
         kind: str = "",
+        gate: SpecGate | None = None,
     ) -> None:
         assignments, members, github = lineup.assignments, crew.members, crew.github
         if crew.toolkit is not None:
@@ -364,6 +414,8 @@ class RunManager:
                 checkpoint=lambda state: self._storage.save_checkpoint_state(run.id, state),
                 start_usage=Usage(run.input_tokens, run.output_tokens),
                 outcomes=crew.recorder,
+                gate=gate,
+                pick_reviewer=self._reviewer_picker(run, assignments, crew),
             )
         else:
             member = members["agent"]
@@ -382,23 +434,128 @@ class RunManager:
                 checks=member.checks,
                 ladder=member.ladder,
                 on_check=member.on_check,
+                guard=member.guard,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
         self._tasks[run.id] = asyncio.create_task(
             self._execute(
-                run, worker, recalled, harvester, resume=resume, telemetry=crew.telemetry, kind=kind
+                run,
+                worker,
+                recalled,
+                harvester,
+                resume=resume,
+                telemetry=crew.telemetry,
+                kind=kind,
+                gate=gate,
             )
         )
+
+    def _reviewer_picker(
+        self, run: RunRecord, assignments: list[Assignment], crew: _Crew
+    ) -> PickReviewer | None:
+        """For spec runs: give the reviewer a model that didn't do the work (ADR 0033)."""
+        agents = self._agents
+        if agents is None:
+            return None
+
+        async def pick(node: str) -> Member:
+            member = crew.members[node]
+            mine = next(a for a in assignments if a.key == node)
+            workers = [a for a in assignments if a.role in ("agent", "executor")]
+            # Where each started, and where fallbacks or escalation have taken it since.
+            used = [a.provider for a in workers]
+            used += [getattr(crew.members[a.key].provider, "record", a.provider) for a in workers]
+
+            def is_local(record: ProviderRecord) -> bool:
+                return self._providers.capabilities(record).local
+
+            # Work that must stay local, or simply is, is never sent out for its review.
+            local_only = any(_must_stay_local(a) for a in (*workers, mine)) or (
+                bool(used) and all(is_local(record) for record in used)
+            )
+            current = getattr(member.provider, "record", mine.provider)
+            record, independent = await agents.independent_reviewer(
+                current, used, run.provider_id, local_only=local_only
+            )
+            models = {r.model for r in used}
+            name = mine.snapshot().name
+            on_switch, on_compact = self._listeners(run.id, name)
+
+            def accept(candidate: ProviderRecord) -> bool:
+                if local_only and not is_local(candidate):
+                    return False
+                return not independent or candidate.model not in models
+
+            client = self._providers.run_provider(
+                record,
+                crew.spend,
+                on_switch,
+                params=mine.agent.params if mine.agent else None,
+                accept=accept,
+                on_compact=on_compact,
+            )
+            message = (
+                "A different model from the one that did the work."
+                if independent
+                else "No second model is connected for this work, so it is reviewed by the "
+                "same model that did it."
+            )
+            await self.emit(
+                run.id,
+                "review.model",
+                {
+                    "agent_name": name,
+                    "provider_name": record.name,
+                    "model": record.model,
+                    "independent": independent,
+                    "message": message,
+                },
+            )
+            instructions = mine.agent.instructions if mine.agent else ""
+            metered = Metered(
+                cast(Client, client), crew.telemetry, tier=lambda: "default", worker=False
+            )
+            return replace(member, provider=metered, ladder=None, instructions=instructions)
+
+        return pick
+
+    def _listeners(self, run_id: str, agent_name: str) -> tuple[OnSwitch, OnCompact]:
+        """Tell the timeline when an agent's model changes or its history is compacted."""
+
+        async def on_switch(old: ProviderRecord, new: ProviderRecord, exc: ProviderError) -> None:
+            # Which quota ran out and what the agent uses now (quota.py).
+            await self.emit(
+                run_id,
+                "provider.fallback",
+                {
+                    "agent_name": agent_name,
+                    "from_provider": old.name,
+                    "provider_name": new.name,
+                    "model": new.model,
+                    "reason": switch_reason(exc),
+                    "message": exc.message,
+                },
+            )
+
+        async def on_compact(messages: int, summarised: bool) -> None:
+            data = {"agent_name": agent_name, "messages": messages, "summarised": summarised}
+            await self.emit(run_id, "context.compacted", data)
+
+        return on_switch, on_compact
 
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
         if self._memory is None:
             return []
+        recalled: list[Recalled] = []
         try:
-            return await self._memory.recall(str(root), task, files)
+            recalled = await self._memory.recall(str(root), task, files)
+            if self._pitfalls is not None:
+                skip = {r.item.id for r in recalled}
+                recalled += await self._pitfalls.confirmed(str(root), skip)
         except Exception:  # memory is a help, never a reason a task can't start
             logger.exception("Memory recall failed for %s", root)
-            return []
+        return recalled
 
     async def _member(
         self,
@@ -416,24 +573,7 @@ class RunManager:
     ) -> Member:
         agent_name = assignment.snapshot().name
 
-        async def on_switch(old: ProviderRecord, new: ProviderRecord, exc: ProviderError) -> None:
-            # Tell the user which quota ran out and what the agent uses now (quota.py).
-            await self.emit(
-                run_id,
-                "provider.fallback",
-                {
-                    "agent_name": agent_name,
-                    "from_provider": old.name,
-                    "provider_name": new.name,
-                    "model": new.model,
-                    "reason": switch_reason(exc),
-                    "message": exc.message,
-                },
-            )
-
-        async def on_compact(messages: int, summarised: bool) -> None:
-            data = {"agent_name": agent_name, "messages": messages, "summarised": summarised}
-            await self.emit(run_id, "context.compacted", data)
+        on_switch, on_compact = self._listeners(run_id, agent_name)
 
         agent = assignment.agent
         requirements = agent.requirements if agent else ModelRequirements()
@@ -606,14 +746,19 @@ class RunManager:
         resume: dict[str, Any] | None = None,
         telemetry: RunTelemetry | None = None,
         kind: str = "",
+        gate: SpecGate | None = None,
     ) -> None:
         if resume is not None:
             done = [node for node in resume.get("outputs", {})]
             await self.emit(run.id, "run.resumed", {"completed_nodes": done})
         else:
-            await self._announce(run, recalled)
+            await self._announce(run, recalled, gate)
         try:
-            outcome = await self._outcome(run, loop, resume)
+            if gate is not None:
+                await self._note(run.id, await gate.notice())
+                if isinstance(loop, AgentLoop) or not any(a.role == "reviewer" for a in run.agents):
+                    await self._note(run.id, "No reviewer takes part in this task.")
+            outcome = await self._outcome(run, loop, resume, gate)
             usage = loop.usage
             # Before the memory suggestions, which aren't part of the task's own cost.
             if telemetry is not None and outcome[0] is not RunStatus.CANCELLED:
@@ -621,6 +766,9 @@ class RunManager:
                 await self._record_routing(run, telemetry, kind, completed)
             if outcome[0] is RunStatus.COMPLETED and harvester is not None:
                 usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            if outcome[0] is not RunStatus.CANCELLED:
+                # After _harvest, which skips runs that already wrote a memory.
+                await self._note_pitfalls(run)
             await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
@@ -637,9 +785,17 @@ class RunManager:
         except Exception:  # telemetry never changes a run's outcome
             logger.exception("Could not record routing telemetry for run %s", run.id)
 
-    async def _announce(self, run: RunRecord, recalled: list[Recalled]) -> None:
+    async def _note(self, run_id: str, message: str) -> None:
+        await self.emit(run_id, "acceptance.notice", {"message": message})
+
+    async def _announce(
+        self, run: RunRecord, recalled: list[Recalled], gate: SpecGate | None = None
+    ) -> None:
         """The run's first events: start, recalled memories, models picked for agents."""
-        await self.emit(run.id, "run.started", {"task": run.task, "workspace": run.workspace})
+        started: dict[str, Any] = {"task": run.task, "workspace": run.workspace}
+        if gate is not None:
+            started["gate"] = gate.state()
+        await self.emit(run.id, "run.started", started)
         if recalled:
             # Which memories went into the agents' brief, and why (memory/service.py).
             await self.emit(
@@ -674,21 +830,32 @@ class RunManager:
                 )
 
     async def _outcome(
-        self, run: RunRecord, loop: AgentLoop | GraphWorkflow, resume: dict[str, Any] | None
+        self,
+        run: RunRecord,
+        loop: AgentLoop | GraphWorkflow,
+        resume: dict[str, Any] | None,
+        gate: SpecGate | None = None,
     ) -> tuple[RunStatus, str, dict[str, Any]]:
         try:
             if isinstance(loop, GraphWorkflow):
                 summary = await loop.run(run.task, resume)
             else:
                 summary = await loop.run(run.task)
+            if gate is not None:
+                # Whatever the agents or the reviewer said, the files decide.
+                if findings := await gate.violations():
+                    issues = "\n".join(f"- {finding}" for finding in findings)
+                    raise VerificationError(f"{REJECTED}\n{issues}")
+                if message := await gate.finish():
+                    await self._note(run.id, message)
         except asyncio.CancelledError:
             if self._closing:
                 # Left active on purpose: the next start marks it interrupted (resumable).
                 await self.emit(run.id, "run.interrupted", {"reason": "server_shutdown"})
                 raise
             return RunStatus.CANCELLED, "run.cancelled", {}
-        except (ProviderError, StepLimitError, VerificationError) as exc:
-            message = exc.message if isinstance(exc, ProviderError) else str(exc)
+        except (ProviderError, StepLimitError, VerificationError, AppError) as exc:
+            message = exc.message if isinstance(exc, ProviderError | AppError) else str(exc)
             return RunStatus.FAILED, "run.failed", {"error": message}
         except Exception:
             logger.exception("Run %s crashed", run.id)
@@ -737,6 +904,27 @@ class RunManager:
                 },
             )
         return used
+
+    async def _note_pitfalls(self, run: RunRecord) -> None:
+        """Propose checks that keep failing the same way. Never changes the run's outcome."""
+        if self._pitfalls is None:
+            return
+        try:
+            for item in await self._pitfalls.suggest(run):
+                await self.emit(
+                    run.id,
+                    "memory.written",
+                    {
+                        "agent_name": PITFALL_AGENT,
+                        "id": item.id,
+                        "kind": item.kind.value,
+                        "title": item.title,
+                        "status": item.status.value,
+                        "reasons": ["the same check failed this way more than once"],
+                    },
+                )
+        except Exception:
+            logger.exception("Pitfall check for run %s failed", run.id)
 
     async def _finish(
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage
@@ -801,7 +989,26 @@ class _Crew:
     toolkit: McpToolkit | None
     github: Any
     recorder: OutcomeRecorder | None
+    # Shared by the run's model clients, for per-task budgets.
+    spend: RunSpend
     telemetry: RunTelemetry
+
+
+def _must_stay_local(assignment: Assignment) -> bool:
+    agent = assignment.agent
+    local = agent is not None and (agent.requirements.local_only or agent.tier == "local")
+    return local or assignment.tier == "local"
+
+
+def _with_guard(crew: _Crew, gate: SpecGate) -> _Crew:
+    """Refuse a push or pull request while an acceptance test is tampered with."""
+
+    async def guard() -> str | None:
+        findings = await gate.violations()
+        return " ".join(findings) if findings else None
+
+    members = {key: replace(m, guard=guard) for key, m in crew.members.items()}
+    return replace(crew, members=members)
 
 
 def _stages(assignments: list[Assignment], members: dict[str, Member]) -> list[Stage]:

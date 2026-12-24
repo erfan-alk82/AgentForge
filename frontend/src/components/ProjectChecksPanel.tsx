@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
 /** The commands work has to pass in the current project. Shown to its owner. */
 export function ProjectChecksPanel() {
@@ -22,8 +23,10 @@ function ProjectChecksForm({
 }) {
   const [test, setTest] = useState(project.test_command ?? "");
   const [lint, setLint] = useState(project.lint_command ?? "");
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+
+  const isDirty = test !== (project.test_command ?? "") || lint !== (project.lint_command ?? "");
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -42,9 +45,9 @@ function ProjectChecksForm({
   return (
     <section className="split" aria-labelledby="checks-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="checks-title">
+        <h3 className="panel__title" id="checks-title">
           Checks
-        </h2>
+        </h3>
         <p className="field__hint">
           A task that changes {project.name} is done only when these pass. They run in the task’s
           folder, not in a sandbox, and follow its command approval setting.
@@ -54,19 +57,31 @@ function ProjectChecksForm({
         <label className="field">
           <span className="field__label">Test command</span>
           <input
-            className="input"
+            className="input mono"
             value={test}
             maxLength={1000}
-            onChange={(event) => setTest(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="off"
+            placeholder="e.g. pytest -q"
+            onChange={(event) => {
+              setTest(event.target.value);
+              setStatus("idle");
+            }}
           />
         </label>
         <label className="field">
           <span className="field__label">Lint command</span>
           <input
-            className="input"
+            className="input mono"
             value={lint}
             maxLength={1000}
-            onChange={(event) => setLint(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="off"
+            placeholder="e.g. ruff check ."
+            onChange={(event) => {
+              setLint(event.target.value);
+              setStatus("idle");
+            }}
           />
         </label>
         {error && (
@@ -74,14 +89,7 @@ function ProjectChecksForm({
             {error}
           </p>
         )}
-        <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={status === "saving"}>
-            {status === "saving" ? "Saving…" : "Save checks"}
-          </button>
-          <span role="status" className="field__hint">
-            {status === "saved" ? "Saved." : ""}
-          </span>
-        </div>
+        <SaveRow status={status} isDirty={isDirty} label="Save checks" />
       </form>
     </section>
   );

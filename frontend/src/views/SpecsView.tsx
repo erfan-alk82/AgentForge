@@ -1,79 +1,121 @@
-import { useState } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { Check, FileText, FlaskConical, Hammer, Plus } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Spec, SpecQuestionRound } from "../api/types";
+import { LoadError, LoadingState } from "../components/States";
 import { TaskBoard } from "../components/TaskBoard";
+import { CharCount } from "../components/ui/CharCount";
+import { Select } from "../components/ui/Select";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
+import { confirmAction } from "../lib/confirm";
+import { useKeptState } from "../lib/persist";
+import { SPEC_SELECTED_KEY, specStatus } from "../lib/specs";
+import { toast } from "../lib/toast";
 
-const STATUS_LABEL: Record<string, string> = {
-  clarifying: "Waiting for your answers",
-  ready: "No open questions",
-  prototyping: "Prototype out for feedback",
-  drafted: "Waiting for sign-off",
-  approved: "Approved",
-};
+const REQUEST_MAX = 8000;
 
 /** Turn a request into an agreed specification before anyone builds it. */
 export function SpecsView() {
   const specs = useResource(api.listSpecs);
   useProjectEvents(["spec."], specs.reload);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const list = specs.data ?? [];
+  const [selectedId, setSelectedId] = useKeptState<string | null>(SPEC_SELECTED_KEY, null);
+  const list = Array.isArray(specs.data) ? specs.data : [];
   const selected = list.find((spec) => spec.id === selectedId) ?? null;
 
   return (
-    <div className="page">
-      <h1>Specs</h1>
-      <NewSpec
-        onCreated={async (spec) => {
-          setSelectedId(spec.id);
-          await specs.reload();
-        }}
-      />
-      {specs.error && (
-        <p className="field__error" role="alert">
-          {specs.error}
-        </p>
+    <div className="page page--wide">
+      <header className="page__header">
+        <div>
+          <h1 className="page__title">Specs</h1>
+          <p className="page__lede">
+            Agree on what to build before anyone builds it: answer the questions, sign off the
+            spec, then start the work.
+          </p>
+        </div>
+        {selected && (
+          <button type="button" className="btn btn--primary" onClick={() => setSelectedId(null)}>
+            <Plus size={16} aria-hidden /> New spec
+          </button>
+        )}
+      </header>
+
+      {specs.error && !specs.data && <LoadError message={specs.error} onRetry={specs.reload} />}
+      {specs.loading && !specs.data && <LoadingState label="Loading specs…" />}
+
+      {specs.data && (
+        <div className="specs-layout" data-empty={list.length === 0}>
+          {list.length > 0 && (
+            <nav className="ws-list specs-list" aria-label="Specs">
+              {list.map((spec) => {
+                const status = specStatus(spec.status);
+                return (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    className="ws-list__item"
+                    aria-current={spec.id === selectedId ? "true" : undefined}
+                    onClick={() => setSelectedId(spec.id)}
+                  >
+                    <span className="ws-list__name">
+                      <FileText size={14} aria-hidden /> {spec.title}
+                    </span>
+                    <span className="badge specs-list__status" data-status={status.tone}>
+                      {status.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          <div className="specs-layout__main">
+            {selected ? (
+              <SpecDetail key={selected.id} spec={selected} onChanged={specs.reload} />
+            ) : (
+              <NewSpec
+                isFirst={list.length === 0}
+                onCreated={async (spec) => {
+                  setSelectedId(spec.id);
+                  await specs.reload();
+                }}
+              />
+            )}
+          </div>
+        </div>
       )}
-      {!specs.error && specs.data && list.length === 0 && (
-        <p className="field__hint">No specs yet. Describe what you need above.</p>
-      )}
-      {list.length > 0 && (
-        <ul className="stack">
-          {list.map((spec) => (
-            <li key={spec.id}>
-              <button
-                className="btn"
-                type="button"
-                aria-pressed={spec.id === selectedId}
-                onClick={() => setSelectedId(spec.id)}
-              >
-                {spec.title}
-              </button>{" "}
-              <span className="field__hint">{STATUS_LABEL[spec.status] ?? spec.status}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {selected && <SpecDetail key={selected.id} spec={selected} onChanged={specs.reload} />}
+
       <TaskBoard />
     </div>
   );
 }
 
-function NewSpec({ onCreated }: { onCreated: (spec: Spec) => unknown }) {
+function NewSpec({
+  isFirst,
+  onCreated,
+}: {
+  isFirst: boolean;
+  onCreated: (spec: Spec) => unknown;
+}) {
+  const id = useId();
   const providers = useResource(api.listProviders);
   const workspaces = useResource(api.listWorkspaces);
-  const [request, setRequest] = useState("");
+  const [request, setRequest] = useKeptState("specs.draft", "");
   const [providerId, setProviderId] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const provider = providerId || providers.data?.[0]?.id || "";
+  const [isMissing, setMissing] = useState(false);
+  const providerList = Array.isArray(providers.data) ? providers.data : [];
+  const workspaceList = Array.isArray(workspaces.data) ? workspaces.data : [];
+  const provider = providerId || providerList[0]?.id || "";
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!request.trim()) {
+      setMissing(true);
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -92,55 +134,96 @@ function NewSpec({ onCreated }: { onCreated: (spec: Spec) => unknown }) {
   };
 
   return (
-    <form className="panel stack" onSubmit={(event) => void submit(event)}>
-      <label className="field">
-        <span className="field__label">What do you need?</span>
+    <form
+      className="panel stack"
+      aria-labelledby={`${id}-title`}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <div>
+        <h2 className="panel__title specs-title" id={`${id}-title`}>
+          {isFirst ? "Write your first spec" : "New spec"}
+        </h2>
+        <p className="field__hint">
+          Describe the need in your own words. You get questions back where it is unclear.
+        </p>
+      </div>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-request`}>
+          What do you need?
+        </label>
         <textarea
-          className="input"
-          rows={3}
-          required
-          maxLength={8000}
+          id={`${id}-request`}
+          className="textarea"
+          rows={4}
+          maxLength={REQUEST_MAX}
           value={request}
-          onChange={(event) => setRequest(event.target.value)}
+          aria-invalid={isMissing || undefined}
+          aria-describedby={isMissing ? `${id}-request-error` : undefined}
+          onChange={(event) => {
+            setRequest(event.target.value);
+            setMissing(false);
+          }}
+          placeholder="e.g. “Let people reset their password by email.”"
         />
-      </label>
-      <label className="field">
-        <span className="field__label">Model</span>
-        <select
-          className="input"
-          value={provider}
-          onChange={(event) => setProviderId(event.target.value)}
-        >
-          {providers.data?.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span className="field__label">Workspace</span>
-        <select
-          className="input"
-          value={workspaceId}
-          onChange={(event) => setWorkspaceId(event.target.value)}
-        >
-          <option value="">Default</option>
-          {workspaces.data?.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
+        {isMissing && (
+          <span className="field__error" id={`${id}-request-error`} role="alert">
+            Describe what you need first.
+          </span>
+        )}
+        <CharCount length={request.length} max={REQUEST_MAX} />
+      </div>
+      <div className="form-grid">
+        <div className="field">
+          <label className="field__label" htmlFor={`${id}-model`}>
+            Model
+          </label>
+          <Select
+            id={`${id}-model`}
+            value={provider}
+            options={providerList.map((item) => ({ value: item.id, label: item.name }))}
+            onChange={setProviderId}
+            placeholder="No model connected"
+          />
+          {providers.data && providerList.length === 0 && (
+            <span className="field__hint">
+              <a href={routeHref.providers}>Connect a provider</a> to start a spec.
+            </span>
+          )}
+          {providers.error && !providers.data && (
+            <span className="field__error" role="alert">
+              {providers.error}
+            </span>
+          )}
+        </div>
+        <div className="field">
+          <label className="field__label" htmlFor={`${id}-workspace`}>
+            Workspace
+          </label>
+          <Select
+            id={`${id}-workspace`}
+            value={workspaceId}
+            options={[
+              { value: "", label: "Default" },
+              ...workspaceList.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+            onChange={setWorkspaceId}
+          />
+        </div>
+      </div>
       {error && (
         <p className="field__error" role="alert">
           {error}
         </p>
       )}
       <div className="form-actions">
-        <button className="btn btn--primary" type="submit" disabled={busy || !provider}>
-          {busy ? "Asking…" : "Start"}
+        <button
+          className="btn btn--primary"
+          type="submit"
+          disabled={busy || !provider}
+          aria-busy={busy}
+        >
+          {busy ? "Reading your request…" : "Start spec"}
         </button>
       </div>
     </form>
@@ -150,12 +233,14 @@ function NewSpec({ onCreated }: { onCreated: (spec: Spec) => unknown }) {
 function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const status = specStatus(spec.status);
 
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (action: () => Promise<unknown>, done?: string) => {
     setError(null);
     setBusy(true);
     try {
       await action();
+      if (done) toast(done);
       await onChanged();
     } catch (err) {
       setError(errorMessage(err));
@@ -166,11 +251,30 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
   const open = spec.status === "clarifying" ? spec.rounds[spec.rounds.length - 1] : undefined;
 
   return (
-    <section className="panel stack" aria-labelledby="spec-title">
-      <h2 className="panel__title" id="spec-title">
-        {spec.title}
-      </h2>
-      <pre style={{ whiteSpace: "pre-wrap" }}>{spec.content}</pre>
+    <section className="panel stack" aria-labelledby="spec-title" aria-busy={busy}>
+      <header className="specs-head">
+        <h2 className="panel__title specs-title" id="spec-title">
+          {spec.title}
+        </h2>
+        <span className="badge" data-status={status.tone}>
+          {status.label}
+        </span>
+        {spec.path && (
+          <p className="field__hint specs-head__meta">
+            Version {spec.version}, committed as <code>{spec.path}</code>
+          </p>
+        )}
+      </header>
+      {spec.content && (
+        <div
+          className="code-block specs-content"
+          role="region"
+          aria-label="Specification"
+          tabIndex={0}
+        >
+          {spec.content}
+        </div>
+      )}
       {open && (
         <Questions
           key={spec.rounds.length}
@@ -180,23 +284,20 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
         />
       )}
       {spec.path && (
-        <p className="field__hint">
-          Version {spec.version}, committed as <code>{spec.path}</code>
-        </p>
-      )}
-      {spec.path && (
         <Editor
           key={spec.version}
           content={spec.content}
           busy={busy}
-          onSave={(text) => act(() => api.editSpec(spec.id, text))}
+          onSave={(text) => act(() => api.editSpec(spec.id, text), "New version saved")}
         />
       )}
       {spec.status === "drafted" && (
         <SignOff
           busy={busy}
-          onApprove={() => act(() => api.approveSpec(spec.id))}
-          onReject={(reason) => act(() => api.rejectSpec(spec.id, reason))}
+          onApprove={() => act(() => api.approveSpec(spec.id), "Spec and plan approved")}
+          onReject={(reason) =>
+            act(() => api.rejectSpec(spec.id, reason), "Sent back with your notes")
+          }
         />
       )}
       {spec.status === "approved" && (
@@ -212,7 +313,7 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
               })
             }
           >
-            Start the work
+            <Hammer size={16} aria-hidden /> Start the work
           </button>
         </div>
       )}
@@ -224,7 +325,7 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
             disabled={busy}
             onClick={() => void act(() => api.writeSpec(spec.id))}
           >
-            Write the spec and plan
+            <FileText size={16} aria-hidden /> Write the spec and plan
           </button>
           <button
             className="btn"
@@ -232,7 +333,7 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
             disabled={busy}
             onClick={() => void act(() => api.prototypeSpec(spec.id))}
           >
-            Build a throwaway prototype
+            <FlaskConical size={16} aria-hidden /> Build a throwaway prototype
           </button>
         </div>
       )}
@@ -240,8 +341,13 @@ function SpecDetail({ spec, onChanged }: { spec: Spec; onChanged: () => unknown 
         <Feedback
           runId={spec.prototype_run_id}
           busy={busy}
-          onSend={(text) => act(() => api.prototypeFeedback(spec.id, text))}
+          onSend={(text) => act(() => api.prototypeFeedback(spec.id, text), "Reaction saved")}
         />
+      )}
+      {busy && (
+        <p className="working" role="status">
+          Working…
+        </p>
       )}
       {error && (
         <p className="field__error" role="alert">
@@ -261,37 +367,38 @@ function SignOff({
   onApprove: () => unknown;
   onReject: (reason: string) => unknown;
 }) {
+  const id = useId();
   const [reason, setReason] = useState("");
   return (
-    <div className="stack">
+    <div className="specs-decision stack">
       <div className="form-actions">
         <button
-          className="btn btn--primary"
+          className="btn btn--approve"
           type="button"
           disabled={busy}
           onClick={() => void onApprove()}
         >
-          Approve spec and plan
+          <Check size={16} aria-hidden /> Approve spec and plan
         </button>
       </div>
       <form
-        className="stack"
+        className="field"
         onSubmit={(event) => {
           event.preventDefault();
-          onReject(reason);
+          if (reason.trim()) onReject(reason);
         }}
       >
-        <label className="field">
-          <span className="field__label">Or say what to change</span>
+        <label className="field__label" htmlFor={`${id}-reason`}>
+          Or say what to change
+        </label>
+        <div className="specs-inline">
           <input
+            id={`${id}-reason`}
             className="input"
-            required
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
-        </label>
-        <div className="form-actions">
-          <button className="btn" type="submit" disabled={busy}>
+          <button className="btn" type="submit" disabled={busy || !reason.trim()}>
             Send back
           </button>
         </div>
@@ -309,32 +416,43 @@ function Editor({
   busy: boolean;
   onSave: (content: string) => unknown;
 }) {
+  const id = useId();
   const [text, setText] = useState(content);
   return (
-    <details>
+    <details className="specs-editor">
       <summary>Edit the spec</summary>
       <form
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave(text);
+          if (text.trim()) onSave(text);
         }}
       >
-        <label className="field">
-          <span className="field__label">Spec text</span>
+        <div className="field">
+          <label className="field__label" htmlFor={`${id}-text`}>
+            Spec text
+          </label>
           <textarea
-            className="input"
+            id={`${id}-text`}
+            className="textarea mono"
             rows={16}
-            required
             value={text}
+            aria-describedby={`${id}-hint`}
             onChange={(event) => setText(event.target.value)}
           />
-          <span className="field__hint">Saving commits a new version.</span>
-        </label>
+          <span className="field__hint" id={`${id}-hint`}>
+            Saving commits a new version.
+          </span>
+        </div>
         <div className="form-actions">
-          <button className="btn" type="submit" disabled={busy || text === content}>
+          <button className="btn" type="submit" disabled={busy || text === content || !text.trim()}>
             Save new version
           </button>
+          {text !== content && (
+            <button className="btn btn--ghost" type="button" onClick={() => setText(content)}>
+              Undo changes
+            </button>
+          )}
         </div>
       </form>
     </details>
@@ -350,31 +468,42 @@ function Feedback({
   busy: boolean;
   onSend: (feedback: string) => unknown;
 }) {
+  const id = useId();
   const [text, setText] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    const confirmed = await confirmAction({
+      message:
+        "Save your reaction and delete the prototype? Its branch and anything changed on it are removed.",
+      confirmLabel: "Discard prototype",
+      tone: "danger",
+    });
+    if (confirmed) onSend(text);
+  };
+
   return (
-    <form
-      className="stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSend(text);
-      }}
-    >
+    <form className="specs-decision stack" onSubmit={(event) => void submit(event)}>
       {runId && <a href={routeHref.run(runId)}>Open the prototype task</a>}
-      <label className="field">
-        <span className="field__label">What do you think of it?</span>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-reaction`}>
+          What do you think of it?
+        </label>
         <textarea
-          className="input"
+          id={`${id}-reaction`}
+          className="textarea textarea--short"
           rows={3}
-          required
           value={text}
+          aria-describedby={`${id}-hint`}
           onChange={(event) => setText(event.target.value)}
         />
-        <span className="field__hint">
+        <span className="field__hint" id={`${id}-hint`}>
           Saving your reaction deletes the prototype branch and anything changed on it.
         </span>
-      </label>
+      </div>
       <div className="form-actions">
-        <button className="btn btn--primary" type="submit" disabled={busy}>
+        <button className="btn btn--primary" type="submit" disabled={busy || !text.trim()}>
           Save and discard prototype
         </button>
       </div>
@@ -391,49 +520,61 @@ function Questions({
   busy: boolean;
   onAnswer: (answers: string[]) => unknown;
 }) {
+  const id = useId();
   const [answers, setAnswers] = useState(() => round.questions.map(() => ""));
   const set = (index: number, value: string) =>
     setAnswers((current) => current.map((a, i) => (i === index ? value : a)));
+  const answered = answers.filter((a) => a.trim()).length;
 
   return (
     <form
-      className="stack"
+      className="specs-decision stack"
       onSubmit={(event) => {
         event.preventDefault();
-        onAnswer(answers);
+        if (answered === answers.length) onAnswer(answers);
       }}
     >
       {round.questions.map((question, index) => (
-        <label className="field" key={question.text}>
-          <span className="field__label">{question.text}</span>
-          <input
-            className="input"
-            required
-            maxLength={2000}
-            list={`choices-${index}`}
-            value={answers[index]}
-            onChange={(event) => set(index, event.target.value)}
-          />
-          <datalist id={`choices-${index}`}>
-            {question.choices.map((choice) => (
-              <option key={choice} value={choice} />
-            ))}
-          </datalist>
+        <div className="field" key={question.text}>
+          <label className="field__label" htmlFor={`${id}-${index}`}>
+            {question.text}
+          </label>
           {question.choices.length > 0 && (
-            <span className="form-actions">
+            <div className="specs-choices" role="group" aria-label={`Suggested: ${question.text}`}>
               {question.choices.map((choice) => (
-                <button key={choice} className="btn" type="button" onClick={() => set(index, choice)}>
+                <button
+                  key={choice}
+                  className="chip"
+                  type="button"
+                  aria-pressed={answers[index] === choice}
+                  onClick={() => set(index, choice)}
+                >
                   {choice}
                 </button>
               ))}
-            </span>
+            </div>
           )}
-        </label>
+          <input
+            id={`${id}-${index}`}
+            className="input"
+            maxLength={2000}
+            placeholder={question.choices.length > 0 ? "Pick one or write your own" : undefined}
+            value={answers[index]}
+            onChange={(event) => set(index, event.target.value)}
+          />
+        </div>
       ))}
       <div className="form-actions">
-        <button className="btn btn--primary" type="submit" disabled={busy}>
-          {busy ? "Sending…" : "Send answers"}
+        <button
+          className="btn btn--primary"
+          type="submit"
+          disabled={busy || answered < answers.length}
+        >
+          Send answers
         </button>
+        <span className="field__hint">
+          {answered} of {answers.length} answered
+        </span>
       </div>
     </form>
   );
