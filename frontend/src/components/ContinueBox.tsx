@@ -15,6 +15,8 @@ export function ContinueBox({ run, onStarted }: Props) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    // Ctrl+Enter gets here without the button, which is what is disabled while starting.
+    if (isStarting) return;
     if (!task.trim()) {
       setError("Describe what to do next.");
       return;

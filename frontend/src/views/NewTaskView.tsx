@@ -159,6 +159,8 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const flow = flowList.find((w) => w.id === selectedFlow);
 
   const start = async () => {
+    // Ctrl+Enter gets here without the button, which is what is disabled while starting.
+    if (isStarting) return;
     if (!task.trim()) {
       setTaskInvalid(true);
       return;

@@ -48,13 +48,15 @@ export function WorkspacesView({ workspaces, roots }: Props) {
     : list;
   const defaultParent = roots[0] ?? parentOf(list.find((w) => w.is_default)?.path ?? "");
 
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (action: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
     try {
       await action();
       await workspaces.reload();
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     }
   };
 
@@ -169,8 +171,11 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                     workspace={selected}
                     onCancel={() => setRenaming(false)}
                     onSave={async (name) => {
-                      await act(() => api.renameWorkspace(selected.id, name, selected.is_default));
-                      setRenaming(false);
+                      // A failed save leaves the form open with what was typed.
+                      const saved = await act(() =>
+                        api.renameWorkspace(selected.id, name, selected.is_default),
+                      );
+                      if (saved) setRenaming(false);
                     }}
                   />
                 ) : (
