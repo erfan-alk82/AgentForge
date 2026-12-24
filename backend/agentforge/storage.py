@@ -455,8 +455,7 @@ class SqlStorage:
         values = entry.model_dump(exclude={"id"})
         values["at"] = entry.at.isoformat()
         await self._run(
-            f"INSERT INTO audit_log ({', '.join(values)})"
-            f" VALUES ({', '.join('?' * len(values))})",
+            f"INSERT INTO audit_log ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
             tuple(values.values()),
         )
 
