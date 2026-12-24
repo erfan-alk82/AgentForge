@@ -88,6 +88,7 @@ export function ConfirmHost() {
           <p className="confirm__message" id={`${id}-message`}>
             {pending.request.message}
           </p>
+          {pending.request.details}
         </div>
       </div>
       <div className="confirm__actions">

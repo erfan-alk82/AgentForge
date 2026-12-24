@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 
 class AppError(Exception):
     """An error that is safe to show to the API client."""
 
     status_code = 400
+    # Extra, safe-to-show data for the client, sent as `error.details`.
+    details: dict[str, Any] | None = None
 
     def __init__(self, code: str, message: str, status_code: int | None = None) -> None:
         super().__init__(message)

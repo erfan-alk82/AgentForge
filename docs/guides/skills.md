@@ -53,11 +53,28 @@ dates and popularity; GitHub and folder sources don't, so their skills follow by
 
 ## Before you install
 
-Opening a skill shows its full text, source, author, licence and version. It also shows
-warnings when the text contains shell commands, mentions risky commands (`rm -rf`,
-force-push, `sudo`, piping a download into a shell) or asks agents to download from the
-internet. These warnings are informational. Commands an agent proposes still follow your
-approval settings, and risky ones always ask.
+Opening a skill shows its full text, source, author, licence and version, and what the
+security scan found, each finding with its severity, reason and the matching text.
+
+## Security scan
+
+Skills are scanned every time they are saved: install, update, create, edit, rollback and
+[package](agent-packages.md) install.
+
+| Severity | Examples | Effect |
+| --- | --- | --- |
+| Serious | asks agents to skip approvals or safety checks, ignore their instructions or hide things from you; sends key files away; `curl … \| sh`; `rm -rf /`; invisible text | you must confirm |
+| Check | `rm -rf build`, `sudo`, force-push, network calls, `--no-verify` | shown |
+| Note | shell code blocks | shown |
+
+Confirming covers exactly the text you were shown. If the source has changed by then, you
+are asked again. API clients get 409 `skill_needs_confirmation` with `error.details.digest`
+and `findings`, and repeat the request with `"acknowledged": "<digest>"`.
+
+**The scan is a warning aid, not a security boundary.** It matches patterns, so another
+wording or language can get past it, and harmless text can match. Read a skill before you
+install it. What protects you is your approval settings, which a skill cannot change.
+See [ADR 0029](../decisions/0029-skill-security-scan.md).
 
 Author and licence come from the skill's frontmatter (`author:`, `license:`), the registry
 entry, or the GitHub repository's licence.

@@ -12,6 +12,10 @@ The review shows every agent's instructions and tools, the skills' full text and
 signature status. Nothing is installed until you press **Install**, and only the exact
 document you reviewed can be installed.
 
+The packaged skills go through the [skill security scan](skills.md#security-scan). Serious
+findings need a second confirmation for that exact document. Agent instructions are not
+scanned, so read them in the review.
+
 - Installing never changes your approval settings. A package's `permissions` are the
   author's suggestion and are only displayed.
 - Updating a package updates the agents it created. If the installed version was signed,

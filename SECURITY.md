@@ -39,4 +39,6 @@ Allow maintainers reasonable time to investigate and coordinate a fix before pub
 
 Human approval is not a substitute for isolation. A model must never be the authority that grants itself permissions. Authorization decisions must be enforced by application code and the execution environment.
 
+Reading shell commands to decide which ones need approval ([ADR 0030](docs/decisions/0030-auto-mode-shell-commands.md)) is a safety net, not a sandbox.
+
 Local-first does not automatically mean secure. A local service exposed to a network can still be attacked.

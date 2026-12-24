@@ -1,4 +1,9 @@
-﻿# Python Rules
+---
+paths:
+  - "backend/**/*.py"
+---
+
+# Python Rules
 
 - Use type hints.
 - Keep async code non-blocking.

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord
 from agentforge.services import Services, get_services
 from agentforge.skill_publish import PublishTarget
+from agentforge.skill_scan import Severity
 from agentforge.skills_service import (
     ECC_SOURCE,
     CatalogSort,
@@ -22,6 +23,8 @@ from agentforge.skills_service import (
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+# The digest of reviewed content, sent to accept its serious scan findings.
+Acknowledged = Annotated[str | None, Field(min_length=64, max_length=64)]
 SourceId = Annotated[str, Query(min_length=1, max_length=64)]
 Ref = Annotated[str | None, Query(min_length=1, max_length=100)]
 
@@ -30,6 +33,7 @@ class SkillIn(BaseModel):
     name: Name
     description: str = Field(min_length=1, max_length=500)
     body: str = Field(min_length=1, max_length=100_000)
+    acknowledged: Acknowledged = None
 
     def to_input(self) -> SkillInput:
         return SkillInput(self.name, self.description.strip(), self.body)
@@ -111,6 +115,16 @@ class CatalogOut(BaseModel):
     skills: list[CatalogEntryOut]
 
 
+class FindingOut(BaseModel):
+    severity: Severity
+    reason: str
+    excerpt: str
+
+
+class AckIn(BaseModel):
+    acknowledged: Acknowledged = None
+
+
 class SkillPreviewOut(BaseModel):
     source: str
     name: str
@@ -122,6 +136,9 @@ class SkillPreviewOut(BaseModel):
     license: str | None
     tags: list[str]
     warnings: list[str]
+    findings: list[FindingOut]
+    digest: str
+    needs_acknowledgement: bool
     installed: bool
 
 
@@ -130,6 +147,7 @@ class InstallIn(BaseModel):
     source: str = Field(default=ECC_SOURCE, min_length=1, max_length=64)
     # A tag or commit to pin to (GitHub sources); omitted = the source's branch, unpinned.
     ref: str | None = Field(default=None, min_length=1, max_length=100)
+    acknowledged: Acknowledged = None
 
 
 class SkillVersionOut(BaseModel):
@@ -143,6 +161,7 @@ class SkillVersionOut(BaseModel):
 
 class RollbackIn(BaseModel):
     version_id: int
+    acknowledged: Acknowledged = None
 
 
 class PublishIn(BaseModel):
@@ -175,12 +194,13 @@ async def list_skills(services: ServicesDep) -> list[SkillOut]:
 
 @router.post("/api/v1/skills", response_model=SkillOut, status_code=201)
 async def create_skill(body: SkillIn, services: ServicesDep) -> SkillOut:
-    return SkillOut.from_record(await services.skills.create(body.to_input()))
+    return SkillOut.from_record(await services.skills.create(body.to_input(), body.acknowledged))
 
 
 @router.put("/api/v1/skills/{skill_id}", response_model=SkillOut)
 async def update_skill(skill_id: str, body: SkillIn, services: ServicesDep) -> SkillOut:
-    return SkillOut.from_record(await services.skills.update(skill_id, body.to_input()))
+    skill = await services.skills.update(skill_id, body.to_input(), body.acknowledged)
+    return SkillOut.from_record(skill)
 
 
 @router.delete("/api/v1/skills/{skill_id}", status_code=204)
@@ -264,13 +284,18 @@ async def preview_skill(
         license=preview.license,
         tags=list(preview.tags),
         warnings=list(preview.warnings),
+        findings=[FindingOut(**vars(f)) for f in preview.findings],
+        digest=preview.digest,
+        needs_acknowledgement=preview.needs_acknowledgement,
         installed=(preview.source, preview.name) in installed,
     )
 
 
 @router.post("/api/v1/skills/install", response_model=SkillOut, status_code=201)
 async def install_skill(body: InstallIn, services: ServicesDep) -> SkillOut:
-    skill = await services.skills.install(body.name.strip(), body.source, body.ref)
+    skill = await services.skills.install(
+        body.name.strip(), body.source, body.ref, body.acknowledged
+    )
     return SkillOut.from_record(skill)
 
 
@@ -280,8 +305,11 @@ async def skill_updates(services: ServicesDep) -> list[SkillUpdateOut]:
 
 
 @router.post("/api/v1/skills/{skill_id}/update", response_model=SkillOut)
-async def update_from_source(skill_id: str, services: ServicesDep) -> SkillOut:
-    return SkillOut.from_record(await services.skills.update_skill(skill_id))
+async def update_from_source(
+    skill_id: str, services: ServicesDep, body: AckIn | None = None
+) -> SkillOut:
+    skill = await services.skills.update_skill(skill_id, body.acknowledged if body else None)
+    return SkillOut.from_record(skill)
 
 
 # -- versions and publishing ------------------------------------------------------------
@@ -304,7 +332,8 @@ async def skill_versions(skill_id: str, services: ServicesDep) -> list[SkillVers
 
 @router.post("/api/v1/skills/{skill_id}/rollback", response_model=SkillOut)
 async def rollback_skill(skill_id: str, body: RollbackIn, services: ServicesDep) -> SkillOut:
-    return SkillOut.from_record(await services.skills.rollback(skill_id, body.version_id))
+    skill = await services.skills.rollback(skill_id, body.version_id, body.acknowledged)
+    return SkillOut.from_record(skill)
 
 
 @router.post("/api/v1/skills/{skill_id}/publish", response_model=PublishOut)

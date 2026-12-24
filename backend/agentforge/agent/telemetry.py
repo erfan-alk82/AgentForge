@@ -93,6 +93,11 @@ class Metered:
         self._tier = tier
         self._worker = worker
 
+    @property
+    def record(self) -> ProviderRecord:
+        """The provider currently answering; choosing a reviewer depends on it (ADR 0033)."""
+        return self._client.record
+
     async def chat(self, messages: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
         turn = await self._client.chat(messages, tools)
         self._telemetry.used(self._tier(), self._client.record, self._worker, turn.usage)

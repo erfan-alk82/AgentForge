@@ -364,6 +364,47 @@ class AgentService:
         )
         return chosen.provider, f"{tier} tier: {chosen.reason}{passed_over}"
 
+    async def independent_reviewer(
+        self,
+        current: ProviderRecord,
+        used: list[ProviderRecord],
+        default_provider_id: str,
+        *,
+        local_only: bool,
+    ) -> tuple[ProviderRecord, bool]:
+        """A model for reviewing that did not do the work (ADR 0033); False if there is none.
+
+        `used` are the implementers' providers. With `local_only` the choice is local.
+        """
+
+        def is_local(record: ProviderRecord) -> bool:
+            return self._providers.capabilities(record).local
+
+        def fits(record: ProviderRecord) -> bool:
+            return record.model not in models and (not local_only or is_local(record))
+
+        models = {record.model for record in used}
+        if fits(current):
+            return current, True
+        usage = await self._storage.provider_usage(today())
+        candidates = [
+            record
+            for record in await self._providers.list()
+            if fits(record) and not used_up(record, usage.get(record.id, ProviderUsage()))
+        ]
+        if candidates:
+            chosen = select(
+                "Reviewer",
+                ModelRequirements(),
+                candidates,
+                default_provider_id,
+                self._providers.capabilities,
+            )
+            return chosen.provider, True
+        if local_only and not is_local(current):
+            current = next((record for record in used if is_local(record)), current)
+        return current, current.model not in models
+
     async def restore(
         self, snapshots: list[RunAgent], edges: list[list[str]], delegation: bool
     ) -> Lineup:

@@ -3,6 +3,7 @@ import { History, RotateCcw, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Skill, SkillVersion } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { withAcknowledgement } from "../lib/acknowledge";
 import { Drawer } from "./Drawer";
 import { shortRef } from "./SkillMarketplace";
 
@@ -58,7 +59,10 @@ function VersionList({
     setRestoring(version.id);
     setError(null);
     try {
-      await api.rollbackSkill(skill.id, version.id);
+      const saved = await withAcknowledgement("Restore anyway", (acknowledged) =>
+        api.rollbackSkill(skill.id, version.id, acknowledged),
+      );
+      if (saved === null) return;
       await onRestored();
       await versions.reload();
     } catch (err) {

@@ -845,3 +845,248 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---- Specs: the list beside the one being worked on ------------------------- */
+
+.specs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.specs-layout__main {
+  min-width: 0;
+}
+
+.specs-list .ws-list__name svg {
+  flex: none;
+  color: var(--text-3);
+}
+
+.specs-list .ws-list__name {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.specs-list__status {
+  justify-self: start;
+}
+
+@container main (min-width: 860px) {
+  .specs-layout[data-empty="false"] {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .specs-list {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--header-height) - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+}
+
+.specs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.panel__title.specs-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.specs-head__meta {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The spec is a document to read, so it keeps the reading face. */
+.code-block.specs-content {
+  max-height: 480px;
+  margin: 0;
+  padding: var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+}
+
+.specs-decision {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.specs-editor > summary {
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium, 550);
+  cursor: pointer;
+}
+
+.specs-editor[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+.specs-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.specs-choices .chip {
+  min-height: var(--control-sm, 32px);
+}
+
+.specs-choices .chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* One field and its button on a line, stacked when there is no room. */
+.specs-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.specs-inline > .input {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+/* ---- Project tasks ----------------------------------------------------------- */
+
+.tasks {
+  margin-top: var(--space-7);
+}
+
+.tasks__title {
+  margin-bottom: 0;
+}
+
+.tasks__group {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.tasks .provider-row > div:first-child,
+.tasks .provider-row__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks .provider-row__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.signoffs {
+  margin-bottom: var(--space-5);
+}
+
+.signoffs .section-title {
+  margin: 0 0 var(--space-2);
+}
+
+.signoffs .attention {
+  margin-bottom: var(--space-2);
+}
+
+.signoffs .attention__text {
+  overflow-wrap: anywhere;
+}
+
+/* ---- Settings groups --------------------------------------------------------- */
+
+.settings__group + .settings__group {
+  margin-top: var(--space-7);
+}
+
+.settings__group > .section-title {
+  margin: 0 0 var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings__group:not(:has(.split)) {
+  display: none;
+}
+
+.settings__group > .split + .split {
+  margin-top: var(--space-6);
+}
+
+.settings .split__intro .panel__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.save-row__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.member-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-list__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  border-bottom: 1px solid var(--border);
+}
+
+.member-list__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium, 550);
+}
+
+.member-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px auto;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .member-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* Spec titles are sentences: on small screens they stack instead of scrolling sideways. */
+.ws-list.specs-list {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  overflow-x: visible;
+}
+
+@media (min-width: 861px) {
+  .ws-list.specs-list {
+    overflow-y: auto;
+  }
+}
+
+.settings h4 {
+  margin: 0;
+}
+
+/* A long model or project name truncates in its select instead of widening the page. */
+.settings .split__body,
+.settings .field,
+.specs-layout .stack,
+.specs-layout .field {
+  grid-template-columns: minmax(0, 1fr);
+}
