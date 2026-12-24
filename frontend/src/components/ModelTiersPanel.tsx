@@ -3,6 +3,7 @@ import { api, errorMessage } from "../api/client";
 import type { Project, Provider } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { TIERS } from "../lib/tiers";
+import { LoadError } from "./States";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 import { Select } from "./ui/Select";
 
@@ -13,7 +14,16 @@ export function ModelTiersPanel() {
   const current = Array.isArray(projects.data)
     ? projects.data.find((project) => project.current)
     : undefined;
-  if (current?.role !== "owner" || !Array.isArray(providers.data)) return null;
+  if (current?.role !== "owner") return null;
+  if (providers.error && !providers.data) {
+    return (
+      <LoadError
+        message={`Couldn’t load the models for the tiers. ${providers.error}`}
+        onRetry={providers.reload}
+      />
+    );
+  }
+  if (!Array.isArray(providers.data)) return null;
   return (
     <ModelTiersForm
       key={current.id}

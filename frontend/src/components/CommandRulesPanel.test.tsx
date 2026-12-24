@@ -26,4 +26,14 @@ describe("CommandRulesForm", () => {
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByText("rm *")).toBeInTheDocument();
   });
+
+  it("points at the pattern when it is missing", async () => {
+    const user = userEvent.setup();
+    render(<CommandRulesForm project={PROJECT} onSaved={() => {}} />);
+
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+
+    expect(screen.getByRole("textbox", { name: "Command pattern" })).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a command pattern.");
+  });
 });

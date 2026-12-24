@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Download } from "lucide-react";
 import { api } from "../api/client";
 import type { AuditEntry } from "../api/types";
@@ -16,6 +17,12 @@ export function AuditPanel() {
 
 function AuditLog() {
   const log = useResource(api.auditActions);
+  const [isRefreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await log.reload();
+    setRefreshing(false);
+  };
   return (
     <section className="panel stack" aria-labelledby="audit-title">
       <h2 className="panel__title" id="audit-title">
@@ -27,8 +34,8 @@ function AuditLog() {
             <Download size={14} aria-hidden /> Export {format.toUpperCase()}
           </a>
         ))}
-        <button type="button" className="btn" onClick={() => void log.reload()}>
-          Refresh
+        <button type="button" className="btn" disabled={isRefreshing} onClick={() => void refresh()}>
+          {isRefreshing ? "Refreshing…" : "Refresh"}
         </button>
       </div>
       {log.error && !log.data && <LoadError message={log.error} onRetry={log.reload} />}
