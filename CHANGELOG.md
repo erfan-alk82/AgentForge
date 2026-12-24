@@ -28,6 +28,8 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
   does not start.
 - Routing telemetry: Monitoring shows which model tier succeeded for which kind of task, with
   attempts and cost per completed task, and suggests better default tiers to the owner (#85).
+- An on-demand evaluation harness: `python -m agentforge.evals` replays a fixed set of small tasks
+  on the models you list and compares success, cost and time per tier (#99).
 - A project task tracker with dependencies and a ready queue (#79, ADR 0023).
 - Owner sign-off before work starts on a spec; editing the spec reopens it (#78).
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).

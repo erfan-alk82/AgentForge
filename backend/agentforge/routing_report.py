@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any
+from collections.abc import Iterable
+from typing import Any, Protocol
 
 from agentforge.models import RoutingRecord
 from agentforge.routing import KIND_TIERS
@@ -15,6 +16,13 @@ GOOD_RATE = 0.8
 POOR_RATE = 0.5
 
 
+class Costed(Protocol):
+    """Anything with a cost in USD, or None when it is unknown."""
+
+    @property
+    def cost(self) -> float | None: ...
+
+
 def report(records: list[RoutingRecord], *, suggest: bool) -> dict[str, Any]:
     """Totals, one row per kind and tier, and (for the owner) better default tiers."""
     workers = [r for r in records if r.worker]
@@ -22,13 +30,13 @@ def report(records: list[RoutingRecord], *, suggest: bool) -> dict[str, Any]:
     for record in workers:
         groups[record.kind, record.tier].append(record)
     completed = len({r.run_id for r in records if r.run_completed})
-    total = _cost(records)
+    total = total_cost(records)
     return {
         "totals": {
             "tasks": len({r.run_id for r in records}),
             "completed": completed,
             "cost": total,
-            "cost_per_completed": _per(total, completed),
+            "cost_per_completed": cost_per(total, completed),
         },
         "rows": [_row(kind, tier, groups[kind, tier]) for kind, tier in sorted(groups, key=_order)],
         "suggestions": suggestions(workers) if suggest else [],
@@ -72,7 +80,7 @@ def _row(kind: str, tier: str, records: list[RoutingRecord]) -> dict[str, Any]:
     for record in records:
         runs[record.run_id] = record.passed and runs.get(record.run_id, True)
     passed = sum(runs.values())
-    cost = _cost(records)
+    cost = total_cost(records)
     return {
         "kind": kind,
         "tier": tier,
@@ -84,7 +92,7 @@ def _row(kind: str, tier: str, records: list[RoutingRecord]) -> dict[str, Any]:
         "input_tokens": sum(r.input_tokens for r in records),
         "output_tokens": sum(r.output_tokens for r in records),
         "cost": cost,
-        "cost_per_completed": _per(cost, passed),
+        "cost_per_completed": cost_per(cost, passed),
     }
 
 
@@ -94,13 +102,13 @@ def _order(key: tuple[str, str]) -> tuple[str, int]:
     return kind, ladder.index(tier)
 
 
-def _cost(records: list[RoutingRecord]) -> float | None:
+def total_cost(records: Iterable[Costed]) -> float | None:
     """The sum, or None when any part of it is unknown."""
     costs = [r.cost for r in records]
     return None if any(c is None for c in costs) else sum(c for c in costs if c is not None)
 
 
-def _per(cost: float | None, count: int) -> float | None:
+def cost_per(cost: float | None, count: int) -> float | None:
     return None if cost is None or not count else cost / count
 
 
