@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Trash2, UserPlus } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Project, ProjectRole } from "../api/types";
 import { useResource } from "../hooks/useResource";
-import { LoadError } from "./States";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
+import { LoadError, LoadingState } from "./States";
+import { Select } from "./ui/Select";
 
 const ROLES: ProjectRole[] = ["viewer", "member", "owner"];
 
@@ -21,28 +24,32 @@ export function ProjectsPanel() {
 }
 
 function Projects({ isAdmin }: { isAdmin: boolean }) {
+  const id = useId();
   const projects = useResource(api.projects);
   const [name, setName] = useState("");
+  const [isCreating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current = projects.data?.find((project) => project.current);
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
+    setCreating(true);
     try {
       const created = await api.createProject(name);
       switchProject(created.id);
     } catch (err) {
       setError(errorMessage(err));
+      setCreating(false);
     }
   };
 
   return (
     <section className="split" aria-labelledby="projects-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="projects-title">
+        <h3 className="panel__title" id="projects-title">
           Projects
-        </h2>
+        </h3>
         <p className="field__hint">
           Tasks, chats, workflows and workspaces belong to the project you are in.
         </p>
@@ -51,29 +58,31 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
         {projects.error && !projects.data && (
           <LoadError message={projects.error} onRetry={projects.reload} />
         )}
+        {projects.loading && !projects.data && <LoadingState label="Loading projects…" rows={1} />}
         {projects.data?.length === 0 && (
           <p className="field__hint">
             You are not in a project yet. Ask a project owner to add you.
           </p>
         )}
         {projects.data && projects.data.length > 0 && (
-          <label className="field">
-            <span className="field__label">Current project</span>
-            <select
-              className="input"
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-current`}>
+              Current project
+            </label>
+            <Select
+              id={`${id}-current`}
               value={current?.id ?? ""}
-              onChange={(event) => switchProject(event.target.value)}
-            >
-              {projects.data.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name} ({project.role})
-                </option>
-              ))}
-            </select>
-          </label>
+              options={projects.data.map((project) => ({
+                value: project.id,
+                label: `${project.name} (${project.role})`,
+              }))}
+              onChange={switchProject}
+              placeholder="Choose a project"
+            />
+          </div>
         )}
         {current?.role === "owner" && (
-          <label className="field__hint">
+          <label className="check">
             <input
               type="checkbox"
               checked={Boolean(current.share_transcripts)}
@@ -83,13 +92,15 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
                   .then(projects.reload)
                   .catch((err: unknown) => setError(errorMessage(err)))
               }
-            />{" "}
-            Members can read each other’s chats and task transcripts
+            />
+            <span className="check__label">
+              Members can read each other’s chats and task transcripts
+            </span>
           </label>
         )}
         {current && <Members key={current.id} project={current} />}
         {isAdmin && (
-          <form className="form-actions" onSubmit={(event) => void create(event)}>
+          <form className="specs-inline" onSubmit={(event) => void create(event)}>
             <input
               className="input"
               aria-label="New project name"
@@ -98,8 +109,8 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
               onChange={(event) => setName(event.target.value)}
               required
             />
-            <button type="submit" className="btn">
-              Create project
+            <button type="submit" className="btn" disabled={isCreating}>
+              {isCreating ? "Creating…" : "Create project"}
             </button>
           </form>
         )}
@@ -120,51 +131,63 @@ function Members({ project }: { project: Project }) {
   const [error, setError] = useState<string | null>(null);
   const isOwner = project.role === "owner";
 
-  const change = async (action: () => Promise<unknown>) => {
+  const change = async (action: () => Promise<unknown>, done: string) => {
     setError(null);
     try {
       await action();
+      toast(done);
       await members.reload();
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
+  const remove = async (userId: string, userName: string) => {
+    const confirmed = await confirmAction({
+      message: `Remove ${userName} from ${project.name}? They lose access to its tasks, chats and workspaces.`,
+      confirmLabel: "Remove member",
+      tone: "danger",
+    });
+    if (confirmed) await change(() => api.removeMember(project.id, userId), "Member removed");
+  };
+
   return (
     <div className="stack">
-      <h3 className="field__label">Members</h3>
+      <h4 className="field__label">Members</h4>
       {members.error && !members.data && (
         <LoadError message={members.error} onRetry={members.reload} />
       )}
+      {members.loading && !members.data && <LoadingState label="Loading members…" rows={1} />}
       {members.data?.length === 0 && <p className="field__hint">No members yet.</p>}
-      <ul className="stack">
-        {members.data?.map((member) => (
-          <li key={member.user_id} className="form-actions">
-            <span>
-              {member.name}, {member.role}
-            </span>
-            {isOwner && (
-              <button
-                type="button"
-                className="btn"
-                aria-label={`Remove ${member.name}`}
-                onClick={() => void change(() => api.removeMember(project.id, member.user_id))}
-              >
-                <Trash2 size={14} aria-hidden />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {members.data && members.data.length > 0 && (
+        <ul className="member-list">
+          {members.data.map((member) => (
+            <li key={member.user_id} className="member-list__row">
+              <span className="member-list__name">{member.name}</span>
+              <span className="tag">{member.role}</span>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Remove ${member.name}`}
+                  onClick={() => void remove(member.user_id, member.name)}
+                >
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {isOwner && (
         <form
-          className="form-actions"
+          className="member-add"
           onSubmit={(event) => {
             event.preventDefault();
             void change(async () => {
               await api.setMember(project.id, name, role);
               setName("");
-            });
+            }, "Member saved");
           }}
         >
           <input
@@ -175,16 +198,12 @@ function Members({ project }: { project: Project }) {
             onChange={(event) => setName(event.target.value)}
             required
           />
-          <select
-            className="input"
+          <Select
             aria-label="Role"
             value={role}
-            onChange={(event) => setRole(event.target.value as ProjectRole)}
-          >
-            {ROLES.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
+            options={ROLES.map((option) => ({ value: option, label: option }))}
+            onChange={(next) => setRole(next as ProjectRole)}
+          />
           <button type="submit" className="btn">
             <UserPlus size={14} aria-hidden /> Add or change
           </button>

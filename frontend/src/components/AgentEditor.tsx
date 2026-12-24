@@ -240,19 +240,12 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-tier`}>
                   Model tier
                 </label>
-                <select
+                <Select
                   id={`${id}-tier`}
-                  className="input"
                   value={draft.tier ?? "default"}
-                  onChange={(e) => update({ tier: e.target.value as ModelTier })}
-                >
-                  <option value="default">None: use the model above</option>
-                  {TIERS.map((tier) => (
-                    <option key={tier.value} value={tier.value}>
-                      {tier.label}
-                    </option>
-                  ))}
-                </select>
+                  options={[{ value: "default", label: "None: use the model above" }, ...TIERS]}
+                  onChange={(tier) => update({ tier: tier as ModelTier })}
+                />
                 <span className="field__hint">A tier overrides the model above.</span>
               </div>
               <div className="field">
