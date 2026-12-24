@@ -113,6 +113,19 @@ describe("buildTimeline", () => {
     });
   });
 
+  it("says when older history was compacted", () => {
+    const [entry] = buildTimeline([
+      ev("context.compacted", { agent_name: "Agent", messages: 6, summarised: true }),
+    ]);
+
+    expect(entry).toMatchObject({
+      kind: "compacted",
+      agentName: "Agent",
+      messages: 6,
+      summarised: true,
+    });
+  });
+
   it("reports the latest running token totals", () => {
     const events = [
       ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),

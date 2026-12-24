@@ -1,4 +1,5 @@
 import {
+  Archive,
   Ban,
   BookMarked,
   BookPlus,
@@ -123,6 +124,23 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
             {entry.from}: {entry.reason}.
           </p>
           {entry.message && <p className="field__hint">{entry.message}</p>}
+        </Row>
+      );
+    case "compacted":
+      return (
+        <Row
+          icon={Archive}
+          label={
+            <>
+              <strong>{entry.agentName}</strong>’s older history was{" "}
+              {entry.summarised ? "summarized" : "dropped"}
+            </>
+          }
+        >
+          <p className="tl-message">
+            {entry.messages} earlier {entry.messages === 1 ? "message" : "messages"} left out to fit
+            the context window. The task, the specification and the latest step are kept.
+          </p>
         </Row>
       );
     case "review":
