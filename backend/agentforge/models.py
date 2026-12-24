@@ -562,6 +562,29 @@ class TaskRecord(BaseModel):
     created_by: str | None = None
 
 
+class PruneCounts(BaseModel):
+    """What a retention rule removes (or would remove)."""
+
+    events: int = 0
+    runs: int = 0
+    chats: int = 0
+    chat_messages: int = 0
+
+
+class ImportBundle(BaseModel):
+    """Records from an export, validated and given new ids, ready to be saved together."""
+
+    skills: list[SkillRecord] = Field(default_factory=list)
+    agents: list[AgentRecord] = Field(default_factory=list)
+    workflows: list[WorkflowRecord] = Field(default_factory=list)
+    chats: list[ChatRecord] = Field(default_factory=list)
+    messages: list[ChatMessageRecord] = Field(default_factory=list)
+    runs: list[RunRecord] = Field(default_factory=list)
+    events: list[RunEvent] = Field(default_factory=list)
+    # Settings to replace, by their stored key.
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
 class RoutingRecord(BaseModel):
     """What one run used on one tier's model, and how it ended (ADR 0032)."""
 

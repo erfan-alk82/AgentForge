@@ -5,6 +5,7 @@ import { LoadError, LoadingState } from "../components/States";
 import type { Permissions } from "../api/types";
 import { AccountPanel } from "../components/AccountPanel";
 import { CommandRulesPanel } from "../components/CommandRulesPanel";
+import { DataPanel } from "../components/DataPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { ModelTiersPanel } from "../components/ModelTiersPanel";
 import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
@@ -103,6 +104,11 @@ export function SettingsView() {
         <ModelTiersPanel />
         <ProjectChecksPanel />
         <CommandRulesPanel />
+      </div>
+
+      <div className="settings__group">
+        <h2 className="section-title">Data</h2>
+        <DataPanel />
       </div>
 
       <div className="settings__group">

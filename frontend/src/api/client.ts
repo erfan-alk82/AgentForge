@@ -75,6 +75,9 @@ import type {
   WorkflowInput,
   Workspace,
   WorkspaceOverview,
+  ImportResult,
+  PruneCounts,
+  RetentionRules,
   PrGranularity,
   PullRequestPreview,
   PullRequestTarget,
@@ -394,6 +397,22 @@ export const api = {
   getPermissions: () => request<Permissions>("/api/v1/settings/permissions"),
   setPermissions: (value: Permissions) =>
     request<Permissions>("/api/v1/settings/permissions", json("PUT", value)),
+
+  exportData: (history: boolean) =>
+    request<{ truncated: boolean }>(`/api/v1/data/export?history=${history}`),
+  importData: (document: string, options: { applySettings: boolean; acknowledged?: string }) => {
+    const query = new URLSearchParams({ apply_settings: String(options.applySettings) });
+    if (options.acknowledged) query.set("acknowledged", options.acknowledged);
+    return request<ImportResult>(`/api/v1/data/import?${query}`, {
+      method: "POST",
+      body: document,
+    });
+  },
+  getRetention: () => request<RetentionRules>("/api/v1/data/retention"),
+  previewRetention: (rules: RetentionRules) =>
+    request<PruneCounts>("/api/v1/data/retention/preview", json("POST", rules)),
+  setRetention: (rules: RetentionRules) =>
+    request<PruneCounts>("/api/v1/data/retention", json("PUT", rules)),
 
   approvalInbox: () => request<InboxItem[]>("/api/v1/approvals/inbox"),
   decideApprovals: (ids: string[], decision: "approve" | "reject", reason?: string) =>

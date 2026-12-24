@@ -44,6 +44,7 @@ _WRITE_ROLES = (
     ("/api/v1/specs", "member"),
     ("/api/v1/tasks", "member"),
     ("/api/v1/settings", "owner"),
+    ("/api/v1/data", "owner"),
 )
 # Any signed-in user; these check the project in their own path.
 _OPEN_PREFIXES = ("/api/v1/auth/", "/api/v1/projects")
@@ -60,8 +61,9 @@ def required_role(method: str, path: str) -> str | None:
             return "admin"
         if path in _OPEN_READS:
             return None
-        audit = path == "/api/v1/audit" or path.startswith("/api/v1/audit/")
-        return "owner" if audit else "viewer"
+        # The audit log, and exports, which hold everything in the project, are for owners.
+        owner_only = path == "/api/v1/audit" or path.startswith(("/api/v1/audit/", "/api/v1/data/"))
+        return "owner" if owner_only else "viewer"
     if path.startswith("/api/v1/workspaces/"):
         # Cloning picks a server folder; the rest changes a workspace the project has.
         return "admin" if path.endswith("/clone") else "owner"
