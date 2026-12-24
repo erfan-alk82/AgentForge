@@ -270,6 +270,12 @@ def test_a_run_moves_up_and_the_spend_keeps_counting(
     assert (moved["from_tier"], moved["tier"]) == ("economy", "mid")
     assert moved["provider_name"] == "mid.test"
     assert run["input_tokens"] == 6 * len(hosts)
+    report = client.get("/api/v1/monitoring/routing").json()
+    rows = {row["tier"]: row for row in report["rows"]}
+    assert (rows["economy"]["passed"], rows["economy"]["attempts"]) == (0, 2)
+    assert (rows["mid"]["passed"], rows["mid"]["attempts"]) == (1, 1)
+    assert rows["economy"]["input_tokens"] == 18
+    assert report["totals"]["completed"] == 1
 
 
 @pytest.mark.parametrize(

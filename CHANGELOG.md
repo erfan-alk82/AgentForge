@@ -31,6 +31,8 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Fixed: a model tier could give a `local_only` agent, or `local` tier work, a remote model.
   A remote provider mapped to the tier is now passed over, and without a local one the task
   does not start.
+- Routing telemetry: Monitoring shows which model tier succeeded for which kind of task, with
+  attempts and cost per completed task, and suggests better default tiers to the owner (#85).
 - A project task tracker with dependencies and a ready queue (#79, ADR 0023).
 - Owner sign-off before work starts on a spec; editing the spec reopens it (#78).
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).

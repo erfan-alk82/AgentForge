@@ -152,6 +152,7 @@ async def run_task(
         services,
         tier=task.tier,
         why=task.tier_reason,
+        kind=task.kind,
         spec=spec,
         writes_tests=task.title == first == TEST_TASK_TITLE,
     )

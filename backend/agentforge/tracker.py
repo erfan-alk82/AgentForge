@@ -10,7 +10,7 @@ from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.gitops import git
 from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import ModelTier, SpecRecord, TaskRecord, utcnow
-from agentforge.routing import route
+from agentforge.routing import KIND_TIERS, classify
 from agentforge.storage_contract import StorageBackend
 
 # Renewed while the task's run is alive; otherwise the claim lapses.
@@ -90,9 +90,9 @@ class TaskTracker:
                 ids.append(kept[planned.title])
                 continue
             after = [ids[n - 1] for n in planned.depends_on if 0 < n <= len(ids)]
-            added = await self._add(
-                spec.id, planned.title, planned.detail, after, route(planned.files, repository)
-            )
+            kind, why = classify(planned.files, repository)
+            routed = (kind, KIND_TIERS[kind], why)
+            added = await self._add(spec.id, planned.title, planned.detail, after, routed)
             ids.append(added.id)
 
     async def save(self, task: TaskRecord, **changes: object) -> TaskRecord:
@@ -123,7 +123,7 @@ class TaskTracker:
         title: str,
         detail: str,
         depends_on: list[str],
-        routed: tuple[ModelTier, str] = ("default", ""),
+        routed: tuple[str, ModelTier, str] = ("", "default", ""),
     ) -> TaskRecord:
         now = utcnow()
         task = TaskRecord(
@@ -132,8 +132,9 @@ class TaskTracker:
             detail=detail,
             spec_id=spec_id,
             depends_on=depends_on,
-            tier=routed[0],
-            tier_reason=routed[1],
+            kind=routed[0],
+            tier=routed[1],
+            tier_reason=routed[2],
             created_at=now,
             updated_at=now,
             project_id=project_for_new_rows(),

@@ -277,6 +277,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     agent_id TEXT,
     tier TEXT NOT NULL DEFAULT 'default',
     tier_reason TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT '',
     runner_id TEXT,
     run_id TEXT,
     pr_url TEXT NOT NULL DEFAULT '',
@@ -287,6 +288,26 @@ CREATE TABLE IF NOT EXISTS tasks (
     project_id TEXT NOT NULL DEFAULT 'default',
     created_by TEXT
 );
+CREATE TABLE IF NOT EXISTS routing_records (
+    run_id TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    worker INTEGER NOT NULL,
+    project_id TEXT NOT NULL DEFAULT 'default',
+    kind TEXT NOT NULL DEFAULT '',
+    provider_name TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost @FLOAT@,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    passed INTEGER NOT NULL,
+    checked INTEGER NOT NULL,
+    run_completed INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, tier, provider_id, worker)
+);
+CREATE INDEX IF NOT EXISTS routing_records_project ON routing_records (project_id, created_at);
 CREATE TABLE IF NOT EXISTS project_events (
     project_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -358,6 +379,7 @@ DATA_TABLES = (
     "project_events",
     "specs",
     "tasks",
+    "routing_records",
     "audit_log",
 )
 # Tables whose id counts up by itself: after copying rows with their ids, the counter must
@@ -425,6 +447,7 @@ COLUMN_MIGRATIONS = (
     ("tasks", "tier_reason", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "test_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "lint_command", "TEXT NOT NULL DEFAULT ''"),
+    ("tasks", "kind", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "command_rules", "TEXT NOT NULL DEFAULT '[]'"),
     ("audit_log", "run_id", "TEXT NOT NULL DEFAULT ''"),
     ("audit_log", "agent", "TEXT NOT NULL DEFAULT ''"),
