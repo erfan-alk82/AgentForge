@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openEventSource, REOPEN_MS } from "./eventSource";
+import { openEventSource, REOPEN_MAX_MS, REOPEN_MS } from "./eventSource";
 
 class FakeSource extends EventTarget {
   static CLOSED = 2;
@@ -36,6 +36,24 @@ describe("openEventSource", () => {
     FakeSource.opened[0].fail(FakeSource.CLOSED);
     vi.advanceTimersByTime(REOPEN_MS);
     expect(FakeSource.opened).toHaveLength(2);
+  });
+
+  it("waits longer each time, up to a limit, and starts over once it connects", () => {
+    setup();
+    const last = () => FakeSource.opened[FakeSource.opened.length - 1];
+    const reopensAfter = (wait: number) => {
+      const before = FakeSource.opened.length;
+      last().fail(FakeSource.CLOSED);
+      vi.advanceTimersByTime(wait - 1);
+      expect(FakeSource.opened).toHaveLength(before);
+      vi.advanceTimersByTime(1);
+      expect(FakeSource.opened).toHaveLength(before + 1);
+    };
+    for (const wait of [REOPEN_MS, 6_000, 12_000, 24_000, REOPEN_MAX_MS, REOPEN_MAX_MS]) {
+      reopensAfter(wait);
+    }
+    last().dispatchEvent(new Event("open"));
+    reopensAfter(REOPEN_MS);
   });
 
   it("leaves a stream that is reconnecting by itself alone", () => {

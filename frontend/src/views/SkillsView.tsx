@@ -22,10 +22,12 @@ import { Drawer } from "../components/Drawer";
 import { SkillHistory } from "../components/SkillHistory";
 import { MarketplacePanel, PreviewDrawer, shortRef } from "../components/SkillMarketplace";
 import { SkillPublish } from "../components/SkillPublish";
+import { tabProps } from "../components/ui/tabs";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 
-type Tab = "installed" | "catalog";
+const TABS = ["installed", "catalog"] as const;
+type Tab = (typeof TABS)[number];
 type Editing = { id: string | null; input: SkillInput };
 const BLANK: SkillInput = { name: "", description: "", body: "" };
 
@@ -122,26 +124,10 @@ export function SkillsView() {
       </header>
 
       <div className="tabs" role="tablist" aria-label="Skills">
-        <button
-          type="button"
-          role="tab"
-          id="tab-installed"
-          aria-selected={tab === "installed"}
-          aria-controls="panel-installed"
-          className="tabs__tab"
-          onClick={() => setTab("installed")}
-        >
+        <button className="tabs__tab" {...tabProps(TABS, "installed", tab, setTab)}>
           <Sparkles size={15} aria-hidden /> Installed {installed.data && <span className="count">{list.length}</span>}
         </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-catalog"
-          aria-selected={tab === "catalog"}
-          aria-controls="panel-catalog"
-          className="tabs__tab"
-          onClick={() => setTab("catalog")}
-        >
+        <button className="tabs__tab" {...tabProps(TABS, "catalog", tab, setTab)}>
           <Library size={15} aria-hidden /> Marketplace
         </button>
       </div>
