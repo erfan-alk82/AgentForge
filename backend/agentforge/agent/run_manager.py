@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -23,6 +23,7 @@ from agentforge.agent.loop import (
     acting_agent,
 )
 from agentforge.agent.permissions import allowed
+from agentforge.agent.policy import ActionRecord, Oversight
 from agentforge.agent.roles import READ_ONLY_ROLES, Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
@@ -34,15 +35,18 @@ from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
-from agentforge.identity import current_principal, project_for_new_rows
+from agentforge.identity import actor_name, current_principal, project_for_new_rows
 from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
 from agentforge.memory.models import MemorySource, Recalled, SourceType
+from agentforge.memory.pitfalls import PITFALL_AGENT, Pitfalls
 from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
+    AuditEntry,
+    CommandRule,
     ModelRequirements,
     ModelTier,
     Permissions,
@@ -116,6 +120,8 @@ class RunManager:
         self._github = github
         self._mcp = mcp
         self._memory = memory
+        # Repeated check failures, proposed as memory items (ADR 0036).
+        self._pitfalls = Pitfalls(storage, memory) if memory is not None else None
         # MCP server processes started by each active run; stopped when it ends.
         self._toolkits: dict[str, McpToolkit] = {}
         self._storage = storage
@@ -405,6 +411,7 @@ class RunManager:
                 max_parallel=self._settings.max_parallel_agents,
                 checkpoint=lambda state: self._storage.save_checkpoint_state(run.id, state),
                 start_usage=Usage(run.input_tokens, run.output_tokens),
+                oversight=self._oversight(run),
                 outcomes=crew.recorder,
                 gate=gate,
                 pick_reviewer=self._reviewer_picker(run, assignments, crew),
@@ -425,6 +432,7 @@ class RunManager:
                 on_rejected=member.on_rejected,
                 checks=member.checks,
                 ladder=member.ladder,
+                oversight=self._oversight(run),
                 guard=member.guard,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
@@ -432,6 +440,30 @@ class RunManager:
         self._tasks[run.id] = asyncio.create_task(
             self._execute(run, worker, recalled, harvester, resume=resume, gate=gate)
         )
+
+    def _oversight(self, run: RunRecord) -> Oversight:
+        """The project's command rules, read as they are now, and its audit log (ADR 0034)."""
+
+        async def rules() -> list[CommandRule]:
+            project = await self._storage.get_project(run.project_id)
+            return project.command_rules if project else []
+
+        async def record(action: ActionRecord) -> None:
+            await self._storage.add_audit(
+                AuditEntry(
+                    at=utcnow(),
+                    actor_id="",
+                    actor=run.created_by or "local",
+                    project_id=run.project_id,
+                    method="",
+                    path=f"/api/v1/runs/{run.id}",
+                    status=0,
+                    run_id=run.id,
+                    **asdict(action),
+                )
+            )
+
+        return Oversight(rules, record)
 
     def _reviewer_picker(
         self, run: RunRecord, assignments: list[Assignment], crew: _Crew
@@ -526,11 +558,15 @@ class RunManager:
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
         if self._memory is None:
             return []
+        recalled: list[Recalled] = []
         try:
-            return await self._memory.recall(str(root), task, files)
+            recalled = await self._memory.recall(str(root), task, files)
+            if self._pitfalls is not None:
+                skip = {r.item.id for r in recalled}
+                recalled += await self._pitfalls.confirmed(str(root), skip)
         except Exception:  # memory is a help, never a reason a task can't start
             logger.exception("Memory recall failed for %s", root)
-            return []
+        return recalled
 
     async def _member(
         self,
@@ -669,7 +705,7 @@ class RunManager:
             raise ConflictError("approval_not_pending", "Approval is no longer pending.")
         status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
         await self._storage.decide_approval(approval_id, status)
-        future.set_result(Decision(approved=approve, reason=reason))
+        future.set_result(Decision(approved=approve, reason=reason, by=actor_name() or "local"))
         return approval.model_copy(update={"status": status, "decided_at": utcnow()})
 
     async def _check_may_approve(self, run_id: str) -> None:
@@ -724,6 +760,9 @@ class RunManager:
             usage = loop.usage
             if outcome[0] is RunStatus.COMPLETED and harvester is not None:
                 usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            if outcome[0] is not RunStatus.CANCELLED:
+                # After _harvest, which skips runs that already wrote a memory.
+                await self._note_pitfalls(run)
             await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
@@ -850,6 +889,27 @@ class RunManager:
                 },
             )
         return used
+
+    async def _note_pitfalls(self, run: RunRecord) -> None:
+        """Propose checks that keep failing the same way. Never changes the run's outcome."""
+        if self._pitfalls is None:
+            return
+        try:
+            for item in await self._pitfalls.suggest(run):
+                await self.emit(
+                    run.id,
+                    "memory.written",
+                    {
+                        "agent_name": PITFALL_AGENT,
+                        "id": item.id,
+                        "kind": item.kind.value,
+                        "title": item.title,
+                        "status": item.status.value,
+                        "reasons": ["the same check failed this way more than once"],
+                    },
+                )
+        except Exception:
+            logger.exception("Pitfall check for run %s failed", run.id)
 
     async def _finish(
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage

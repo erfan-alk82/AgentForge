@@ -38,10 +38,27 @@ class Review:
     changes: tuple[str, ...] = ()
     # The command publishes to a remote (git push).
     publishes: bool = False
+    # Each simple command in the line, and those that a person has to look at.
+    segments: tuple[str, ...] = ()
+    needs: tuple[str, ...] = ()
+    # Fully read and inside its bounds, so a project's allow rule may cover it (ADR 0034).
+    allowable: bool = False
+    # One of the commands in `needs` deletes or rewrites files.
+    removes: bool = False
+    # Workspace-relative folders the commands may run in.
+    folders: tuple[str, ...] = (".",)
 
 
 class _Unclear(Exception):
     """The command can't be understood confidently enough to run it unasked."""
+
+
+class _Consent(_Unclear):
+    """Understood, but a person, or an allow rule of the project, has to agree."""
+
+
+class _Removes(_Consent):
+    """Deletes or rewrites files."""
 
 
 def is_protected_name(part: str) -> bool:
@@ -354,7 +371,7 @@ def _plain(_scope: _Scope, _name: str, _args: list[_Word]) -> None:
 def _reader(long: tuple[str, ...] = (), short: str = "") -> Rule:
     def rule(scope: _Scope, name: str, args: list[_Word]) -> None:
         if _has_flag(args, long, short):
-            raise _Unclear(f"option of {name}")
+            raise _Consent(f"option of {name}")
         _operands(scope, args)
 
     return rule
@@ -390,7 +407,7 @@ def _writer(flags: str, *, sources: bool = False) -> Rule:
                 options = False
             elif options and word.text.startswith("-") and word.text != "-":
                 if not re.fullmatch(f"-[{flags}]+", word.text):
-                    raise _Unclear(f"option of {name}")
+                    raise _Consent(f"option of {name}")
             else:
                 operands.append(word)
         if not sources:
@@ -429,7 +446,7 @@ def _delete(scope: _Scope, _name: str, args: list[_Word]) -> None:
     for word in args:
         if not word.text.startswith("-") and not word.glob and not word.comma:
             scope.change(word)
-    raise _Unclear("deletes files")
+    raise _Removes("deletes files")
 
 
 def _powershell(
@@ -507,7 +524,7 @@ def _ps_read(scope: _Scope, name: str, args: list[_Word]) -> None:
         if re.match(r"[A-Za-z]{2,}:", text):
             raise _Unclear("PowerShell provider")
     if _has_flag(args, ("-followsymlink",)):
-        raise _Unclear(f"option of {name}")
+        raise _Consent(f"option of {name}")
     _operands(scope, [replace(a, glob=a.glob or bool(_WILDCARDS & set(a.text))) for a in args])
 
 
@@ -516,7 +533,7 @@ def _runs(long: tuple[str, ...] = (), short: str = "") -> Rule:
 
     def rule(scope: _Scope, name: str, args: list[_Word]) -> None:
         if _has_flag(args, long, short):
-            raise _Unclear(f"option of {name}")
+            raise _Consent(f"option of {name}")
         _operands(scope, args, run=True)
 
     return rule
@@ -537,7 +554,7 @@ def _python(scope: _Scope, name: str, args: list[_Word]) -> None:
             if module in ("pytest", "mypy", "ruff", "black"):
                 return _PROGRAMS_BOTH[module](scope, module, rest[1:])
             if module not in ("unittest", "compileall", "py_compile"):
-                raise _Unclear("Python module")
+                raise _Consent("Python module")
             return _operands(scope, rest[1:], run=True)
         if text.startswith("-"):
             raise _Unclear("inline or interactive Python")
@@ -565,12 +582,12 @@ def _package_manager(scope: _Scope, name: str, args: list[_Word]) -> None:
     if words[:1] == ["run"]:
         words = words[1:]
     elif words[:1] not in (["test"], ["t"]):
-        raise _Unclear(f"{name} command")
+        raise _Consent(f"{name} command")
     script = words[0] if words else ""
     if script != "t" and not _SCRIPTS.fullmatch(script):
-        raise _Unclear(f"{name} script")
+        raise _Consent(f"{name} script")
     if "fix" in script or "write" in script or _has_flag(args, ("--fix", "--write")):
-        raise _Unclear("rewrites files")
+        raise _Removes("rewrites files")
     _operands(scope, args, run=True)
 
 
@@ -580,11 +597,11 @@ def _formatter(rewrites: tuple[str, ...], checks: tuple[str, ...] = ()) -> Rule:
     def rule(scope: _Scope, name: str, args: list[_Word]) -> None:
         if checks:
             if not _has_flag(args, checks):
-                raise _Unclear("rewrites files")
+                raise _Removes("rewrites files")
         elif _has_flag(args, rewrites):
-            raise _Unclear("rewrites files")
+            raise _Removes("rewrites files")
         if _has_flag(args, ("-o", "--output-file")):
-            raise _Unclear(f"option of {name}")
+            raise _Consent(f"option of {name}")
         _operands(scope, args, run=True)
 
     return rule
@@ -601,7 +618,7 @@ def _ruff(scope: _Scope, _name: str, args: list[_Word]) -> None:
     elif command == "format":
         _black(scope, "ruff", args[1:])
     elif command not in ("--version", "version"):
-        raise _Unclear("ruff command")
+        raise _Consent("ruff command")
 
 
 def _subcommand(allowed: str, long: tuple[str, ...] = ()) -> Rule:
@@ -610,7 +627,7 @@ def _subcommand(allowed: str, long: tuple[str, ...] = ()) -> Rule:
         if command == "fmt" and name == "cargo" and _has_flag(args, ("--check",)):
             return _operands(scope, args[1:], run=True)
         if command not in allowed.split() or _has_flag(args, long):
-            raise _Unclear(f"{name} command")
+            raise _Consent(f"{name} command")
         _operands(scope, args[1:], run=True)
 
     return rule
@@ -619,15 +636,15 @@ def _subcommand(allowed: str, long: tuple[str, ...] = ()) -> Rule:
 def _make(scope: _Scope, _name: str, args: list[_Word]) -> None:
     targets = [a.text for a in args if not a.text.startswith("-")]
     if not targets or any(t not in ("test", "lint", "check", "build") for t in targets):
-        raise _Unclear("make target")
+        raise _Consent("make target")
     if any(a.text.startswith("-") and a.text not in ("-s", "-k") for a in args):
-        raise _Unclear("make option")
+        raise _Consent("make option")
     _operands(scope, args, run=True)
 
 
 def _uv(scope: _Scope, name: str, args: list[_Word]) -> None:
     if len(args) < 2 or args[0].text != "run" or args[1].text.startswith("-"):
-        raise _Unclear(f"{name} command")
+        raise _Consent(f"{name} command")
     _program(scope, args[1:])
 
 
@@ -635,9 +652,9 @@ def _npx(scope: _Scope, _name: str, args: list[_Word]) -> None:
     # Only tools already installed here: npx downloads anything it can't find.
     tool = args[0].text if args else ""
     if tool not in ("vitest", "jest", "tsc", "eslint", "prettier"):
-        raise _Unclear("npx package")
+        raise _Consent("npx package")
     if not any((cwd / "node_modules" / ".bin" / tool).exists() for cwd in scope.cwds):
-        raise _Unclear("npx package")
+        raise _Consent("npx package")
     _PROGRAMS_BOTH[tool](scope, tool, args[1:])
 
 
@@ -782,6 +799,13 @@ _PROGRAMS_POWERSHELL: dict[str, Rule] = {
     **dict.fromkeys(("remove-item", "rm", "ri", "del", "erase", "rd", "rmdir"), _delete),
 }
 
+# Programs that run other programs or code given on the command line: no rule covers them.
+_WRAPPERS = frozenset(
+    "sh bash zsh dash ksh fish cmd powershell pwsh eval exec command env xargs sudo su doas "
+    "nohup time timeout nice wsl ssh awk gawk perl ruby php iex invoke-expression "
+    "invoke-command start start-process".split()
+)
+_PROTECTED_MENTION = re.compile(r"(?<![\w])\.(git|husky|vscode)(?![\w])", re.IGNORECASE)
 _CHANGE_DIRECTORY = {SH: {"cd"}, POWERSHELL: {"cd", "set-location", "sl", "chdir"}}
 _SAFE_VARIABLES = frozenset({"CI", "NODE_ENV", "PYTHONDONTWRITEBYTECODE", "FORCE_COLOR"})
 # Programs a project keeps in these folders may be called by path.
@@ -807,7 +831,7 @@ def _program(scope: _Scope, words: list[_Word]) -> None:
     programs = _PROGRAMS_POWERSHELL if scope.shell == POWERSHELL else _PROGRAMS_SH
     rule = programs.get(name)
     if rule is None:
-        raise _Unclear("unknown program")
+        raise _Consent("unknown program")
     rule(scope, name, words[1:])
 
 
@@ -824,8 +848,25 @@ def _segment(scope: _Scope, segment: _Segment) -> None:
         if found.group(1) not in _SAFE_VARIABLES:
             raise _Unclear("sets a variable")
         words = words[1:]
-    if words:
+    if not words:
+        return
+    try:
         _program(scope, words)
+    except _Consent:
+        _bounded(scope, words)
+        raise
+
+
+def _bounded(scope: _Scope, words: list[_Word]) -> None:
+    """What still has to hold before an allow rule may cover a command."""
+    for word in words:
+        leaf = re.split(r"[\\/]", word.text)[-1].lower()
+        if re.sub(r"\.(exe|cmd)$", "", leaf) in _WRAPPERS:
+            raise _Unclear("runs another program")
+    for word in words[1:]:
+        if _PROTECTED_MENTION.search(word.text):
+            raise _Unclear("protected folder")
+    _operands(scope, words[1:], run=True)
 
 
 def review(command: str, root: Path, shell: str, *, remote: bool = False) -> Review:
@@ -838,11 +879,17 @@ def review(command: str, root: Path, shell: str, *, remote: bool = False) -> Rev
         return Review(str(exc))
     scope = _Scope(root, shell, remote)
     reason: str | None = None
+    texts: list[str] = []
+    needs: list[str] = []
+    hard = removes = False
+    folders = [*scope.cwds]
     # Folders the line may still be in if a cd did not take effect.
     fallback: list[Path] = []
     for segment in segments:
         if segment.before in (";", "\n", "||"):
             scope.cwds = list(dict.fromkeys([*scope.cwds, *fallback]))
+        text = " ".join(word.text for word in segment.words)
+        texts.append(text)
         try:
             head = segment.words[0].text if segment.words else ""
             if shell == POWERSHELL:
@@ -863,6 +910,21 @@ def review(command: str, root: Path, shell: str, *, remote: bool = False) -> Rev
                 scope.cwds = list(dict.fromkeys(folders))
             else:
                 _segment(scope, segment)
+        except _Consent as exc:
+            reason = reason or str(exc)
+            needs.append(text)
+            removes = removes or isinstance(exc, _Removes)
         except _Unclear as exc:
             reason = reason or str(exc)
-    return Review(reason, tuple(scope.changes), scope.publishes)
+            hard = True
+        folders += scope.cwds
+    return Review(
+        reason,
+        tuple(scope.changes),
+        scope.publishes,
+        tuple(texts),
+        tuple(needs),
+        bool(needs) and not hard,
+        removes,
+        tuple(dict.fromkeys(f.relative_to(scope.root).as_posix() for f in folders)),
+    )

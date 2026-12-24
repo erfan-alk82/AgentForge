@@ -28,6 +28,7 @@ from agentforge.models import (
     AgentRole,
     ApprovalRecord,
     ApprovalStatus,
+    AuditEntry,
     ChatMessageRecord,
     ChatRecord,
     ProviderKind,
@@ -415,3 +416,25 @@ async def test_memory_links_are_unique_and_can_be_removed(storage: StorageBacken
     assert removed is not None and (removed.src, removed.dst) == ("a", "b")
     assert missing is None
     assert [edge.id for edge in await storage.list_memory_edges("/ws")] == ["e3"]
+
+
+@pytest.mark.anyio
+async def test_the_audit_log_keeps_entries_per_project(storage: StorageBackend) -> None:
+    request = AuditEntry(
+        at=_at(0), actor_id="u", actor="ann", project_id="a", method="POST", path="/x", status=200
+    )
+    action = request.model_copy(
+        update={"method": "", "action": "run_command", "detail": "ls", "duration_ms": 5}
+    )
+    await storage.add_audit(request)
+    await storage.add_audit(action)
+    await storage.add_audit(action.model_copy(update={"project_id": "b"}))
+
+    mine = await storage.list_audit("a", 10)
+    actions = await storage.list_audit("a", 10, actions_only=True)
+
+    seen = [(e.action, e.detail, e.duration_ms) for e in mine]
+
+    assert seen == [("run_command", "ls", 5), ("", "", 0)]
+    assert [e.project_id for e in actions] == ["a"]
+    assert len(await storage.list_audit(None, 10, actions_only=True)) == 2
