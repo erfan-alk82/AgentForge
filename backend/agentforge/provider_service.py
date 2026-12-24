@@ -24,6 +24,7 @@ from agentforge.models import (
 from agentforge.provider_health import HealthTracker, MonitoredProvider
 from agentforge.provider_registry import ResolvedCapabilities, registry
 from agentforge.providers import ChatProvider, Message, ProviderError, Usage, build_provider
+from agentforge.providers.compaction import CompactingProvider, OnCompact, default_limit
 from agentforge.providers.params import ContextLimitedProvider
 from agentforge.quota import FallbackProvider, OnSwitch
 from agentforge.storage_contract import StorageBackend
@@ -164,19 +165,41 @@ class ProviderService:
         params: ModelParams | None = None,
         order: Sequence[str] = (),
         accept: Callable[[ProviderRecord], bool] = lambda _record: True,
+        on_compact: OnCompact | None = None,
     ) -> ChatProvider:
-        """An agent's client: its parameters, health tracking, budgets and fallbacks."""
+        """An agent's client: its parameters, context limit, health, budgets and fallbacks."""
 
         def make(current: ProviderRecord) -> ChatProvider:
             monitored = MonitoredProvider(self._raw_provider(current, params), current, self.health)
             guarded: ChatProvider = GuardedProvider(monitored, current, self.guard, run)
-            if params is not None and params.context_limit is not None:
-                return ContextLimitedProvider(guarded, params)
-            return guarded
+            return self._context_limited(guarded, current, params or ModelParams(), on_compact)
 
         return FallbackProvider(
             record, make, self._storage.get_provider, on_switch, order=order, accept=accept
         )
+
+    def _context_limited(
+        self,
+        inner: ChatProvider,
+        record: ProviderRecord,
+        params: ModelParams,
+        on_compact: OnCompact | None,
+    ) -> ChatProvider:
+        """The agent's own context limit, else one from this model's window if known.
+
+        Decided per provider: after a fallback the model, and so the window, can differ.
+        """
+        if params.context_limit is not None:
+            if params.truncation != "summarize":
+                return ContextLimitedProvider(inner, params)
+            return CompactingProvider(
+                inner, params.context_limit, strict=True, on_compact=on_compact
+            )
+        caps = self.capabilities(record).capabilities
+        limit = default_limit(caps.context_window, params.max_output_tokens, caps.max_output_tokens)
+        if limit is None:
+            return inner
+        return CompactingProvider(inner, limit, strict=False, on_compact=on_compact)
 
     def _raw_provider(
         self, record: ProviderRecord, params: ModelParams | None = None

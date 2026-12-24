@@ -20,6 +20,7 @@ const MAX_FALLBACKS = 5;
 const TRUNCATION = [
   { value: "drop_oldest", label: "Drop the oldest exchanges" },
   { value: "trim_tool_output", label: "Shorten old tool output first" },
+  { value: "summarize", label: "Summarize older history" },
   { value: "error", label: "Stop with an error" },
 ] as const;
 
@@ -83,11 +84,17 @@ export function AgentModelSettings(props: Props) {
             </label>
             <Select
               id={`${id}-truncation`}
-              value={params.truncation ?? "drop_oldest"}
+              // Without a limit of its own, the agent summarizes at the model's window.
+              value={params.context_limit == null ? "summarize" : (params.truncation ?? "drop_oldest")}
               disabled={params.context_limit == null}
               options={TRUNCATION.map((option) => ({ value: option.value, label: option.label }))}
+              aria-describedby={`${id}-truncation-hint`}
               onChange={(next) => patch({ truncation: next as ModelParams["truncation"] })}
             />
+            <span className="field__hint" id={`${id}-truncation-hint`}>
+              With no limit set, older history is summarized before the model’s context window
+              fills, if the window is known.
+            </span>
           </div>
           <div className="field">
             <label className="field__label" htmlFor={`${id}-effort`}>
