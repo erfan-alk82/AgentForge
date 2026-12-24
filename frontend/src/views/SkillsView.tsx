@@ -116,7 +116,7 @@ export function SkillsView() {
         <div>
           <h1 className="page__title">Skills</h1>
           <p className="page__lede">
-            Reusable know-how for agents. Install skills from{" "}
+            Reusable know-how for agents. Install it from{" "}
             <a href="https://ecc.tools" target="_blank" rel="noopener noreferrer">
               ECC
             </a>

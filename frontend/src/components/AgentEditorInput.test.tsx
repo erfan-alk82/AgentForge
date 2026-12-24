@@ -28,7 +28,7 @@ describe("AgentEditor input", () => {
   it("lets the turns field be cleared and typed again", async () => {
     const user = userEvent.setup();
     open();
-    const turns = screen.getByLabelText("Max model turns");
+    const turns = screen.getByLabelText("Max turns");
 
     await user.clear(turns);
     await user.type(turns, "40");

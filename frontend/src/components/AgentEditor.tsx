@@ -259,11 +259,11 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   options={[{ value: "default", label: "None: use the model above" }, ...TIERS]}
                   onChange={(tier) => update({ tier: tier as ModelTier })}
                 />
-                <span className="field__hint">A tier overrides the model above.</span>
+                <span className="field__hint">Replaces the choice above.</span>
               </div>
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-steps`}>
-                  Max model turns
+                  Max turns
                 </label>
                 <input
                   id={`${id}-steps`}
