@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
+from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
@@ -84,7 +85,7 @@ async def start_task(task_id: str, services: ServicesDep) -> TaskOut:
     holder = _holder(services, current.runner_id)
     task = await services.tracker.claim(task_id, holder, start=True)
     try:
-        started = await run_task(services, task)
+        started = await run_task(services, task, previous=current.run_id)
     except BaseException:
         await services.tracker.release(task.model_copy(update={"run_id": None}))
         raise
@@ -124,12 +125,19 @@ def _holder(services: Services, runner_id: str | None) -> str:
     return _runner_label(device.name, device.id)
 
 
-async def run_task(services: Services, task: TaskRecord) -> TaskRecord:
+async def run_task(
+    services: Services, task: TaskRecord, *, previous: str | None = None
+) -> TaskRecord:
     spec = await services.specs.require_approved(task.spec_id)
     text = (
         f"Do one task of the approved specification in {spec.path}. Read it first.\n\n"
         f"Task: {task.title}\n{task.detail}"
     )
+    if previous is not None:
+        last = await services.storage.get_run(previous)
+        if last is not None and last.error and last.error.startswith(REJECTED):
+            text += f"\n\nAn earlier attempt was rejected. {last.error}"
+    first = spec.draft.tasks[0].title if spec.draft else None
     team = {AgentRole.EXECUTOR: task.agent_id} if task.agent_id else None
     body = RunCreate(
         task=text,
@@ -139,5 +147,12 @@ async def run_task(services: Services, task: TaskRecord) -> TaskRecord:
         team=team,
         runner_id=task.runner_id,
     )
-    run = await start_run(body, services, tier=task.tier, why=task.tier_reason)
+    run = await start_run(
+        body,
+        services,
+        tier=task.tier,
+        why=task.tier_reason,
+        spec=spec,
+        writes_tests=task.title == first == TEST_TASK_TITLE,
+    )
     return await services.tracker.save(task, status="in_progress", run_id=run.id)

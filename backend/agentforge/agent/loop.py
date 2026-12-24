@@ -13,7 +13,7 @@ from typing import Any
 from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
 from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
 from agentforge.agent.permissions import is_protected_path, needs_approval
-from agentforge.agent.roles import RejectionHook
+from agentforge.agent.roles import PublishGuard, RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
@@ -99,6 +99,7 @@ class AgentLoop:
         on_rejected: RejectionHook | None = None,
         checks: Checks | None = None,
         ladder: TierLadder | None = None,
+        guard: PublishGuard | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -116,6 +117,7 @@ class AgentLoop:
         self._warnings = warnings
         self._on_rejected = on_rejected
         self._checks = checks
+        self._guard = guard
         self._ladder = ladder
         # Something that needs approval ran since the checks last passed.
         self._changed = False
@@ -277,8 +279,10 @@ class AgentLoop:
         if preview_error is not None:
             # The action cannot succeed, so don't ask the user to approve it.
             return await self._result(call, False, f"Error: {preview_error}")
-        if check is None and self._checks is not None and publishes(tool, call):
-            failure = await self._verify()
+        if check is None and publishes(tool, call):
+            failure = await self._guard() if self._guard else None
+            if failure is None and self._checks is not None:
+                failure = await self._verify()
             if failure is not None:
                 return await self._result(call, False, f"Not published. {failure[0]}")
         if must_ask:
