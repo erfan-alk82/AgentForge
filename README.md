@@ -116,6 +116,8 @@ Open the UI, choose **AI providers → Add provider**, paste your API key (or pi
 
 Tool calling is required, so pick a model that supports function calling.
 
+To compare models and tiers on a fixed set of tasks, see [Comparing models](docs/guides/evaluation.md).
+
 Configuration (environment variables, all optional):
 
 | Variable                                           | Default                 | Purpose                                                                |
