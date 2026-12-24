@@ -1,4 +1,4 @@
-import { useId, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -24,6 +24,7 @@ import { RunnerPicker } from "../components/RunnerPicker";
 import { Switch } from "../components/Switch";
 import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
+import { LoadError } from "../components/States";
 import { Select } from "../components/ui/Select";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource, type Resource } from "../hooks/useResource";
@@ -140,6 +141,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [isTaskInvalid, setTaskInvalid] = useState(false);
   const [isStarting, setStarting] = useState(false);
+  const taskRef = useRef<HTMLTextAreaElement>(null);
 
   const providerList = providers.data ?? [];
   const workspaceList = workspaces.data ?? [];
@@ -163,6 +165,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
     if (isStarting) return;
     if (!task.trim()) {
       setTaskInvalid(true);
+      taskRef.current?.focus();
       return;
     }
     setStarting(true);
@@ -198,6 +201,9 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
       setStarting(false);
     }
   };
+
+  const effective = permissions ?? defaults.data ?? DEFAULT_PERMISSIONS;
+  const asksForEverything = Object.values(effective).every((level) => level === "ask");
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -235,15 +241,13 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         <div>
           <h1 className="page__title">What should the agents do?</h1>
           <p className="page__lede">
-            They work inside one folder and ask before they change a file or run a command.
+            Describe the work. The agents stay inside the one folder you choose.
           </p>
         </div>
       </header>
 
       {providers.error && !providers.data ? (
-        <div className="notice notice--error" role="alert">
-          <AlertCircle size={16} aria-hidden /> {providers.error}
-        </div>
+        <LoadError message={providers.error} onRetry={providers.reload} />
       ) : providerList.length === 0 ? (
         <div className="empty">
           <h2 className="empty__title">Connect a model first</h2>
@@ -258,11 +262,6 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
       ) : (
         <form className="new-task" onSubmit={handleSubmit} noValidate>
           <div className="new-task__main">
-            {error && (
-              <div className="notice notice--error" role="alert">
-                <AlertCircle size={16} aria-hidden /> {error}
-              </div>
-            )}
             <div
               className="composer"
               data-dragging={isDragging}
@@ -280,6 +279,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 Task
               </label>
               <textarea
+                ref={taskRef}
                 id={`${id}-task`}
                 className="textarea new-task__input"
                 value={task}
@@ -294,8 +294,10 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 autoFocus
               />
               <p className="new-task__hint" id={`${id}-task-hint`}>
-                <ShieldCheck size={14} aria-hidden /> Reading files is automatic; every change and
-                command waits for your approval.
+                <ShieldCheck size={14} aria-hidden />{" "}
+                {asksForEverything
+                  ? "Reading files is automatic; every change and command waits for your approval."
+                  : `Approvals for this task: ${permissionSummary(effective)}.`}
               </p>
               <TaskAttachments
                 workspace={workspaceList.find((w) => w.id === selectedWorkspace)}
@@ -313,21 +315,24 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                 Describe the task before starting.
               </p>
             )}
-            <div>
-              <h2 className="section-title">Try</h2>
-              <div className="examples">
-                {EXAMPLES.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    className="chip"
-                    onClick={() => setTask(example)}
-                  >
-                    {example}
-                  </button>
-                ))}
+            {/* An example replaces the text, so they are offered only while there is none. */}
+            {!task.trim() && (
+              <div>
+                <h2 className="section-title">Try</h2>
+                <div className="examples">
+                  {EXAMPLES.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      className="chip"
+                      onClick={() => setTask(example)}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <aside className="new-task__setup" aria-label="Task setup">
@@ -453,6 +458,12 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
               )}
             </section>
 
+            {/* Next to the button: on a phone the top of the form is far off screen. */}
+            {error && (
+              <div className="notice notice--error" role="alert">
+                <AlertCircle size={16} aria-hidden /> {error}
+              </div>
+            )}
             <button
               type="submit"
               className="btn btn--primary new-task__start"
@@ -522,6 +533,11 @@ function SkillPicker({
         {value.length > 0 && <span className="count">{value.length}</span>}
         <ChevronDown size={16} aria-hidden className="skill-picker__chevron" />
       </summary>
+      {isFull && (
+        <p className="field__hint" role="status">
+          {MAX_TASK_SKILLS} is the most for one task. Untick one to choose another.
+        </p>
+      )}
       <div className="check-list">
         {skills.map((skill) => {
           const isOn = value.includes(skill.id);

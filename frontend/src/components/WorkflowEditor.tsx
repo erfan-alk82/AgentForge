@@ -121,6 +121,9 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setSaving] = useState(false);
+  const [isManaging, setManaging] = useState(false);
+  const [isNameMissing, setNameMissing] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   // Fit the view once React Flow has rendered the next node positions.
   const shouldFit = useRef(false);
 
@@ -305,6 +308,13 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
   };
 
   const save = async () => {
+    if (!draft.name.trim()) {
+      setNameMissing(true);
+      // The name field is behind the canvas in full screen.
+      setFull(false);
+      window.requestAnimationFrame(() => nameRef.current?.focus());
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -339,12 +349,16 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
   };
 
   const makeDefault = async () => {
-    if (!workflow) return;
+    if (!workflow || isManaging) return;
+    setManaging(true);
+    setError(null);
     try {
       onSaved(await api.makeDefaultWorkflow(workflow.id));
       setNotice(`${workflow.name} is now the default for team tasks.`);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setManaging(false);
     }
   };
 
@@ -362,12 +376,23 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
             Workflow name
           </label>
           <input
+            ref={nameRef}
             id={`${id}-name`}
             className="input wf-editor__name"
             value={draft.name}
             maxLength={80}
-            onChange={(e) => update({ name: e.target.value })}
+            aria-invalid={isNameMissing}
+            aria-describedby={isNameMissing ? `${id}-name-error` : undefined}
+            onChange={(e) => {
+              update({ name: e.target.value });
+              setNameMissing(false);
+            }}
           />
+          {isNameMissing && (
+            <span className="field__error" id={`${id}-name-error`}>
+              Give the workflow a name.
+            </span>
+          )}
         </div>
         <div className="field">
           <label className="field__label" htmlFor={`${id}-desc`}>
@@ -391,8 +416,13 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
         {workflow && (
           <div className="wf-editor__manage">
             {!workflow.is_default && (
-              <button type="button" className="btn btn--ghost" onClick={() => void makeDefault()}>
-                <Star size={15} aria-hidden /> Make default
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={isManaging}
+                onClick={() => void makeDefault()}
+              >
+                <Star size={15} aria-hidden /> {isManaging ? "Saving…" : "Make default"}
               </button>
             )}
             <button type="button" className="btn btn--ghost btn--danger" onClick={() => void remove()}>
@@ -401,12 +431,6 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
           </div>
         )}
       </div>
-
-      {error && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {error}
-        </div>
-      )}
 
       <div className="studio" data-full={isFull} onKeyDown={onKeyDown}>
         <div className="studio__toolbar" role="toolbar" aria-label="Workflow tools">
@@ -461,6 +485,13 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
             <Save size={15} aria-hidden /> {isSaving ? "Saving…" : isDirty ? "Save" : "Saved"}
           </button>
         </div>
+
+        {/* Inside the studio, so that full screen does not hide it. */}
+        {error && (
+          <div className="notice notice--error" role="alert">
+            <XCircle size={16} aria-hidden /> {error}
+          </div>
+        )}
 
         <div className="studio__body">
           <aside className="studio__palette" aria-label="Agents">

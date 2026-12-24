@@ -50,6 +50,8 @@ export function ApprovalsView() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState(0);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [pending, setPending] = useState<Decision>("approve");
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const rowRefs = useRef<(HTMLLIElement | null)[]>([]);
@@ -64,12 +66,14 @@ export function ApprovalsView() {
   useEffect(() => {
     if (!focusAfterDecision.current) return;
     focusAfterDecision.current = false;
-    rowRefs.current[focusIndex]?.focus();
+    // With the queue empty there is no row left to go to.
+    (items.length > 0 ? rowRefs.current[focusIndex] : titleRef.current)?.focus();
   }, [items.length, focusIndex]);
 
   const decide = async (ids: string[], decision: Decision) => {
     if (ids.length === 0) return;
     setBusy(new Set(ids));
+    setPending(decision);
     setMessage(null);
     try {
       const results = await api.decideApprovals(ids, decision, note);
@@ -90,11 +94,17 @@ export function ApprovalsView() {
   };
 
   const decideChosen = async (decision: Decision) => {
-    if (decision === "approve") {
-      const confirmed = await confirmAction({
-        message: batchSummary("Approve", chosenItems),
-        confirmLabel: "Approve selected",
-      });
+    // A decision cannot be taken back, so several at once are listed first.
+    if (decision === "approve" || chosenItems.length > 1) {
+      const confirmed = await confirmAction(
+        decision === "approve"
+          ? { message: batchSummary("Approve", chosenItems), confirmLabel: "Approve selected" }
+          : {
+              message: batchSummary("Reject", chosenItems),
+              confirmLabel: "Reject selected",
+              tone: "danger",
+            },
+      );
       if (!confirmed) return;
     }
     void decide(chosen, decision);
@@ -144,7 +154,9 @@ export function ApprovalsView() {
     <div className="page inbox">
       <header className="page__header">
         <div>
-          <h1 className="page__title">Approvals</h1>
+          <h1 className="page__title" ref={titleRef} tabIndex={-1}>
+            Approvals
+          </h1>
           <p className="page__lede">
             Everything your agents are waiting on, oldest first. Nothing runs until you decide.
           </p>
@@ -233,7 +245,7 @@ export function ApprovalsView() {
                 }}
                 isFocusTarget={index === focusIndex}
                 isSelected={selected.has(item.id)}
-                isSaving={busy.has(item.id)}
+                pending={busy.has(item.id) ? pending : null}
                 isDisabled={isBusy}
                 isOpen={items.length <= OPEN_DETAILS_UP_TO}
                 onFocus={() => setFocus(index)}
@@ -254,7 +266,8 @@ type RowProps = {
   rowRef: (el: HTMLLIElement | null) => void;
   isFocusTarget: boolean;
   isSelected: boolean;
-  isSaving: boolean;
+  /** The decision on its way for this row. */
+  pending: Decision | null;
   isDisabled: boolean;
   isOpen: boolean;
   onFocus: () => void;
@@ -264,7 +277,7 @@ type RowProps = {
 };
 
 function InboxRow(props: RowProps) {
-  const { item, rowRef, isFocusTarget, isSelected, isSaving, isDisabled, isOpen } = props;
+  const { item, rowRef, isFocusTarget, isSelected, pending, isDisabled, isOpen } = props;
   const { verb, target } = describeRequest(item);
   const titleId = `inbox-${item.id}-title`;
   const role = item.agent ? (ROLE_LABEL[item.agent as AgentRole] ?? item.agent) : null;
@@ -278,7 +291,7 @@ function InboxRow(props: RowProps) {
       data-selected={isSelected}
       tabIndex={isFocusTarget ? 0 : -1}
       aria-labelledby={titleId}
-      aria-busy={isSaving}
+      aria-busy={pending !== null}
       onFocus={(event) => event.target === event.currentTarget && props.onFocus()}
       onKeyDown={props.onKeyDown}
     >
@@ -319,7 +332,7 @@ function InboxRow(props: RowProps) {
           disabled={isDisabled}
           onClick={() => props.onDecide("approve")}
         >
-          <Check size={16} aria-hidden /> {isSaving ? "Saving…" : "Approve"}
+          <Check size={16} aria-hidden /> {pending === "approve" ? "Approving…" : "Approve"}
         </button>
         <button
           type="button"
@@ -327,7 +340,7 @@ function InboxRow(props: RowProps) {
           disabled={isDisabled}
           onClick={() => props.onDecide("reject")}
         >
-          <X size={16} aria-hidden /> Reject
+          <X size={16} aria-hidden /> {pending === "reject" ? "Rejecting…" : "Reject"}
         </button>
       </div>
     </li>
