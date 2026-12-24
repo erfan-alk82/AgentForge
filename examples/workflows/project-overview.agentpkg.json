@@ -1,0 +1,48 @@
+{
+  "format": "agentforge-package/v1",
+  "name": "project-overview",
+  "version": "1.0.0",
+  "description": "Two agents read a project at the same time and a third writes an overview.",
+  "license": "MIT",
+  "changelog": [{ "version": "1.0.0", "notes": "First release." }],
+  "agents": [
+    {
+      "key": "code-reader",
+      "name": "Code Reader",
+      "role": "executor",
+      "instructions": "Describe the main parts of the code and how they connect. Name files. Change nothing.",
+      "tools": ["list_directory", "read_file", "find_files", "search_files"]
+    },
+    {
+      "key": "docs-reader",
+      "name": "Docs Reader",
+      "role": "executor",
+      "instructions": "Summarize what the documentation says the project does and how to run it. Change nothing.",
+      "tools": ["list_directory", "read_file", "find_files", "search_files"]
+    },
+    {
+      "key": "writer",
+      "name": "Overview Writer",
+      "role": "executor",
+      "instructions": "Write OVERVIEW.md from the earlier results. Say where the documentation and the code disagree.",
+      "tools": ["read_file", "write_file"]
+    }
+  ],
+  "workflows": [
+    {
+      "key": "overview",
+      "name": "Project overview",
+      "description": "Parallel reading, then one summary.",
+      "delegation": false,
+      "nodes": [
+        { "id": "code", "agent": "code-reader", "job": "Explain the code." },
+        { "id": "docs", "agent": "docs-reader", "job": "Explain the documentation." },
+        { "id": "write", "agent": "writer", "job": "Write the overview." }
+      ],
+      "edges": [
+        { "source": "code", "target": "write" },
+        { "source": "docs", "target": "write" }
+      ]
+    }
+  ]
+}

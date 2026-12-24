@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from agentforge.agent.checks import Checks, VerificationError
 from agentforge.agent.loop import AgentLoop, Decision
+from agentforge.agent.roles import PublishGuard
 from agentforge.agent.tools import TOOLS_BY_NAME
 from agentforge.agent.workspace import Workspace
 from agentforge.providers import AssistantTurn, Message, ToolCall, ToolSpec
@@ -30,7 +31,9 @@ def _write(call_id: str, text: str) -> AssistantTurn:
     return AssistantTurn("", (ToolCall(call_id, "write_file", {"path": "a.txt", "content": text}),))
 
 
-def _loop(provider: Scripted, tmp_path: Path, events: list[Any]) -> AgentLoop:
+def _loop(
+    provider: Scripted, tmp_path: Path, events: list[Any], guard: PublishGuard | None = None
+) -> AgentLoop:
     async def emit(kind: str, data: dict[str, Any]) -> None:
         events.append((kind, data))
 
@@ -51,6 +54,7 @@ def _loop(provider: Scripted, tmp_path: Path, events: list[Any]) -> AgentLoop:
         max_steps=8,
         tools=(TOOLS_BY_NAME["write_file"], TOOLS_BY_NAME["run_command"]),
         checks=checks,
+        guard=guard,
     )
 
 
@@ -88,6 +92,20 @@ async def test_nothing_is_pushed_while_the_checks_fail(tmp_path: Path) -> None:
     refused = [d for k, d in events if k == "tool.result" and d["call_id"] == "p"]
     assert refused[0]["ok"] is False
     assert refused[0]["output"].startswith("Not published.")
+
+
+@pytest.mark.anyio
+async def test_a_guarded_push_says_the_whole_reason(tmp_path: Path) -> None:
+    async def guard() -> str:
+        return "tests/test_delete.py was weakened."
+
+    push = AssistantTurn("", (ToolCall("p", "run_command", {"command": "git push origin x"}),))
+    events: list[Any] = []
+
+    await _loop(Scripted([push]), tmp_path, events, guard=guard).run("push")
+
+    [refused] = [d for k, d in events if k == "tool.result" and d["call_id"] == "p"]
+    assert refused["output"] == "Not published. tests/test_delete.py was weakened."
 
 
 def test_a_project_owner_sets_the_commands(client: TestClient) -> None:

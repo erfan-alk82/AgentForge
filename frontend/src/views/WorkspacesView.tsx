@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useDiscardGuard } from "../hooks/useDiscardGuard";
 import {
   Check,
   Folder,
@@ -39,6 +40,13 @@ export function WorkspacesView({ workspaces, roots }: Props) {
   const [isRenaming, setRenaming] = useState(false);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isMakingDefault, setMakingDefault] = useState(false);
+  const renameRef = useRef<HTMLButtonElement>(null);
+  const stopRenaming = () => {
+    setRenaming(false);
+    // The Rename button is back after this render.
+    window.requestAnimationFrame(() => renameRef.current?.focus());
+  };
   const list = workspaces.data ?? [];
   const selected =
     list.find((w) => w.id === selectedId) ?? list.find((w) => w.is_default) ?? list[0];
@@ -48,13 +56,15 @@ export function WorkspacesView({ workspaces, roots }: Props) {
     : list;
   const defaultParent = roots[0] ?? parentOf(list.find((w) => w.is_default)?.path ?? "");
 
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (action: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
     try {
       await action();
       await workspaces.reload();
+      return true;
     } catch (err) {
       setError(errorMessage(err));
+      return false;
     }
   };
 
@@ -114,6 +124,13 @@ export function WorkspacesView({ workspaces, roots }: Props) {
       )}
       {workspaces.loading && !workspaces.data && <LoadingState label="Loading workspaces…" />}
 
+      {workspaces.data && list.length === 0 && (
+        <div className="empty">
+          <h2 className="empty__title">No workspaces yet</h2>
+          <p>Add a folder or clone a repository for the agents to work in.</p>
+        </div>
+      )}
+
       {list.length > 0 && (
         <div className="ws-layout">
           <nav className="ws-list" aria-label="Workspaces">
@@ -158,7 +175,11 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                 </span>
               </button>
             ))}
-            {shown.length === 0 && <p className="sidebar__empty">No workspaces match.</p>}
+            {shown.length === 0 && (
+              <p className="sidebar__empty" role="status">
+                No workspaces match.
+              </p>
+            )}
           </nav>
 
           {selected && (
@@ -167,15 +188,19 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                 {isRenaming ? (
                   <RenameForm
                     workspace={selected}
-                    onCancel={() => setRenaming(false)}
+                    onCancel={stopRenaming}
                     onSave={async (name) => {
-                      await act(() => api.renameWorkspace(selected.id, name, selected.is_default));
-                      setRenaming(false);
+                      // A failed save leaves the form open with what was typed.
+                      const saved = await act(() =>
+                        api.renameWorkspace(selected.id, name, selected.is_default),
+                      );
+                      if (saved) stopRenaming();
                     }}
                   />
                 ) : (
                   <>
                     <button
+                      ref={renameRef}
                       type="button"
                       className="btn btn--ghost"
                       onClick={() => setRenaming(true)}
@@ -186,11 +211,15 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                       <button
                         type="button"
                         className="btn btn--ghost"
-                        onClick={() =>
-                          void act(() => api.renameWorkspace(selected.id, selected.name, true))
-                        }
+                        disabled={isMakingDefault}
+                        onClick={async () => {
+                          setMakingDefault(true);
+                          await act(() => api.renameWorkspace(selected.id, selected.name, true));
+                          setMakingDefault(false);
+                        }}
                       >
-                        <Star size={15} aria-hidden /> Make default
+                        <Star size={15} aria-hidden />{" "}
+                        {isMakingDefault ? "Saving…" : "Make default"}
                       </button>
                     )}
                     {!selected.is_default && (
@@ -236,12 +265,19 @@ function RenameForm({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(workspace.name);
+  const [isSaving, setSaving] = useState(false);
   return (
     <form
       className="inline-edit"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        if (name.trim()) void onSave(name.trim());
+        if (!name.trim() || isSaving) return;
+        setSaving(true);
+        await onSave(name.trim());
+        setSaving(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !isSaving) onCancel();
       }}
     >
       <label className="visually-hidden" htmlFor="ws-rename">
@@ -255,7 +291,13 @@ function RenameForm({
         onChange={(e) => setName(e.target.value)}
         autoFocus
       />
-      <button type="submit" className="icon-btn" aria-label="Save name">
+      <button
+        type="submit"
+        className="icon-btn"
+        aria-label="Save name"
+        aria-busy={isSaving}
+        disabled={isSaving || !name.trim()}
+      >
         <Check size={16} aria-hidden />
       </button>
       <button type="button" className="icon-btn" aria-label="Cancel renaming" onClick={onCancel}>
@@ -283,10 +325,25 @@ function CloneDrawer({
   const [error, setError] = useState<string | null>(null);
   const [isWorking, setWorking] = useState(false);
   const target = parent ?? defaultParent;
+  const repoRef = useRef<HTMLInputElement>(null);
+  const [isRepoMissing, setRepoMissing] = useState(false);
+  const close = useDiscardGuard(
+    repo !== "" || folder !== "" || parent !== null,
+    () => {
+      setRepo("");
+      setFolder("");
+      setParent(null);
+      setError(null);
+      setRepoMissing(false);
+      onClose();
+    },
+    isWorking,
+  );
 
   const clone = async () => {
     if (!repo.trim()) {
-      setError("Enter a repository such as owner/name.");
+      setRepoMissing(true);
+      repoRef.current?.focus();
       return;
     }
     setWorking(true);
@@ -312,11 +369,11 @@ function CloneDrawer({
       isOpen={isOpen}
       title="Clone from GitHub"
       description="Download a repository into a new folder and add it as a workspace."
-      onClose={onClose}
+      onClose={() => void close()}
       onSubmit={() => void clone()}
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn btn--ghost" onClick={() => void close()}>
             Cancel
           </button>
           <button type="submit" className="btn btn--primary" disabled={isWorking}>
@@ -335,12 +392,23 @@ function CloneDrawer({
           Repository
         </label>
         <input
+          ref={repoRef}
           id={`${id}-repo`}
           className="input mono"
           value={repo}
           placeholder="owner/name or https://github.com/owner/name"
-          onChange={(e) => setRepo(e.target.value)}
+          aria-invalid={isRepoMissing}
+          aria-describedby={isRepoMissing ? `${id}-repo-error` : undefined}
+          onChange={(e) => {
+            setRepo(e.target.value);
+            setRepoMissing(false);
+          }}
         />
+        {isRepoMissing && (
+          <span className="field__error" id={`${id}-repo-error`} role="alert">
+            Enter a repository such as owner/name.
+          </span>
+        )}
         <span className="field__hint">Private repositories need GitHub connected in Integrations.</span>
       </div>
       <div className="field">

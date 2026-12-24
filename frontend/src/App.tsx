@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, NETWORK_ERROR_MESSAGE } from "./api/client";
 import { ACTIVE_STATUSES } from "./api/types";
 import { ConfirmHost } from "./components/ConfirmHost";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Sidebar } from "./components/Sidebar";
 import { ConnectionBanner } from "./components/States";
 import { ToastHost } from "./components/ToastHost";
@@ -59,6 +60,15 @@ export function App() {
     setHasActiveRun(Boolean(runList?.some((run) => ACTIVE_STATUSES.has(run.status))));
   }, [runList]);
 
+  const closeNav = useCallback(() => setNavOpen(false), []);
+
+  // The drawer only exists on narrow screens; widening the window must not leave the page inert.
+  useEffect(() => {
+    const wide = window.matchMedia?.("(min-width: 861px)");
+    wide?.addEventListener("change", closeNav);
+    return () => wide?.removeEventListener("change", closeNav);
+  }, [closeNav]);
+
   // Close the mobile drawer whenever the route changes.
   useEffect(() => setNavOpen(false), [route]);
 
@@ -68,7 +78,7 @@ export function App() {
         Skip to content
       </a>
       {isNavOpen && (
-        <div className="backdrop" aria-hidden onClick={() => setNavOpen(false)} />
+        <div className="backdrop" aria-hidden onClick={closeNav} />
       )}
       <Sidebar
         route={route}
@@ -76,9 +86,10 @@ export function App() {
         isOpen={isNavOpen}
         isCollapsed={isNavCollapsed}
         onToggleCollapsed={() => setNavCollapsed((value) => !value)}
-        onClose={() => setNavOpen(false)}
+        onClose={closeNav}
       />
-      <div className="shell__content">
+      {/* Behind the open drawer the page can be neither clicked nor tabbed into. */}
+      <div className="shell__content" inert={isNavOpen}>
         <Topbar
           route={route}
           runs={runList ?? []}
@@ -87,46 +98,48 @@ export function App() {
         />
         {runs.error === NETWORK_ERROR_MESSAGE && <ConnectionBanner onRetry={runs.reload} />}
         <main id="main" className="main" tabIndex={-1}>
-        {route.name === "providers" && (
-          <ProvidersView
-            providers={providers}
-            inContainer={status.data?.in_container ?? false}
-            litellmAvailable={status.data?.litellm_available ?? false}
-            onChange={() => void status.reload()}
-          />
-        )}
-        {route.name === "new" && (
-          <NewTaskView
-            providers={providers}
-            workspaces={workspaces}
-            runs={runList ?? []}
-            onCreated={() => {
-              void runs.reload();
-              void workspaces.reload();
-            }}
-          />
-        )}
-        {route.name === "agents" && <AgentsView providers={providers} />}
-        {route.name === "monitoring" && <MonitoringView />}
-        {route.name === "integrations" && <IntegrationsView />}
-        {route.name === "skills" && <SkillsView />}
-        {route.name === "memory" && <MemoryView workspaces={workspaces} />}
-        {route.name === "settings" && <SettingsView />}
-        {route.name === "approvals" && <ApprovalsView />}
-        {route.name === "specs" && <SpecsView />}
-        {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
-        {route.name === "workspaces" && (
-          <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
-        )}
-        {route.name === "run" && (
-          <RunView
-            key={route.runId}
-            runId={route.runId}
-            providers={providers.data ?? []}
-            onStatusChange={runs.reload}
-            runs={runList ?? []}
-          />
-        )}
+        <ErrorBoundary key={route.name === "run" ? route.runId : route.name}>
+          {route.name === "providers" && (
+            <ProvidersView
+              providers={providers}
+              inContainer={status.data?.in_container ?? false}
+              litellmAvailable={status.data?.litellm_available ?? false}
+              onChange={() => void status.reload()}
+            />
+          )}
+          {route.name === "new" && (
+            <NewTaskView
+              providers={providers}
+              workspaces={workspaces}
+              runs={runList ?? []}
+              onCreated={() => {
+                void runs.reload();
+                void workspaces.reload();
+              }}
+            />
+          )}
+          {route.name === "agents" && <AgentsView providers={providers} />}
+          {route.name === "monitoring" && <MonitoringView />}
+          {route.name === "integrations" && <IntegrationsView />}
+          {route.name === "skills" && <SkillsView />}
+          {route.name === "memory" && <MemoryView workspaces={workspaces} />}
+          {route.name === "settings" && <SettingsView />}
+          {route.name === "approvals" && <ApprovalsView />}
+          {route.name === "specs" && <SpecsView />}
+          {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
+          {route.name === "workspaces" && (
+            <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />
+          )}
+          {route.name === "run" && (
+            <RunView
+              key={route.runId}
+              runId={route.runId}
+              providers={providers.data ?? []}
+              onStatusChange={runs.reload}
+              runs={runList ?? []}
+            />
+          )}
+        </ErrorBoundary>
         </main>
       </div>
       <ConfirmHost />

@@ -7,6 +7,11 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+
+- A page that fails to draw no longer blanks the app, lost connections and event streams recover by themselves, stale data is marked, and long names wrap. A task can no longer be started twice with Ctrl+Enter, and removing a deny rule asks first.
+- Forms ask before discarding what you typed, errors appear at their field and take focus, tabs work with the arrow keys, and stopping a task or rejecting several actions asks first.
+- Documentation: a user guide, API, Rust and contributor guides, and tested example workflows
+  and skills; outdated statements about the repository layout and LangGraph are corrected (#26).
 - Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
 - Settings is grouped into New tasks, Project and Account. Project forms use the app's own dropdowns and save only when something changed.
 - Releasing a held task, removing a project member, discarding a prototype and discarding a proposed memory now ask first.
@@ -16,6 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Redesigned the interface: a new visual identity for light and dark themes, a dark navigation rail, clearer approval prompts, and fixes for short windows (the run list no longer collapses), small screens and touch targets. The browser tab now shows the current page.
 
 ### Security
+- A command that times out or is cancelled is now stopped together with everything it started. This is cleanup, not a sandbox: status, Monitoring and `agentforge doctor` say commands have none (#19, ADR 0039).
 - Project owners can set allow and deny rules for shell commands (deny always wins; allow never overrides the task's settings or protected folders), and every change or command an agent asks for is kept in an append-only audit log with its decision, result and duration, secrets redacted, shown on Monitoring and exportable as CSV or JSON. Database migration 18 (#17, ADR 0034).
 - With commands on **Auto**, a shell command now runs without asking only when it is understood and stays inside the workspace. Commands get the same protections as the file tools: protected folders always ask, writing files follows the file-change setting and recorded decisions, and `git push` follows the GitHub setting. Expect more approval prompts for unfamiliar programs, installs, deletions and formatters that rewrite files (#98, ADR 0030).
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
@@ -33,12 +39,15 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
   does not start.
 - Routing telemetry: Monitoring shows which model tier succeeded for which kind of task, with
   attempts and cost per completed task, and suggests better default tiers to the owner (#85).
+- An on-demand evaluation harness: `python -m agentforge.evals` replays a fixed set of small tasks
+  on the models you list and compares success, cost and time per tier (#99).
 - A project task tracker with dependencies and a ready queue (#79, ADR 0023).
 - Owner sign-off before work starts on a spec; editing the spec reopens it (#78).
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).
 - Optional throwaway prototype on its own branch; your reaction feeds the spec and the branch is discarded (#76).
 - A long run no longer overflows the model's context window or forgets its task: without a limit of its own, an agent's limit follows the window when it is known, older history is summarized (the task, the specification and the latest step are kept) and the timeline says so. `Summarize older history` can also be chosen with your own limit (#88, ADR 0028).
 - Tasks for an approved spec are reviewed by a different model when one is connected, which sees only the spec, the task and the diff. The recorded acceptance tests are protected by code: changing them (beyond removing an expected-failure mark) is rejected automatically, and a rejected task goes back with the findings (#89, ADR 0033).
+- A finished task can open its pull request from the task board, with a description written from recorded evidence: the spec's criteria, check results and output, the review verdict and the cost. You read the exact text before it is sent. A project chooses one pull request per task or per spec (#90, ADR 0037).
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).

@@ -20,6 +20,7 @@ from agentforge.models import (
     CommandRule,
     MemberRecord,
     ModelTier,
+    PrGranularity,
     ProjectRecord,
     ProjectRole,
     TierName,
@@ -47,6 +48,7 @@ class ProjectUpdate(BaseModel):
     # Shell commands every change has to pass; empty removes the check.
     test_command: str | None = Field(default=None, max_length=1000)
     lint_command: str | None = Field(default=None, max_length=1000)
+    pr_granularity: PrGranularity | None = None
     # The whole list of rules for shell commands (ADR 0034).
     command_rules: list[CommandRule] | None = Field(default=None, max_length=100)
 
@@ -60,6 +62,7 @@ class ProjectOut(BaseModel):
     tier_providers: dict[str, str]
     test_command: str
     lint_command: str
+    pr_granularity: PrGranularity
     command_rules: list[CommandRule]
     id: str
     name: str
@@ -112,6 +115,8 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
     commands = body.model_dump(include={"test_command", "lint_command"}, exclude_none=True)
     if commands:
         project = await services.projects.set_checks(project_id, commands)
+    if body.pr_granularity is not None:
+        project = await services.projects.set_pr_granularity(project_id, body.pr_granularity)
     if body.command_rules is not None:
         project = await services.projects.set_command_rules(project_id, body.command_rules)
     return _project(project, "owner")

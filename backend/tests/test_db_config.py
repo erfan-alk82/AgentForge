@@ -163,7 +163,9 @@ def test_doctor_prints_one_line_per_check(
 
     assert cli.main(["doctor"]) == 0
 
-    assert "[ok] Database: SQLite file" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "[ok] Database: SQLite file" in shown
+    assert "[--] Command sandbox: none." in shown
 
 
 def test_doctor_fails_on_a_bad_url_without_printing_it(

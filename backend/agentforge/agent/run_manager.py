@@ -103,6 +103,9 @@ class EventBus:
             queue.put_nowait(event)
 
 
+CREATE_PR = "github_create_pull_request"
+
+
 class RunManager:
     def __init__(
         self,
@@ -158,6 +161,7 @@ class RunManager:
         kind: str = "",
         spec: SpecRecord | None = None,
         writes_tests: bool = False,
+        publish_branch: str | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents."""
         assignments = lineup.assignments
@@ -177,12 +181,14 @@ class RunManager:
                 task,
                 writes_tests=writes_tests,
                 on_device=runner_id is not None,
+                branch=publish_branch,
             )
         else:
             gate = await self._gate_of(parent_run_id, root, task, runner_id)
         if gate is not None:
             crew = _with_guard(crew, gate)
-            context = "\n\n".join(p for p in (context, await gate.brief()) if p)
+            publishing = _publish_brief(gate) if crew.github else ""
+            context = "\n\n".join(p for p in (context, await gate.brief(), publishing) if p)
         # What the workspace remembers about this task, bounded and explained (memory/).
         recalled = await self._recall(root, task, files or [])
         guide = MEMORY_GUIDE if self._memory is not None else ""
@@ -280,6 +286,7 @@ class RunManager:
             head=saved.get("head"),
             writes_tests=bool(saved.get("writes_tests")),
             on_device=runner_id is not None,
+            branch=saved.get("branch"),
         )
 
     async def _spent_so_far(self, run: RunRecord) -> Usage:
@@ -443,6 +450,8 @@ class RunManager:
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
+        checks = next((m.checks for m in members.values() if m.checks), None)
+        labels = [label for label, _ in checks.commands] if checks else []
         self._tasks[run.id] = asyncio.create_task(
             self._execute(
                 run,
@@ -453,6 +462,8 @@ class RunManager:
                 telemetry=crew.telemetry,
                 kind=kind,
                 gate=gate,
+                checks=labels,
+                spend=crew.spend,
             )
         )
 
@@ -776,12 +787,14 @@ class RunManager:
         telemetry: RunTelemetry | None = None,
         kind: str = "",
         gate: SpecGate | None = None,
+        checks: list[str] | None = None,
+        spend: RunSpend | None = None,
     ) -> None:
         if resume is not None:
             done = [node for node in resume.get("outputs", {})]
             await self.emit(run.id, "run.resumed", {"completed_nodes": done})
         else:
-            await self._announce(run, recalled, gate)
+            await self._announce(run, recalled, gate, checks or [])
         try:
             if gate is not None:
                 await self._note(run.id, await gate.notice())
@@ -795,6 +808,8 @@ class RunManager:
                 await self._record_routing(run, telemetry, kind, completed)
             if outcome[0] is RunStatus.COMPLETED and harvester is not None:
                 usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            if gate is not None and spend is not None:
+                await self._record_evidence(run, gate, spend)
             if outcome[0] is not RunStatus.CANCELLED:
                 # After _harvest, which skips runs that already wrote a memory.
                 await self._note_pitfalls(run)
@@ -804,6 +819,29 @@ class RunManager:
             toolkit = self._toolkits.pop(run.id, None)
             if toolkit is not None:
                 await toolkit.close()
+
+    async def _record_evidence(self, run: RunRecord, gate: SpecGate, spend: RunSpend) -> None:
+        """What a pull request will say about this run (ADR 0037): its files and its cost."""
+        try:
+            usage = []
+            for provider in await self._storage.list_providers():
+                used = spend.of(provider.id)
+                if not used.requests:
+                    continue
+                # Unpriced calls are counted as 0 for budgets; here they are "unknown".
+                priced = self._providers.capabilities(provider).estimate_cost(1, 1) is not None
+                usage.append(
+                    {
+                        "model": provider.model,
+                        "input_tokens": used.input_tokens,
+                        "output_tokens": used.output_tokens,
+                        "cost": used.cost if priced else None,
+                    }
+                )
+            data = {"usage": usage, "tree": await gate.tree()}
+            await self.emit(run.id, "run.evidence", data)
+        except Exception:  # the run's outcome stands; the pull request says it is missing
+            logger.exception("Could not record the evidence of run %s", run.id)
 
     async def _record_routing(
         self, run: RunRecord, telemetry: RunTelemetry, kind: str, completed: bool
@@ -818,12 +856,18 @@ class RunManager:
         await self.emit(run_id, "acceptance.notice", {"message": message})
 
     async def _announce(
-        self, run: RunRecord, recalled: list[Recalled], gate: SpecGate | None = None
+        self,
+        run: RunRecord,
+        recalled: list[Recalled],
+        gate: SpecGate | None = None,
+        checks: list[str] | None = None,
     ) -> None:
         """The run's first events: start, recalled memories, models picked for agents."""
         started: dict[str, Any] = {"task": run.task, "workspace": run.workspace}
         if gate is not None:
             started["gate"] = gate.state()
+            # Which checks the project had, so "none" and "never ran" stay apart.
+            started["checks"] = checks or []
         await self.emit(run.id, "run.started", started)
         if recalled:
             # Which memories went into the agents' brief, and why (memory/service.py).
@@ -1036,8 +1080,26 @@ def _with_guard(crew: _Crew, gate: SpecGate) -> _Crew:
         findings = await gate.violations()
         return " ".join(findings) if findings else None
 
-    members = {key: replace(m, guard=guard) for key, m in crew.members.items()}
+    members = {
+        key: replace(
+            m,
+            guard=guard,
+            # A tracked task gets one pull request, opened by AgentForge with its evidence.
+            tools=tuple(t for t in m.tools if not (gate.branch and t.name == CREATE_PR)),
+        )
+        for key, m in crew.members.items()
+    }
     return replace(crew, members=members)
+
+
+def _publish_brief(gate: SpecGate) -> str:
+    if not gate.branch:
+        return ""
+    return (
+        f"To publish this work, commit it on the branch `{gate.branch}` (create it if it is "
+        "missing) and push that branch with git_push. Don't open a pull request: AgentForge "
+        "opens it with the recorded evidence, after the owner approves it."
+    )
 
 
 def _stages(assignments: list[Assignment], members: dict[str, Member]) -> list[Stage]:

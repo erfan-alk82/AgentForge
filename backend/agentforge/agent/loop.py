@@ -229,7 +229,7 @@ class AgentLoop:
             passed = output.startswith("Exit code: 0\n")
             await self._emit(
                 "verification.completed",
-                {"check": label, "command": command, "passed": passed},
+                {"check": label, "command": command, "passed": passed, "call_id": call.id},
             )
             if not passed:
                 ran = output.startswith(("Exit code: ", "Command timed out"))
@@ -340,11 +340,11 @@ class AgentLoop:
             record.outcome = "error"
             return await self._result(call, False, f"Error: {preview_error}")
         if not configured and publishes(tool, call):
-            failure = await self._guard() if self._guard else None
-            if failure is None and self._checks is not None:
-                failure = await self._verify()
-            if failure is not None:
-                return await self._result(call, False, f"Not published. {failure[0]}")
+            blocked = await self._guard() if self._guard else None
+            if blocked is None and (failure := await self._verify()) is not None:
+                blocked = failure[0]
+            if blocked is not None:
+                return await self._result(call, False, f"Not published. {blocked}")
         record.decision = gate
         if must_ask:
             record.decision = ""

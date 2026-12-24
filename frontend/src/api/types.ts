@@ -24,6 +24,10 @@ export interface Status {
   workspace_roots: string[];
   /** The optional LiteLLM adapter is installed on the server. */
   litellm_available: boolean;
+  /** How commands are isolated. "none": they run as the server's user. */
+  command_sandbox?: "none";
+  /** How a command and what it started are stopped. */
+  command_cleanup?: string;
 }
 
 export interface Provider {
@@ -835,6 +839,7 @@ export type Project = {
   tier_providers?: Partial<Record<TierName, string>>;
   /** Changes are done only when these pass. */
   test_command?: string;
+  pr_granularity?: PrGranularity;
   lint_command?: string;
   command_rules?: CommandRule[];
 };
@@ -909,6 +914,7 @@ export interface ProjectTask {
   tier_reason?: string;
   run_id: string | null;
   claimed_by?: string | null;
+  pr_url?: string | null;
   ready: boolean;
 }
 
@@ -934,3 +940,20 @@ export interface ImportResult {
   runs: number;
   settings_replaced: boolean;
 }
+
+export type PrGranularity = "task" | "spec";
+
+/** Where a pull request goes. Left out: AgentForge chooses. */
+export type PullRequestTarget = { repo?: string; head?: string; base?: string };
+
+export type PullRequestPreview = {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  digest: string;
+  /** The open pull request that would be updated. */
+  number: number | null;
+  url: string | null;
+};

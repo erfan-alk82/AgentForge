@@ -16,3 +16,17 @@ workspaces, memory and default permissions.
 3. Each person chooses the project to work in under **Settings → Projects**.
 
 Who did what is at `GET /api/v1/audit` (owners see their project, administrators everything).
+
+## Pull requests
+
+With GitHub connected, a done task on the task board has a **Pull request** button. It shows
+the repository, the branches and the whole description before anything is sent; confirming it
+opens the pull request with your own GitHub token (members and owners).
+
+AgentForge writes the description from what it recorded: the spec's acceptance criteria, each
+check's result, the review verdict and the cost. It may be public, so read it: known secrets,
+addresses and local paths are replaced, but no filter catches everything.
+
+An owner chooses **One per task** (the default) or **One per spec** under
+**Settings → Project → Pull requests**. With one per spec, publish again as more tasks finish
+to update the same pull request ([ADR 0037](../decisions/0037-pull-request-with-evidence.md)).

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
 from agentforge import __version__, product_owner
+from agentforge.agent import process_tree
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
 from agentforge.api.auth_routes import caller
@@ -73,6 +74,8 @@ async def status(services: ServicesDep) -> StatusResponse:
         workspace_roots=[str(root) for root in services.workspaces.roots],
         litellm_available=litellm_available(),
         database="postgresql" if services.settings.database_url.strip() else "sqlite",
+        command_sandbox="none",
+        command_cleanup=process_tree.method(),
     )
 
 
@@ -143,6 +146,7 @@ async def start_run(
     kind: str = "",
     spec: SpecRecord | None = None,
     writes_tests: bool = False,
+    publish_branch: str | None = None,
 ) -> RunOut:
     """Start a task. A tracked task asks a model tier of its executors, and says why.
 
@@ -214,6 +218,7 @@ async def start_run(
         runner_id=device.id if device else None,
         spec=spec,
         writes_tests=writes_tests,
+        publish_branch=publish_branch,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)

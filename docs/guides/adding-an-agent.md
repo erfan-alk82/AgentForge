@@ -39,6 +39,9 @@ Decide:
 
 ## Example configuration
 
+This YAML is a design sketch: AgentForge does not read it. To write agents as a file, use an
+[agent package](agent-packages.md); [the examples](../../examples/README.md) are tested.
+
 ```yaml
 id: data_analyst
 name: Data Analyst
@@ -65,7 +68,6 @@ permissions:
   shell: false
 ```
 
-The example illustrates the intended direction. The exact schema is not stable until implemented and versioned.
 
 ## Implementation steps
 

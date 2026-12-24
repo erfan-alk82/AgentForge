@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { PasswordInput } from "./ui/PasswordInput";
@@ -144,6 +144,20 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
   const [fallbackId, setFallbackId] = useState(editing?.fallback_provider_id ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [isSaving, setSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const shouldFocusError = useRef(false);
+  // After a failed submit, go to the first field to fix, or else to the message.
+  useEffect(() => {
+    if (!shouldFocusError.current) return;
+    shouldFocusError.current = false;
+    const form = formRef.current;
+    const target =
+      form?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      form?.querySelector<HTMLElement>('[role="alert"]');
+    target?.focus();
+  }, [errors]);
+  const clearError = (field: keyof Errors) =>
+    setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
   const resolved = useResolvedCapabilities(kind, baseUrl, model);
   const parsed = parseCapabilities(draft);
   const shown = resolved && typeof parsed !== "string" ? mergeCapabilities(resolved, parsed) : resolved;
@@ -165,12 +179,14 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
     if (typeof parsed === "string") found.capabilities = parsed;
     const limits = parseLimits(limitsDraft);
     if (typeof limits === "string") found.limits = limits;
+    shouldFocusError.current = Object.keys(found).length > 0;
     setErrors(found);
     if (Object.keys(found).length || typeof parsed === "string" || typeof limits === "string") return;
     setSaving(true);
     try {
       await onSubmit({ name, kind, base_url: baseUrl.trim(), model, api_key: apiKey || null, capabilities: parsed, limits, fallback_provider_id: fallbackId || null });
     } catch (err) {
+      shouldFocusError.current = true;
       setErrors({ form: errorMessage(err) });
     } finally {
       setSaving(false);
@@ -189,12 +205,12 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
     setDraft((d) => ({ ...d, [key]: value }));
 
   return (
-    <form className="panel stack" onSubmit={handleSubmit} noValidate aria-labelledby={`${id}-title`}>
+    <form ref={formRef} className="panel stack" onSubmit={handleSubmit} noValidate aria-labelledby={`${id}-title`}>
       <h2 className="panel__title" id={`${id}-title`}>
         {editing ? `Edit ${editing.name}` : "Connect an AI provider"}
       </h2>
       {errors.form && (
-        <div className="notice notice--error" role="alert">
+        <div className="notice notice--error" role="alert" tabIndex={-1}>
           <AlertCircle size={16} aria-hidden /> {errors.form}
         </div>
       )}
@@ -210,7 +226,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           </Field>
         )}
         <Field id={`${id}-name`} label="Name" error={errors.name}>
-          <input id={`${id}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} />
+          <input id={`${id}-name`} className="input" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} />
         </Field>
         <Field id={`${id}-kind`} label="API format">
           <Select
@@ -237,7 +253,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           error={errors.base_url}
           className="form-grid__full"
         >
-          <input id={`${id}-url`} className="input mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.base_url)} aria-describedby={errors.base_url ? `${id}-url-error` : undefined} />
+          <input id={`${id}-url`} className="input mono" value={baseUrl} onChange={(e) => { setBaseUrl(e.target.value); clearError("base_url"); }} placeholder="https://api.example.com/v1" inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.base_url)} aria-describedby={errors.base_url ? `${id}-url-error` : kind === "litellm" ? `${id}-url-hint` : undefined} />
         </Field>
         <Field
           id={`${id}-model`}
@@ -245,7 +261,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           hint={kind === "litellm" ? "provider/model, e.g. gemini/gemini-2.0-flash, mistral/mistral-large-latest" : undefined}
           error={errors.model}
         >
-          <input id={`${id}-model`} className="input mono" value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : undefined} />
+          <input id={`${id}-model`} className="input mono" value={model} onChange={(e) => { setModel(e.target.value); clearError("model"); }} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : kind === "litellm" ? `${id}-model-hint` : undefined} />
         </Field>
         <Field id={`${id}-key`} label="API key" hint={keyHint}>
           <PasswordInput id={`${id}-key`} className="input mono" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-key-hint`} />
@@ -259,13 +275,13 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
         ) : (
           <p className="field__hint">Enter a model to see what AgentForge knows about it.</p>
         )}
-        <details className="caps-panel__edit" open={hasOwnValues || undefined}>
+        <details className="caps-panel__edit" open={hasOwnValues || Boolean(errors.capabilities) || undefined}>
           <summary>Set your own values</summary>
           <p className="field__hint">
             Leave a field empty to use the built-in value. Useful for local or new models the
             registry doesn't know. Prices are dollars per million tokens.
           </p>
-          {errors.capabilities && <p className="field__error" role="alert">{errors.capabilities}</p>}
+          {errors.capabilities && <p className="field__error" role="alert" tabIndex={-1}>{errors.capabilities}</p>}
           <div className="form-grid">
             <Field id={`${id}-tools`} label="Tool calling">
               <Select

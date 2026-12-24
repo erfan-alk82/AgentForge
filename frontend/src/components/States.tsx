@@ -19,6 +19,21 @@ export function LoadError({
   );
 }
 
+/** A refresh failed: what is shown stays, and says that it may be out of date. */
+export function StaleNotice({ onRetry }: { onRetry: () => void | Promise<void> }) {
+  return (
+    <div className="notice load-error" role="status">
+      <WifiOff size={16} aria-hidden />
+      <span className="load-error__message">
+        Couldn’t refresh. What you see was loaded earlier.
+      </span>
+      <button type="button" className="btn load-error__retry" onClick={() => void onRetry()}>
+        <RotateCw size={14} aria-hidden /> Try again
+      </button>
+    </div>
+  );
+}
+
 /** Content that is on its way: the label says what, the rows hold its place. */
 export function LoadingState({ label, rows = 3 }: { label: string; rows?: number }) {
   return (

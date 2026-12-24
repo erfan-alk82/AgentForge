@@ -18,7 +18,7 @@
 
 AgentForge is designed to coordinate multiple AI agents, model providers, tools, and workflows through one extensible system. It prioritizes local execution while allowing optional cloud providers.
 
-> **Project status:** Early design / documentation baseline. Features described in the roadmap are planned unless explicitly marked implemented. Do not treat this repository as production-ready yet.
+> **Project status:** v0.1 preview, under active development. [What works today](#what-works-today-v01-preview) is listed below; roadmap items are planned unless marked done. Do not treat it as production-ready yet.
 
 ## Goals
 
@@ -35,7 +35,7 @@ AgentForge is designed to coordinate multiple AI agents, model providers, tools,
 | ---------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | Web UI           | React + TypeScript + Vite                              | Dashboard, task view, agent activity                   |
 | HTTP API         | Python + FastAPI                                       | Public API, configuration, integration endpoints       |
-| Orchestration    | Python + LangGraph                                     | Planning, workflow state, agent coordination           |
+| Orchestration    | Python                                                 | Planning, workflow state, agent coordination           |
 | Model gateway    | Python provider adapters; optional LiteLLM integration | Unified model calls, retries, provider routing         |
 | Performance core | Rust library, exposed to Python with PyO3/maturin      | Only measured CPU-bound components                     |
 | Persistence      | SQLite initially                                       | Local configuration, runs, checkpoints, audit metadata |
@@ -78,7 +78,7 @@ Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no app
 - **Small local models:** tool calls written as JSON text (common with small Ollama models) are executed instead of being mistaken for a final answer.
 - **Workspaces:** save folders by name, browse to (and create) a folder, or clone a GitHub repository. Each workspace shows its size and file types, git branch and changes, files with a preview, and its tasks; choose which one is the default. With `AGENTFORGE_WORKSPACE_ROOTS` set (always `/workspaces` in Docker), the agent can never be pointed outside those folders.
 
-Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; a test or script that a command runs can, so reading commands is a safety net and not a boundary.
+Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; a test or script that a command runs can, so reading commands is a safety net and not a boundary. A timeout or cancel stops a command and what it started, which is not isolation ([ADR 0039](docs/decisions/0039-command-isolation.md)).
 
 ## Quick start
 
@@ -115,6 +115,8 @@ npm run dev
 Open the UI, choose **AI providers → Add provider**, paste your API key (or pick Ollama / LM Studio for a local model), press **Test**, then go to **New task**.
 
 Tool calling is required, so pick a model that supports function calling.
+
+To compare models and tiers on a fixed set of tasks, see [Comparing models](docs/guides/evaluation.md).
 
 Configuration (environment variables, all optional):
 
@@ -163,6 +165,8 @@ cd frontend && npm test && npm run build
 
 See:
 
+- [All documentation](docs/README.md), starting with the [user guide](docs/guides/user-guide.md)
+- [Examples](examples/README.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Security model](docs/architecture/security-model.md)
 - [Roadmap](ROADMAP.md)

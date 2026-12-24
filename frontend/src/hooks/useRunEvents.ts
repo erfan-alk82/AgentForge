@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { RunEvent } from "../api/types";
+import { openEventSource } from "./eventSource";
 
 export type StreamState = "connecting" | "live" | "ended" | "reconnecting";
 
@@ -20,30 +21,31 @@ export function useRunEvents(
   useEffect(() => {
     setEvents([]);
     setState("connecting");
-    const source = new EventSource(api.runEventsUrl(runId));
     // A resumed run goes on after an earlier `run.failed`, so only the latest event counts.
     let lastType = "";
 
-    source.addEventListener("open", () => setState("live"));
-    source.addEventListener("run", (message) => {
-      const event = JSON.parse((message as MessageEvent<string>).data) as RunEvent;
-      lastType = event.type;
-      setEvents((current) =>
-        current.some((e) => e.seq === event.seq) ? current : [...current, event],
-      );
-    });
-    // The server closes the stream when the run is over; otherwise EventSource reconnects
-    // on its own and resumes via Last-Event-ID.
-    source.addEventListener("error", () => {
-      if (TERMINAL.has(lastType)) {
-        setState("ended");
-        source.close();
-        return;
-      }
-      setState((current) => (current === "ended" ? current : "reconnecting"));
+    // A stream opened again replays the history; events already shown are skipped by `seq`.
+    const close = openEventSource(api.runEventsUrl(runId), (source) => {
+      source.addEventListener("open", () => setState("live"));
+      source.addEventListener("run", (message) => {
+        const event = JSON.parse((message as MessageEvent<string>).data) as RunEvent;
+        lastType = event.type;
+        setEvents((current) =>
+          current.some((e) => e.seq === event.seq) ? current : [...current, event],
+        );
+      });
+      // The server closes the stream when the run is over; otherwise it is reconnected.
+      source.addEventListener("error", () => {
+        if (TERMINAL.has(lastType)) {
+          setState("ended");
+          close();
+          return;
+        }
+        setState((current) => (current === "ended" ? current : "reconnecting"));
+      });
     });
 
-    return () => source.close();
+    return () => close();
   }, [runId, generation]);
 
   return { events, state };
