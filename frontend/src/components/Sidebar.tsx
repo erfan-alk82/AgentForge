@@ -26,9 +26,19 @@ export function Sidebar({ route, runs, isOpen, isCollapsed, onToggleCollapsed, o
   const waiting = (runs.data ?? []).filter((r) => r.status === "awaiting_approval").length;
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Focus moves into the drawer when it opens, and back to where it was when it closes.
   useEffect(() => {
     if (!isOpen) return;
+    const opener = document.activeElement;
     closeRef.current?.focus();
+    return () => {
+      // After the commit, so the page behind is no longer inert.
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
