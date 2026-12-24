@@ -1,4 +1,6 @@
 import type {
+  AuditEntry,
+  CommandRule,
   AddedTemplate,
   MemoryDetail,
   MemoryFilters,
@@ -179,6 +181,9 @@ export const api = {
       `/api/v1/tasks/${taskId}/pull-request`,
       json("POST", approved),
     ),
+  setCommandRules: (projectId: string, command_rules: CommandRule[]) =>
+    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { command_rules })),
+  auditActions: () => request<AuditEntry[]>("/api/v1/audit?actions_only=true"),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
   setMember: (projectId: string, name: string, role: ProjectRole) =>

@@ -240,6 +240,7 @@ CREATE TABLE IF NOT EXISTS projects (
     test_command TEXT NOT NULL DEFAULT '',
     lint_command TEXT NOT NULL DEFAULT '',
     pr_granularity TEXT NOT NULL DEFAULT 'task',
+    command_rules TEXT NOT NULL DEFAULT '[]',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -311,7 +312,15 @@ CREATE TABLE IF NOT EXISTS audit_log (
     project_id TEXT NOT NULL,
     method TEXT NOT NULL,
     path TEXT NOT NULL,
-    status INTEGER NOT NULL
+    status INTEGER NOT NULL,
+    run_id TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    action TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    decision TEXT NOT NULL DEFAULT '',
+    approved_by TEXT NOT NULL DEFAULT '',
+    outcome TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -418,6 +427,15 @@ COLUMN_MIGRATIONS = (
     ("projects", "test_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "lint_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "pr_granularity", "TEXT NOT NULL DEFAULT 'task'"),
+    ("projects", "command_rules", "TEXT NOT NULL DEFAULT '[]'"),
+    ("audit_log", "run_id", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "agent", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "action", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "detail", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "decision", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "approved_by", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "outcome", "TEXT NOT NULL DEFAULT ''"),
+    ("audit_log", "duration_ms", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 _TYPES = {

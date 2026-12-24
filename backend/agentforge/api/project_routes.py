@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
@@ -14,6 +17,7 @@ from agentforge.identity import current_scope
 from agentforge.models import (
     AskLevel,
     AuditEntry,
+    CommandRule,
     MemberRecord,
     ModelTier,
     PrGranularity,
@@ -45,6 +49,8 @@ class ProjectUpdate(BaseModel):
     test_command: str | None = Field(default=None, max_length=1000)
     lint_command: str | None = Field(default=None, max_length=1000)
     pr_granularity: PrGranularity | None = None
+    # The whole list of rules for shell commands (ADR 0034).
+    command_rules: list[CommandRule] | None = Field(default=None, max_length=100)
 
 
 class ProjectOut(BaseModel):
@@ -57,6 +63,7 @@ class ProjectOut(BaseModel):
     test_command: str
     lint_command: str
     pr_granularity: PrGranularity
+    command_rules: list[CommandRule]
     id: str
     name: str
     role: ProjectRole
@@ -110,6 +117,8 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
         project = await services.projects.set_checks(project_id, commands)
     if body.pr_granularity is not None:
         project = await services.projects.set_pr_granularity(project_id, body.pr_granularity)
+    if body.command_rules is not None:
+        project = await services.projects.set_command_rules(project_id, body.command_rules)
     return _project(project, "owner")
 
 
@@ -133,11 +142,48 @@ async def remove_member(project_id: str, user_id: str, services: ServicesDep) ->
     return Response(status_code=204)
 
 
+# The export is a file for people, so it is capped rather than paged.
+MAX_EXPORT = 10_000
+
+
+def _audit_project() -> str | None:
+    """An administrator sees everything, an owner their current project."""
+    scope = current_scope.get()
+    return None if caller().is_admin or scope is None else scope.project_id
+
+
 @router.get("/api/v1/audit", response_model=list[AuditEntry])
 async def audit_log(
-    services: ServicesDep, limit: Annotated[int, Query(ge=1, le=500)] = 100
+    services: ServicesDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    actions_only: bool = False,
 ) -> list[AuditEntry]:
-    """Who did what: an administrator sees everything, an owner their current project."""
-    scope = current_scope.get()
-    project = None if caller().is_admin or scope is None else scope.project_id
-    return await services.storage.list_audit(project, limit)
+    """Who did what, newest first."""
+    project = _audit_project()
+    return await services.storage.list_audit(project, limit, actions_only=actions_only)
+
+
+def _cell(value: object) -> object:
+    """Keep a spreadsheet from reading a cell as a formula."""
+    if isinstance(value, str) and value.lstrip()[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+
+@router.get("/api/v1/audit/export")
+async def export_audit_log(
+    services: ServicesDep, format: Literal["csv", "json"] = "csv"
+) -> Response:
+    entries = await services.storage.list_audit(_audit_project(), MAX_EXPORT)
+    rows = [entry.model_dump(mode="json") for entry in entries]
+    if format == "json":
+        text, media = json.dumps(rows), "application/json"
+    else:
+        output = io.StringIO()
+        writer = csv.writer(output)
+        columns = list(AuditEntry.model_fields)
+        writer.writerow(columns)
+        writer.writerows([_cell(row[column]) for column in columns] for row in rows)
+        text, media = output.getvalue(), "text/csv; charset=utf-8"
+    headers = {"Content-Disposition": f'attachment; filename="agentforge-audit.{format}"'}
+    return Response(text, media_type=media, headers=headers)
