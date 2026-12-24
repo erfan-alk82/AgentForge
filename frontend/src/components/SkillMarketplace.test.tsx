@@ -74,6 +74,7 @@ describe("PreviewDrawer", () => {
       body: "# Deploy",
       ref: "1.2.0",
       warnings: ["Contains shell commands."],
+      findings: [{ severity: "low", reason: "Contains shell commands.", excerpt: "```bash" }],
     };
     render(
       <PreviewDrawer
@@ -92,7 +93,13 @@ describe("PreviewDrawer", () => {
 
   it("pins an install to a tag on GitHub sources", async () => {
     const user = userEvent.setup();
-    const preview: SkillPreview = { ...SKILL, body: "# Deploy", ref: null, warnings: [] };
+    const preview: SkillPreview = {
+      ...SKILL,
+      body: "# Deploy",
+      ref: null,
+      warnings: [],
+      findings: [],
+    };
     render(
       <PreviewDrawer
         preview={preview}

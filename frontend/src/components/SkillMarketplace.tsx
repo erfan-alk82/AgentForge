@@ -14,8 +14,10 @@ import { ClearButton } from "./ui/ClearButton";
 import { Select } from "./ui/Select";
 import type { CatalogSkill, Skill, SkillPreview } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { withAcknowledgement } from "../lib/acknowledge";
 import { useKeptState } from "../lib/persist";
 import { Drawer } from "./Drawer";
+import { SkillFindings } from "./SkillFindings";
 import { SkillSources } from "./SkillSources";
 
 const CATALOG_PAGE = 60;
@@ -326,7 +328,10 @@ export function PreviewDrawer({
     setInstalling(true);
     setError(null);
     try {
-      await api.installSkill(preview.name, preview.source, ref || undefined);
+      const saved = await withAcknowledgement("Install anyway", (acknowledged) =>
+        api.installSkill(preview.name, preview.source, ref || undefined, acknowledged),
+      );
+      if (saved === null) return;
       setPin("");
       await onInstalled();
     } catch (err) {
@@ -432,14 +437,10 @@ export function PreviewDrawer({
               </p>
             </div>
           )}
-          {preview.warnings.length > 0 && (
-            <div className="perm__warning skill-warnings" role="note">
+          {preview.findings.length > 0 && (
+            <div className="perm__warning" role="note">
               <AlertTriangle size={14} aria-hidden />
-              <ul>
-                {preview.warnings.map((w) => (
-                  <li key={w}>{w}</li>
-                ))}
-              </ul>
+              <SkillFindings findings={preview.findings} />
             </div>
           )}
           <pre className="skill-body">{preview.body}</pre>

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
+import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Skill, SkillInput, SkillPreview, SkillUpdate } from "../api/types";
@@ -64,7 +65,10 @@ export function SkillsView() {
     setBusy(skill.id);
     setError(null);
     try {
-      await api.updateSkillFromSource(skill.id);
+      const saved = await withAcknowledgement("Update anyway", (acknowledged) =>
+        api.updateSkillFromSource(skill.id, acknowledged),
+      );
+      if (saved === null) return;
       setUpdates((current) => current?.filter((u) => u.skill_id !== skill.id) ?? null);
       await installed.reload();
     } catch (err) {
@@ -360,9 +364,12 @@ function SkillEditor({
     setSaving(true);
     setError(null);
     try {
-      if (editing.id) await api.updateSkill(editing.id, draft);
-      else await api.createSkill(draft);
-      await onSaved();
+      const saved = await withAcknowledgement("Save anyway", (acknowledged) =>
+        editing.id
+          ? api.updateSkill(editing.id, draft, acknowledged)
+          : api.createSkill(draft, acknowledged),
+      );
+      if (saved !== null) await onSaved();
     } catch (err) {
       setError(errorMessage(err));
     } finally {

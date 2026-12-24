@@ -35,6 +35,8 @@ class Tool:
     auto_approve: bool = False
     # MCP tools only: the user marked this tool read-only, so planners and reviewers get it.
     read_only: bool = False
+    # Carried out on a device runner, whose shell and folders the server cannot see.
+    remote: bool = False
 
     @property
     def spec(self) -> ToolSpec:
