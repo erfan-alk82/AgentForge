@@ -1,7 +1,10 @@
+import { ArrowRight, FileText } from "lucide-react";
 import { api } from "../api/client";
 import { routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
+import { writeKept } from "../lib/persist";
+import { SPEC_SELECTED_KEY } from "../lib/specs";
 
 /** Specs waiting for the owner, shown with the other decisions. Hidden when there are none. */
 export function SpecSignOffs() {
@@ -13,17 +16,24 @@ export function SpecSignOffs() {
   if (waiting.length === 0) return null;
 
   return (
-    <section className="panel stack" aria-labelledby="signoffs-title">
-      <h2 className="panel__title" id="signoffs-title">
+    <section className="signoffs" aria-labelledby="signoffs-title">
+      <h2 className="section-title" id="signoffs-title">
         Specs waiting for sign-off
       </h2>
-      <ul className="stack">
-        {waiting.map((spec) => (
-          <li key={spec.id}>
-            <a href={routeHref.specs}>{spec.title}</a>
-          </li>
-        ))}
-      </ul>
+      {waiting.map((spec) => (
+        <a
+          key={spec.id}
+          className="attention"
+          href={routeHref.specs}
+          onClick={() => writeKept(SPEC_SELECTED_KEY, spec.id)}
+        >
+          <FileText size={18} aria-hidden />
+          <span className="attention__text">{spec.title}</span>
+          <span className="attention__action">
+            Review <ArrowRight size={16} aria-hidden />
+          </span>
+        </a>
+      ))}
     </section>
   );
 }

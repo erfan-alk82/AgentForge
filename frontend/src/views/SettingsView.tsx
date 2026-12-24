@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import { LoadError } from "../components/States";
+import { LoadError, LoadingState } from "../components/States";
 import type { Permissions } from "../api/types";
 import { AccountPanel } from "../components/AccountPanel";
 import { CommandRulesPanel } from "../components/CommandRulesPanel";
@@ -10,13 +10,14 @@ import { ModelTiersPanel } from "../components/ModelTiersPanel";
 import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
 import { ProjectChecksPanel } from "../components/ProjectChecksPanel";
 import { ProjectsPanel } from "../components/ProjectsPanel";
+import { SaveRow, type SaveStatus } from "../components/ui/SaveRow";
 import { useResource } from "../hooks/useResource";
 
 /** Defaults that apply to every new task unless the task customizes them. */
 export function SettingsView() {
   const stored = useResource(api.getPermissions);
   const [draft, setDraft] = useState<Permissions | null>(null);
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,7 +28,8 @@ export function SettingsView() {
     draft && stored.data && JSON.stringify(draft) !== JSON.stringify(stored.data),
   );
 
-  const save = async () => {
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!draft) return;
     setStatus("saving");
     setError(null);
@@ -42,69 +44,71 @@ export function SettingsView() {
   };
 
   return (
-    <div className="page">
+    <div className="page settings">
       <header className="page__header">
         <div>
           <h1 className="page__title">Settings</h1>
-          <p className="page__lede">Defaults for every new task. A task can change them for itself.</p>
+          <p className="page__lede">Task defaults, your project and your account.</p>
         </div>
       </header>
 
-      <section className="split" aria-labelledby="perm-title">
-        <div className="split__intro">
-          <h2 className="panel__title" id="perm-title">
-            <ShieldCheck size={16} aria-hidden /> Approvals and access
-          </h2>
-          <p className="field__hint">
-            Ask: each action waits for you. Auto: it runs without asking and still shows in the
-            timeline. Off: agents don't get those tools at all.
-          </p>
-        </div>
-        <div className="split__body panel stack">
-        {stored.error && !stored.data && (
-          <LoadError message={stored.error} onRetry={stored.reload} />
-        )}
-        {draft ? (
-          <PermissionsPicker
-            value={draft}
-            onChange={(next) => {
-              setDraft(next);
-              setStatus("idle");
-            }}
-          />
-        ) : (
-          !stored.error && <p className="working">Loading…</p>
-        )}
-        {error && (
-          <p className="field__error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={!isDirty || status === "saving"}
-            onClick={() => void save()}
-          >
-            {status === "saving" ? "Saving…" : "Save defaults"}
-          </button>
-          {status === "saved" && !isDirty && (
-            <span className="field__hint" role="status">
-              <Check size={14} aria-hidden /> Saved. New tasks use these defaults.
-            </span>
-          )}
-        </div>
-        </div>
-      </section>
+      <div className="settings__group">
+        <h2 className="section-title">New tasks</h2>
+        <section className="split" aria-labelledby="perm-title">
+          <div className="split__intro">
+            <h3 className="panel__title" id="perm-title">
+              <ShieldCheck size={16} aria-hidden /> Approvals and access
+            </h3>
+            <p className="field__hint">
+              Defaults for every new task; a task can change them for itself. Ask: each action
+              waits for you. Auto: it runs without asking and still shows in the timeline. Off:
+              agents don't get those tools at all.
+            </p>
+          </div>
+          <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
+            {stored.error && !stored.data && (
+              <LoadError message={stored.error} onRetry={stored.reload} />
+            )}
+            {draft ? (
+              <PermissionsPicker
+                value={draft}
+                onChange={(next) => {
+                  setDraft(next);
+                  setStatus("idle");
+                }}
+              />
+            ) : (
+              !stored.error && <LoadingState label="Loading…" />
+            )}
+            {error && (
+              <p className="field__error" role="alert">
+                {error}
+              </p>
+            )}
+            <SaveRow
+              status={status}
+              isDirty={isDirty}
+              label="Save defaults"
+              savedMessage="Saved. New tasks use these defaults."
+            />
+          </form>
+        </section>
+      </div>
 
-      <ProjectsPanel />
-      <ProductOwnerPanel />
-      <ModelTiersPanel />
-      <ProjectChecksPanel />
-      <CommandRulesPanel />
+      {/* A group with no visible panel (local mode, not the owner) is hidden by CSS. */}
+      <div className="settings__group">
+        <h2 className="section-title">Project</h2>
+        <ProjectsPanel />
+        <ProductOwnerPanel />
+        <ModelTiersPanel />
+        <ProjectChecksPanel />
+        <CommandRulesPanel />
+      </div>
 
-      <AccountPanel />
+      <div className="settings__group">
+        <h2 className="section-title">Account</h2>
+        <AccountPanel />
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { CommandRule, Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { Select } from "./ui/Select";
 
 const NEW_RULE: CommandRule = { effect: "deny", pattern: "", directory: "", network: false };
 
@@ -62,9 +63,9 @@ export function CommandRulesForm({
   return (
     <section className="split" aria-labelledby="rules-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="rules-title">
+        <h3 className="panel__title" id="rules-title">
           Command rules
-        </h2>
+        </h3>
         <p className="field__hint">
           Deny refuses a command in every mode and always wins. Allow skips the question only for
           commands on Auto that AgentForge can read completely. In patterns, * stands for any text.
@@ -97,19 +98,20 @@ export function CommandRulesForm({
           </ul>
         )}
         <form className="stack" onSubmit={(event) => void add(event)}>
-          <label className="field">
-            <span className="field__label">Rule</span>
-            <select
-              className="input"
+          <div className="field">
+            <label className="field__label" htmlFor="rule-effect">
+              Rule
+            </label>
+            <Select
+              id="rule-effect"
               value={draft.effect}
-              onChange={(event) =>
-                setDraft({ ...draft, effect: event.target.value as CommandRule["effect"] })
-              }
-            >
-              <option value="deny">Deny</option>
-              <option value="allow">Allow</option>
-            </select>
-          </label>
+              options={[
+                { value: "deny", label: "Deny" },
+                { value: "allow", label: "Allow" },
+              ]}
+              onChange={(effect) => setDraft({ ...draft, effect: effect as CommandRule["effect"] })}
+            />
+          </div>
           <label className="field">
             <span className="field__label">Command pattern</span>
             <input
@@ -130,13 +132,13 @@ export function CommandRulesForm({
               onChange={(event) => setDraft({ ...draft, directory: event.target.value })}
             />
           </label>
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={draft.network}
               onChange={(event) => setDraft({ ...draft, network: event.target.checked })}
-            />{" "}
-            Only commands that look like they use the network
+            />
+            <span className="check__label">Only commands that look like they use the network</span>
           </label>
           {error && (
             <p className="field__error" role="alert">

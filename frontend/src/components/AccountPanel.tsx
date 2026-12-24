@@ -18,9 +18,9 @@ export function AccountPanel() {
   return (
     <section className="split" aria-labelledby="account-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="account-title">
+        <h3 className="panel__title" id="account-title">
           Account
-        </h2>
+        </h3>
         <p className="field__hint">
           Signed in as {me.data.name}
           {me.data.is_admin ? " (administrator)" : ""}.
