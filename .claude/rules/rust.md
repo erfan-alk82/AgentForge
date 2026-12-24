@@ -1,4 +1,9 @@
-﻿# Rust Rules
+---
+paths:
+  - "rust/**"
+---
+
+# Rust Rules
 
 - Rust is optional in the base installation.
 - Avoid unsafe code unless essential and documented.

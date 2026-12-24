@@ -1,8 +1,12 @@
 /** Asking the user to confirm an action, in the app's own dialog. */
 
+import type { ReactNode } from "react";
+
 export type ConfirmRequest = {
   /** What will happen, as a question or a short sentence. */
   message: string;
+  /** More to read before deciding, shown under the message. */
+  details?: ReactNode;
   /** The verb on the confirming button, e.g. "Delete agent". */
   confirmLabel: string;
   /** "danger" for actions that remove something. */

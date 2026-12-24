@@ -61,3 +61,9 @@ cd rust/agentforge-core
 cargo +nightly fuzz run search -- -max_total_time=120
 cargo +nightly fuzz run scan -- -max_total_time=120
 ```
+
+## Skill text (#96)
+
+Skills are scanned before they are saved, and serious findings need a confirmation bound to
+the reviewed content (ADR 0029). This is a warning aid for people, **not a security
+boundary**: pattern matching cannot recognise every harmful instruction.

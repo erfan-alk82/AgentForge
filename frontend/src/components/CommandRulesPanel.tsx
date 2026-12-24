@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { CommandRule, Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { toast } from "../lib/toast";
 import { Select } from "./ui/Select";
 
 const NEW_RULE: CommandRule = { effect: "deny", pattern: "", directory: "", network: false };
@@ -40,6 +41,7 @@ export function CommandRulesForm({
     try {
       await api.setCommandRules(project.id, next);
       setRules(next);
+      toast("Command rules saved");
       await onSaved();
       return true;
     } catch (err) {
