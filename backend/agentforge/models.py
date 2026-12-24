@@ -226,6 +226,8 @@ class RunAgent(BaseModel):
     job: str = ""
     # Why this provider was chosen, when it was picked from the agent's requirements.
     selection: str | None = None
+    # The tier the model was picked for; a resumed run moves up from here (ADR 0027).
+    tier: ModelTier = "default"
 
 
 class WorkflowNode(BaseModel):

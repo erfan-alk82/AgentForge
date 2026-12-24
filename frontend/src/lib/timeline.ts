@@ -63,6 +63,8 @@ export type TimelineEntry =
   | { kind: "phase"; key: string; agent: string; title: string }
   | { kind: "model"; key: string; agentName: string; model: string; reason: string }
   | { kind: "fallback"; key: string; agentName: string; from: string; model: string; reason: string; message: string }
+  /** A failed check on a tiered agent: tried again on the same model, or moved up (`from`). */
+  | { kind: "escalation"; key: string; agentName: string; tier: string; from: string | null; model: string; reason: string }
   /** Older history was taken out of an agent's requests to fit the context window. */
   | { kind: "compacted"; key: string; agentName: string; messages: number; summarised: boolean }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
@@ -141,6 +143,16 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
         reason: str(data.reason),
         message: str(data.message),
+      });
+    } else if (type === "escalation.retry" || type === "model.escalated") {
+      entries.push({
+        kind: "escalation",
+        key,
+        agentName: str(data.agent_name),
+        tier: str(data.tier),
+        from: type === "model.escalated" ? str(data.from_tier) : null,
+        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        reason: str(data.reason),
       });
     } else if (type === "context.compacted") {
       entries.push({
