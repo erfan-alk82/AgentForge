@@ -17,12 +17,14 @@ from agentforge.models import (
     AuditEntry,
     ChatMessageRecord,
     ChatRecord,
+    ImportBundle,
     McpServerRecord,
     MemberRecord,
     ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
+    PruneCounts,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -69,6 +71,21 @@ class StorageBackend(Protocol):
     async def workspace_folders(self) -> list[tuple[str, str]]: ...
     async def set_provider_sharing(self, provider_id: str, project_ids: list[str]) -> None: ...
     async def encrypt_secrets(self) -> int: ...
+    async def import_data(self, bundle: ImportBundle) -> None:
+        """Add everything in the bundle to the current project, or nothing."""
+
+    async def prune_history(
+        self,
+        project_id: str,
+        *,
+        events_before: datetime | None = None,
+        runs_before: datetime | None = None,
+        chats_before: datetime | None = None,
+        dry_run: bool = False,
+    ) -> PruneCounts:
+        """Delete a project's finished history older than the given times. Running and
+        resumable runs, and runs a task or specification points at, are never touched."""
+
     async def list_project_events(
         self, project_id: str, after_seq: int, limit: int = 500
     ) -> list[ProjectEvent]: ...

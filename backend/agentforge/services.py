@@ -15,6 +15,7 @@ from agentforge.agents_service import AgentService
 from agentforge.auth import AuthService
 from agentforge.chat_service import ChatService
 from agentforge.config import Settings
+from agentforge.data_transfer import DataTransferService
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
@@ -23,6 +24,7 @@ from agentforge.packages_service import PackageService
 from agentforge.projects import ProjectService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
+from agentforge.retention import RetentionService
 from agentforge.runners import RunnerHub
 from agentforge.skills_service import SkillService
 from agentforge.specs import SpecService
@@ -60,6 +62,8 @@ class Services:
     runner_hub: RunnerHub
     specs: SpecService
     tracker: TaskTracker
+    data: DataTransferService
+    retention: RetentionService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -75,6 +79,7 @@ class Services:
         memory = MemoryService(storage, settings.memory_engine)
         workflows = WorkflowService(storage, agents)
         runner_hub = RunnerHub()
+        projects = ProjectService(storage)
         return cls(
             settings=settings,
             storage=storage,
@@ -123,10 +128,12 @@ class Services:
             ),
             workspaces=workspaces,
             auth=AuthService(storage, settings),
-            projects=ProjectService(storage),
+            projects=projects,
             runner_hub=runner_hub,
             specs=SpecService(storage, providers, agents, settings.data_dir),
             tracker=TaskTracker(storage),
+            data=DataTransferService(storage, agents, workflows, projects),
+            retention=RetentionService(storage),
         )
 
     async def startup(self) -> None:
@@ -144,9 +151,11 @@ class Services:
         if self.settings.projectmem_auto:
             await projectmem.ensure_default(self.mcp, self.storage)
         self.health.start()
+        self.retention.start()
 
     async def shutdown(self) -> None:
         await self.health.stop()
+        await self.retention.stop()
         await self.runs.shutdown()
         await self.http.aclose()
         self.storage.close()

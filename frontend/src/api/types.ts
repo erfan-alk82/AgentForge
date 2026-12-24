@@ -866,3 +866,26 @@ export interface ProjectTask {
   claimed_by?: string | null;
   ready: boolean;
 }
+
+export interface RetentionRules {
+  run_events_days: number | null;
+  runs_days: number | null;
+  chats_days: number | null;
+}
+
+export interface PruneCounts {
+  events: number;
+  runs: number;
+  chats: number;
+  chat_messages: number;
+}
+
+export interface ImportResult {
+  skills: number;
+  skills_already_there: number;
+  agents: number;
+  workflows: number;
+  chats: number;
+  runs: number;
+  settings_replaced: boolean;
+}

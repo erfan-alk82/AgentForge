@@ -39,6 +39,27 @@ class WorkflowInput:
     delegation: bool = True
 
 
+def check_graph(nodes: list[WorkflowNode], edges: list[WorkflowEdge]) -> None:
+    """The shape a workflow must have, whoever its agents are."""
+    if not 1 <= len(nodes) <= MAX_STAGES:
+        raise AppError("workflow_size", f"A workflow needs 1 to {MAX_STAGES} agents.")
+    ids = [node.id for node in nodes]
+    if len(set(ids)) != len(ids) or not all(NODE_ID.match(i) for i in ids):
+        raise AppError("workflow_nodes", "Each step needs a unique, simple id.")
+    pairs = [(e.source, e.target) for e in edges]
+    if any(a == b for a, b in pairs) or len(set(pairs)) != len(pairs):
+        raise AppError("workflow_edges", "Connections must be unique and join two steps.")
+    try:
+        topological_order(ids, pairs)
+    except ValueError as exc:
+        message = (
+            "Connections cannot form a loop."
+            if "cycle" in str(exc)
+            else "A connection refers to a missing step."
+        )
+        raise AppError("workflow_edges", message) from exc
+
+
 class WorkflowService:
     def __init__(self, storage: StorageBackend, agents: AgentService) -> None:
         self._storage = storage
@@ -144,22 +165,6 @@ class WorkflowService:
         )
 
     async def _validate(self, data: WorkflowInput) -> None:
-        if not 1 <= len(data.nodes) <= MAX_STAGES:
-            raise AppError("workflow_size", f"A workflow needs 1 to {MAX_STAGES} agents.")
-        ids = [node.id for node in data.nodes]
-        if len(set(ids)) != len(ids) or not all(NODE_ID.match(i) for i in ids):
-            raise AppError("workflow_nodes", "Each step needs a unique, simple id.")
+        check_graph(data.nodes, data.edges)
         for node in data.nodes:
             await self._agents.get(node.agent_id)
-        pairs = [(e.source, e.target) for e in data.edges]
-        if any(a == b for a, b in pairs) or len(set(pairs)) != len(pairs):
-            raise AppError("workflow_edges", "Connections must be unique and join two steps.")
-        try:
-            topological_order(ids, pairs)
-        except ValueError as exc:
-            message = (
-                "Connections cannot form a loop."
-                if "cycle" in str(exc)
-                else "A connection refers to a missing step."
-            )
-            raise AppError("workflow_edges", message) from exc

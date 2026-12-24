@@ -48,12 +48,14 @@ from agentforge.models import (
     AuditEntry,
     ChatMessageRecord,
     ChatRecord,
+    ImportBundle,
     McpServerRecord,
     MemberRecord,
     ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
+    PruneCounts,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -77,6 +79,8 @@ ACTIVE_STATUSES = (RunStatus.RUNNING.value, RunStatus.AWAITING_APPROVAL.value)
 logger = logging.getLogger(__name__)
 
 EVENT_ATTEMPTS = 5
+# The event that ends a run's stream. Retention keeps it, so an old run still opens.
+CLOSING_EVENTS = ("run.completed", "run.failed", "run.cancelled")
 TASK_OPEN, TASK_STARTED = "todo", "in_progress"
 # Older ones are dropped: a client that far behind reloads everything anyway.
 PROJECT_EVENTS_KEPT = 5000
@@ -392,6 +396,56 @@ class SqlStorage:
     def _after_encryption(self) -> None:
         """PostgreSQL reclaims old row versions itself."""
 
+    # -- import and retention ------------------------------------------------
+
+    async def import_data(self, bundle: ImportBundle) -> None:
+        project = project_for_new_rows()
+        owner = {"project_id": project, "created_by": actor_name()}
+        rows: list[tuple[str, dict[str, Any]]] = []
+        rows += [("skills", _skill_values(skill)) for skill in bundle.skills]
+        rows += [("agents", _agent_values(agent)) for agent in bundle.agents]
+        rows += [
+            ("workflows", {**_workflow_values(flow), "project_id": project})
+            for flow in bundle.workflows
+        ]
+        rows += [("chats", {**_chat_values(chat), **owner}) for chat in bundle.chats]
+        rows += [("chat_messages", _message_values(message)) for message in bundle.messages]
+        rows += [("runs", _run_values(run.model_copy(update=owner))) for run in bundle.runs]
+        rows += [("events", _event_values(event)) for event in bundle.events]
+
+        def work(tx: Transaction) -> None:
+            # Plain inserts: a clash with an existing row fails the whole import.
+            for table, values in rows:
+                tx.execute(*_insert(table, values))
+            for key, value in bundle.settings.items():
+                stored = {"key": key, "value": json.dumps(value)}
+                tx.execute(*upsert("app_settings", stored, ("key",)))
+
+        await self._transact(work)
+        if bundle.workflows:
+            await self._announce("workflow.changed", bundle.workflows[0].id, project)
+        if bundle.chats:
+            await self._announce("chat.changed", bundle.chats[0].id, project)
+
+    async def prune_history(
+        self,
+        project_id: str,
+        *,
+        events_before: datetime | None = None,
+        runs_before: datetime | None = None,
+        chats_before: datetime | None = None,
+        dry_run: bool = False,
+    ) -> PruneCounts:
+        def work(tx: Transaction) -> PruneCounts:
+            counts = PruneCounts()
+            if events_before or runs_before:
+                _prune_runs(tx, project_id, events_before, runs_before, dry_run, counts)
+            if chats_before:
+                _prune_chats(tx, project_id, chats_before, dry_run, counts)
+            return counts
+
+        return await self._transact(work)
+
     # -- projects, members and audit ---------------------------------------
 
     async def save_project(self, project: ProjectRecord) -> None:
@@ -585,37 +639,7 @@ class SqlStorage:
         run = run.model_copy(
             update={"project_id": project_for_new_rows(), "created_by": actor_name()}
         )
-        await self._run(
-            "INSERT INTO runs (runner_id, project_id, created_by,"
-            " id, task, provider_id, workspace, status, result, error,"
-            " created_at, updated_at, mode, agents, parent_run_id, context_run_ids,"
-            " workflow_id, workflow_name, skills, files, permissions, edges)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                run.runner_id,
-                run.project_id,
-                run.created_by,
-                run.id,
-                run.task,
-                run.provider_id,
-                run.workspace,
-                run.status.value,
-                run.result,
-                run.error,
-                run.created_at.isoformat(),
-                run.updated_at.isoformat(),
-                run.mode.value,
-                json.dumps([agent.model_dump() for agent in run.agents]),
-                run.parent_run_id,
-                json.dumps(run.context_run_ids),
-                run.workflow_id,
-                run.workflow_name,
-                json.dumps(run.skills),
-                json.dumps(run.files),
-                run.permissions.model_dump_json(),
-                json.dumps(run.edges),
-            ),
-        )
+        await self._run(*_insert("runs", _run_values(run)))
         data = {"run_id": run.id, "status": run.status.value}
         await self._announce("run.created", run.id, run.project_id, data)
         return run
@@ -924,26 +948,7 @@ class SqlStorage:
     # -- agents and settings -----------------------------------------------
 
     async def save_agent(self, agent: AgentRecord) -> AgentRecord:
-        await self._upsert(
-            "agents",
-            {
-                "id": agent.id,
-                "name": agent.name,
-                "role": agent.role.value,
-                "provider_id": agent.provider_id,
-                "instructions": agent.instructions,
-                "tools": json.dumps(agent.tools),
-                "max_steps": agent.max_steps,
-                "created_at": agent.created_at.isoformat(),
-                "description": agent.description,
-                "skills": json.dumps(agent.skills),
-                "requirements": agent.requirements.model_dump_json(),
-                "params": agent.params.model_dump_json(exclude_defaults=True),
-                "fallback_provider_ids": json.dumps(agent.fallback_provider_ids),
-                "tier": agent.tier,
-            },
-            ("id",),
-        )
+        await self._upsert("agents", _agent_values(agent), ("id",))
         return agent
 
     async def list_agents(self) -> list[AgentRecord]:
@@ -975,14 +980,7 @@ class SqlStorage:
         await self._upsert(
             "workflows",
             {
-                "id": workflow.id,
-                "name": workflow.name,
-                "description": workflow.description,
-                "nodes": json.dumps([node.model_dump() for node in workflow.nodes]),
-                "edges": json.dumps([edge.model_dump() for edge in workflow.edges]),
-                "delegation": int(workflow.delegation),
-                "created_at": workflow.created_at.isoformat(),
-                "updated_at": workflow.updated_at.isoformat(),
+                **_workflow_values(workflow),
                 "project_id": project_for_new_rows(),
             },
             ("id",),
@@ -1007,23 +1005,7 @@ class SqlStorage:
         await self._announce("workflow.changed", workflow_id, project_for_new_rows())
 
     async def save_skill(self, skill: SkillRecord) -> SkillRecord:
-        await self._upsert(
-            "skills",
-            {
-                "id": skill.id,
-                "name": skill.name,
-                "description": skill.description,
-                "body": skill.body,
-                "source": skill.source,
-                "source_url": skill.source_url,
-                "installed_at": skill.installed_at.isoformat(),
-                "source_ref": skill.source_ref,
-                "author": skill.author,
-                "license": skill.license,
-                "pinned": int(skill.pinned),
-            },
-            ("id",),
-        )
+        await self._upsert("skills", _skill_values(skill), ("id",))
         return skill
 
     async def add_skill_version(self, skill: SkillRecord, keep: int) -> None:
@@ -1115,11 +1097,7 @@ class SqlStorage:
         await self._upsert(
             "chats",
             {
-                "id": chat.id,
-                "title": chat.title,
-                "provider_id": chat.provider_id,
-                "created_at": chat.created_at.isoformat(),
-                "updated_at": chat.updated_at.isoformat(),
+                **_chat_values(chat),
                 "project_id": project_for_new_rows(),
                 "created_by": actor_name(),
             },
@@ -1398,6 +1376,208 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     """SQL limiting a statement to the request's project; nothing outside a request."""
     project = current_project()
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _insert(table: str, values: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:
+    marks = ", ".join("?" for _ in values)
+    sql = f"INSERT INTO {table} ({', '.join(values)}) VALUES ({marks})"
+    return sql, tuple(values.values())
+
+
+def _run_values(run: RunRecord) -> dict[str, Any]:
+    return {
+        "runner_id": run.runner_id,
+        "project_id": run.project_id,
+        "created_by": run.created_by,
+        "id": run.id,
+        "task": run.task,
+        "provider_id": run.provider_id,
+        "workspace": run.workspace,
+        "status": run.status.value,
+        "result": run.result,
+        "error": run.error,
+        "created_at": run.created_at.isoformat(),
+        "updated_at": run.updated_at.isoformat(),
+        "input_tokens": run.input_tokens,
+        "output_tokens": run.output_tokens,
+        "mode": run.mode.value,
+        "agents": json.dumps([agent.model_dump() for agent in run.agents]),
+        "parent_run_id": run.parent_run_id,
+        "context_run_ids": json.dumps(run.context_run_ids),
+        "workflow_id": run.workflow_id,
+        "workflow_name": run.workflow_name,
+        "skills": json.dumps(run.skills),
+        "files": json.dumps(run.files),
+        "permissions": run.permissions.model_dump_json(),
+        "edges": json.dumps(run.edges),
+    }
+
+
+def _event_values(event: RunEvent) -> dict[str, Any]:
+    return {
+        "run_id": event.run_id,
+        "seq": event.seq,
+        "type": event.type,
+        "data": json.dumps(event.data),
+        "created_at": event.created_at.isoformat(),
+    }
+
+
+def _agent_values(agent: AgentRecord) -> dict[str, Any]:
+    return {
+        "id": agent.id,
+        "name": agent.name,
+        "role": agent.role.value,
+        "provider_id": agent.provider_id,
+        "instructions": agent.instructions,
+        "tools": json.dumps(agent.tools),
+        "max_steps": agent.max_steps,
+        "created_at": agent.created_at.isoformat(),
+        "description": agent.description,
+        "skills": json.dumps(agent.skills),
+        "requirements": agent.requirements.model_dump_json(),
+        "params": agent.params.model_dump_json(exclude_defaults=True),
+        "fallback_provider_ids": json.dumps(agent.fallback_provider_ids),
+        "tier": agent.tier,
+    }
+
+
+def _skill_values(skill: SkillRecord) -> dict[str, Any]:
+    return {
+        "id": skill.id,
+        "name": skill.name,
+        "description": skill.description,
+        "body": skill.body,
+        "source": skill.source,
+        "source_url": skill.source_url,
+        "installed_at": skill.installed_at.isoformat(),
+        "source_ref": skill.source_ref,
+        "author": skill.author,
+        "license": skill.license,
+        "pinned": int(skill.pinned),
+    }
+
+
+def _workflow_values(workflow: WorkflowRecord) -> dict[str, Any]:
+    return {
+        "id": workflow.id,
+        "name": workflow.name,
+        "description": workflow.description,
+        "nodes": json.dumps([node.model_dump() for node in workflow.nodes]),
+        "edges": json.dumps([edge.model_dump() for edge in workflow.edges]),
+        "delegation": int(workflow.delegation),
+        "created_at": workflow.created_at.isoformat(),
+        "updated_at": workflow.updated_at.isoformat(),
+    }
+
+
+def _chat_values(chat: ChatRecord) -> dict[str, Any]:
+    return {
+        "id": chat.id,
+        "title": chat.title,
+        "provider_id": chat.provider_id,
+        "created_at": chat.created_at.isoformat(),
+        "updated_at": chat.updated_at.isoformat(),
+    }
+
+
+def _message_values(message: ChatMessageRecord) -> dict[str, Any]:
+    return {
+        "id": message.id,
+        "chat_id": message.chat_id,
+        "role": message.role,
+        "content": message.content,
+        "created_at": message.created_at.isoformat(),
+        "input_tokens": message.input_tokens,
+        "output_tokens": message.output_tokens,
+    }
+
+
+def _prune_runs(
+    tx: Transaction,
+    project_id: str,
+    events_before: datetime | None,
+    runs_before: datetime | None,
+    dry_run: bool,
+    counts: PruneCounts,
+) -> None:
+    runs = {
+        row["id"]: row
+        for row in tx.execute(
+            "SELECT id, status, updated_at, parent_run_id, context_run_ids FROM runs"
+            " WHERE project_id=?",
+            (project_id,),
+        ).rows
+    }
+    # Running or resumable, and whatever those still read as context.
+    held = {row["run_id"] for row in tx.execute("SELECT run_id FROM run_checkpoints").rows}
+    held |= {run_id for run_id, row in runs.items() if row["status"] in ACTIVE_STATUSES}
+    queue = [run_id for run_id in held if run_id in runs]
+    while queue:
+        row = runs[queue.pop()]
+        for other in [row["parent_run_id"], *json.loads(row["context_run_ids"] or "[]")]:
+            if other in runs and other not in held:
+                held.add(other)
+                queue.append(other)
+    for sql in (
+        "SELECT run_id AS id FROM tasks WHERE run_id IS NOT NULL",
+        "SELECT prototype_run_id AS id FROM specs WHERE prototype_run_id IS NOT NULL",
+    ):
+        held |= {row["id"] for row in tx.execute(sql).rows}
+
+    def older(run_id: str, limit: datetime | None) -> bool:
+        return limit is not None and datetime.fromisoformat(runs[run_id]["updated_at"]) < limit
+
+    free = [run_id for run_id in runs if run_id not in held]
+    expired = {run_id for run_id in free if older(run_id, runs_before)}
+    trimmed = {run_id for run_id in free if older(run_id, events_before)} - expired
+    for row in tx.execute(
+        "SELECT e.run_id, e.type, COUNT(*) AS n FROM events e JOIN runs r ON r.id = e.run_id"
+        " WHERE r.project_id=? GROUP BY e.run_id, e.type",
+        (project_id,),
+    ).rows:
+        closing = row["type"] in CLOSING_EVENTS
+        if row["run_id"] in expired or (row["run_id"] in trimmed and not closing):
+            counts.events += row["n"]
+    counts.runs = len(expired)
+    if dry_run:
+        return
+    if trimmed:
+        marks = ", ".join("?" for _ in CLOSING_EVENTS)
+        tx.executemany(
+            f"DELETE FROM events WHERE run_id=? AND type NOT IN ({marks})",
+            [(run_id, *CLOSING_EVENTS) for run_id in trimmed],
+        )
+    if expired:
+        ids = [(run_id,) for run_id in expired]
+        for table in ("events", "approvals", "run_checkpoints"):
+            tx.executemany(f"DELETE FROM {table} WHERE run_id=?", ids)
+        tx.executemany("DELETE FROM runs WHERE id=?", ids)
+
+
+def _prune_chats(
+    tx: Transaction, project_id: str, before: datetime, dry_run: bool, counts: PruneCounts
+) -> None:
+    # A chat's own timestamp only moves when its title does, so the last message counts too.
+    rows = tx.execute(
+        "SELECT c.id, c.updated_at, MAX(m.created_at) AS last_at, COUNT(m.id) AS n FROM chats c"
+        " LEFT JOIN chat_messages m ON m.chat_id = c.id WHERE c.project_id=?"
+        " GROUP BY c.id, c.updated_at",
+        (project_id,),
+    ).rows
+    expired = [
+        row
+        for row in rows
+        if datetime.fromisoformat(row["updated_at"]) < before
+        and (row["last_at"] is None or datetime.fromisoformat(row["last_at"]) < before)
+    ]
+    counts.chats = len(expired)
+    counts.chat_messages = sum(row["n"] for row in expired)
+    if dry_run or not expired:
+        return
+    ids = [(row["id"],) for row in expired]
+    tx.executemany("DELETE FROM chat_messages WHERE chat_id=?", ids)
+    tx.executemany("DELETE FROM chats WHERE id=?", ids)
 
 
 def _spec_record(row: Row) -> SpecRecord:
