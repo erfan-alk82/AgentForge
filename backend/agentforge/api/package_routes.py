@@ -37,6 +37,8 @@ class PreviewOut(BaseModel):
 class InstallIn(BaseModel):
     document: str = Field(min_length=2, max_length=MAX_BYTES)
     digest: str = Field(min_length=64, max_length=64)
+    # The same digest again, to accept serious findings in the package's skills.
+    acknowledged: str | None = Field(default=None, min_length=64, max_length=64)
 
 
 class EvalIn(BaseModel):
@@ -83,7 +85,7 @@ async def preview_package(body: PreviewIn, services: ServicesDep) -> PreviewOut:
 
 @router.post("/api/v1/packages", status_code=201)
 async def install_package(body: InstallIn, services: ServicesDep) -> dict[str, Any]:
-    return await services.packages.install(body.document, body.digest)
+    return await services.packages.install(body.document, body.digest, body.acknowledged)
 
 
 @router.post("/api/v1/packages/export", response_model=ExportOut)
