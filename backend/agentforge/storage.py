@@ -54,6 +54,7 @@ from agentforge.models import (
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
+    RoutingRecord,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -531,6 +532,24 @@ class SqlStorage:
             ),
         )
         return provider
+
+    async def add_routing_records(self, records: list[RoutingRecord]) -> None:
+        key = ("run_id", "tier", "provider_id", "worker")
+        for record in records:
+            values = record.model_dump(mode="json")
+            for flag in ("worker", "passed", "checked", "run_completed"):
+                values[flag] = int(values[flag])
+            await self._upsert("routing_records", values, key, keep=("project_id",))
+
+    async def list_routing_records(self, limit: int = 5000) -> list[RoutingRecord]:
+        """The project's newest records first."""
+        mine, args = _mine()
+        rows = await self._run(
+            f"SELECT * FROM routing_records WHERE 1=1{mine}"
+            " ORDER BY created_at DESC, run_id LIMIT ?",
+            (*args, limit),
+        )
+        return [RoutingRecord.model_validate(dict(row)) for row in rows]
 
     async def add_provider_usage(
         self, provider_id: str, day: str, input_tokens: int, output_tokens: int, cost: float

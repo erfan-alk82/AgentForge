@@ -5,6 +5,7 @@ import { LoadError, LoadingState } from "../components/States";
 import type { MonitoringSummary, Resources, Status } from "../api/types";
 import { AuditPanel } from "../components/AuditPanel";
 import { BudgetsPanel } from "../components/BudgetsPanel";
+import { RoutingPanel } from "../components/RoutingPanel";
 import { useResource } from "../hooks/useResource";
 import { routeHref } from "../hooks/useHashRoute";
 import { firstLine, formatBytes, formatDuration, formatTokens, relativeTime } from "../lib/format";
@@ -19,6 +20,7 @@ export function MonitoringView() {
   const resources = useResource(api.resources, RESOURCE_POLL_MS);
   const budgets = useResource(api.providerBudgets, SUMMARY_POLL_MS);
   const status = useResource(api.status);
+  const routing = useResource(api.routingReport, SUMMARY_POLL_MS);
 
   return (
     <div className="page page--wide">
@@ -60,6 +62,12 @@ export function MonitoringView() {
         </div>
       )}
       {summary.data && summary.data.total_runs > 0 && <SummaryPanel data={summary.data} />}
+      {summary.data && summary.data.total_runs > 0 && (
+        <>
+          {routing.data && <RoutingPanel data={routing.data} />}
+          {routing.error && !routing.data && <LoadError message={routing.error} onRetry={routing.reload} />}
+        </>
+      )}
       <AuditPanel />
       </div>
       <aside className="dash__aside" aria-label="This machine and budgets">

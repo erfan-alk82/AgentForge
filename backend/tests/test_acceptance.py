@@ -301,6 +301,9 @@ def test_a_spec_task_is_reviewed_on_its_diff_and_guarded(
             time.sleep(0.02)
             run = api.get(f"/api/v1/runs/{run['id']}").json()
         events = api.get(f"/api/v1/runs/{run['id']}/events.json").json()
+        assert api.portal is not None
+        store = api.app.state.services.storage  # type: ignore[attr-defined]
+        routed = api.portal.call(store.list_routing_records)
 
     if tampered:
         assert run["status"] == "failed" and run["error"].startswith(REJECTED)
@@ -312,6 +315,8 @@ def test_a_spec_task_is_reviewed_on_its_diff_and_guarded(
     assert chosen["model"] == models[-1]
     [review] = model.reviews
     assert review["model"] == models[-1] and "tools" not in review
+    # The reviewer's calls count towards the run's routing telemetry (ADR 0032).
+    assert models[-1] in {r.model for r in routed if not r.worker}
     assert "Approved specification:" in review["messages"][1]["content"]
 
 

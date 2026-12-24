@@ -17,6 +17,7 @@ from typing import Any
 
 import psutil
 
+from agentforge.routing_report import report
 from agentforge.storage_contract import StorageBackend
 
 ACTIVITY_DAYS = 14
@@ -47,6 +48,9 @@ class MonitoringService:
             failures=RECENT_FAILURES,
         )
         return {**stats, "active_runs": active_runs, "activity": _fill_days(stats["activity"])}
+
+    async def routing(self, *, suggest: bool) -> dict[str, Any]:
+        return report(await self._storage.list_routing_records(), suggest=suggest)
 
     async def resources(self, active_runs: int) -> dict[str, Any]:
         return await asyncio.to_thread(self._sample, active_runs)

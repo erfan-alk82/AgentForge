@@ -84,6 +84,27 @@ export interface Budgets {
   providers: ProviderBudget[];
 }
 
+/** One kind of task on one model tier; costs are USD, null = the prices are unknown. */
+export interface RoutingRow {
+  kind: string;
+  tier: string;
+  models: string[];
+  tasks: number;
+  passed: number;
+  checked: number;
+  attempts: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost: number | null;
+  cost_per_completed: number | null;
+}
+
+export interface RoutingReport {
+  totals: { tasks: number; completed: number; cost: number | null; cost_per_completed: number | null };
+  rows: RoutingRow[];
+  suggestions: { kind: string; current: string; suggested: string; reason: string }[];
+}
+
 /** What a model can do; null = unknown. Prices are USD per million tokens. */
 export interface ModelCapabilities {
   context_window: number | null;
