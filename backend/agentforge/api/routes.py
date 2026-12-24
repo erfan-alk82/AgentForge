@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
 from agentforge import __version__, product_owner
+from agentforge.agent import process_tree
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
 from agentforge.api.auth_routes import caller
@@ -73,6 +74,8 @@ async def status(services: ServicesDep) -> StatusResponse:
         workspace_roots=[str(root) for root in services.workspaces.roots],
         litellm_available=litellm_available(),
         database="postgresql" if services.settings.database_url.strip() else "sqlite",
+        command_sandbox="none",
+        command_cleanup=process_tree.method(),
     )
 
 

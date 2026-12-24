@@ -63,6 +63,13 @@ class StatusResponse(BaseModel):
     database: Literal["sqlite", "postgresql"] = Field(
         default="sqlite", description="Which database backend is in use. Never the connection URL."
     )
+    command_sandbox: Literal["none"] = Field(
+        default="none",
+        description="How commands are isolated on this machine. None: they run as your user.",
+    )
+    command_cleanup: str = Field(
+        default="", description="How a command and what it started are stopped."
+    )
 
 
 class ProviderCreate(BaseModel):

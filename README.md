@@ -78,7 +78,7 @@ Agent tools: `list_directory`, `read_file`, `find_files`, `search_files` (no app
 - **Small local models:** tool calls written as JSON text (common with small Ollama models) are executed instead of being mistaken for a final answer.
 - **Workspaces:** save folders by name, browse to (and create) a folder, or clone a GitHub repository. Each workspace shows its size and file types, git branch and changes, files with a preview, and its tasks; choose which one is the default. With `AGENTFORGE_WORKSPACE_ROOTS` set (always `/workspaces` in Docker), the agent can never be pointed outside those folders.
 
-Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; a test or script that a command runs can, so reading commands is a safety net and not a boundary.
+Limits to know: commands run as your user account inside the workspace folder (PowerShell on Windows, `sh` elsewhere). This is not a sandbox — approval is the safety control, so read each command before approving. File tools cannot leave the workspace; a test or script that a command runs can, so reading commands is a safety net and not a boundary. A timeout or cancel stops a command and what it started, which is not isolation ([ADR 0039](docs/decisions/0039-command-isolation.md)).
 
 ## Quick start
 
