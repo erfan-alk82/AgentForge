@@ -185,10 +185,11 @@ class ModelParams(BaseModel):
 
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_output_tokens: int | None = Field(default=None, ge=1, le=1_000_000)
-    # Estimated input tokens per request; None sends the whole conversation.
+    # Estimated input tokens per request; None follows the model's context window when it
+    # is known (providers/compaction.py) and otherwise sends the whole conversation.
     context_limit: int | None = Field(default=None, ge=1024, le=10_000_000)
-    # What to do when a request is over the limit (providers/params.py).
-    truncation: Literal["drop_oldest", "trim_tool_output", "error"] = "drop_oldest"
+    # What to do over the agent's own limit (providers/params.py); without one, summarise.
+    truncation: Literal["drop_oldest", "trim_tool_output", "summarize", "error"] = "drop_oldest"
     # Sent only to APIs that have the setting (OpenAI-compatible, LiteLLM).
     reasoning_effort: Literal["low", "medium", "high"] | None = None
 

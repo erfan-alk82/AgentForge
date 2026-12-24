@@ -63,6 +63,8 @@ export type TimelineEntry =
   | { kind: "phase"; key: string; agent: string; title: string }
   | { kind: "model"; key: string; agentName: string; model: string; reason: string }
   | { kind: "fallback"; key: string; agentName: string; from: string; model: string; reason: string; message: string }
+  /** Older history was taken out of an agent's requests to fit the context window. */
+  | { kind: "compacted"; key: string; agentName: string; messages: number; summarised: boolean }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
   | MemoryEntry
@@ -139,6 +141,14 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
         reason: str(data.reason),
         message: str(data.message),
+      });
+    } else if (type === "context.compacted") {
+      entries.push({
+        kind: "compacted",
+        key,
+        agentName: str(data.agent_name),
+        messages: typeof data.messages === "number" ? data.messages : 0,
+        summarised: data.summarised === true,
       });
     } else if (type === "run.resumed") {
       const kept = Array.isArray(data.completed_nodes) ? data.completed_nodes.length : 0;

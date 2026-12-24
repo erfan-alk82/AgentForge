@@ -399,6 +399,10 @@ class RunManager:
                 },
             )
 
+        async def on_compact(messages: int, summarised: bool) -> None:
+            data = {"agent_name": agent_name, "messages": messages, "summarised": summarised}
+            await self.emit(run_id, "context.compacted", data)
+
         agent = assignment.agent
         requirements = agent.requirements if agent else ModelRequirements()
 
@@ -414,6 +418,7 @@ class RunManager:
                 params=agent.params if agent else None,
                 order=agent.fallback_provider_ids if agent else (),
                 accept=accept,
+                on_compact=on_compact,
             )
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc

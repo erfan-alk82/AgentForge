@@ -41,9 +41,9 @@ def fit(messages: list[Message], tools: list[ToolSpec], params: ModelParams) -> 
     if limit is None or estimate_tokens(messages, tools) <= limit:
         return messages
     if params.truncation == "error":
-        raise _too_long(messages, tools, limit)
+        raise too_long(messages, tools, limit)
 
-    head, groups = _split(messages)
+    head, groups = split_exchanges(messages)
     if params.truncation == "trim_tool_output":
         for group in groups[:-1]:
             group[:] = [_trim(m) for m in group]
@@ -53,11 +53,12 @@ def fit(messages: list[Message], tools: list[ToolSpec], params: ModelParams) -> 
         groups.pop(0)
     fitted = _join(head, groups)
     if estimate_tokens(fitted, tools) > limit:
-        raise _too_long(fitted, tools, limit)
+        raise too_long(fitted, tools, limit)
     return fitted
 
 
-def _split(messages: list[Message]) -> tuple[list[Message], list[list[Message]]]:
+def split_exchanges(messages: list[Message]) -> tuple[list[Message], list[list[Message]]]:
+    """The system messages and task, then the history: each reply with its tool results."""
     head: list[Message] = []
     groups: list[list[Message]] = []
     for message in messages:
@@ -82,7 +83,7 @@ def _trim(message: Message) -> Message:
     return replace(message, content=message.content[:TRIMMED_TOOL_OUTPUT_CHARS] + TRIM_NOTE)
 
 
-def _too_long(messages: list[Message], tools: list[ToolSpec], limit: int) -> ProviderError:
+def too_long(messages: list[Message], tools: list[ToolSpec], limit: int) -> ProviderError:
     return ProviderError(
         "provider_context",
         f"The conversation needs about {estimate_tokens(messages, tools):,} tokens, more than "
