@@ -6,7 +6,7 @@
 ## Context
 
 [DreamShift](https://github.com/dreamshiftdev/dreamshift) (MIT) is an app for background coding
-agents. It keeps 144 rules in `.claude/rules`, almost all of which load only when a file they name
+agents. It keeps 144 rules in `.claude/rules`, each of which loads only when a file it names
 is touched, and one skill. We reviewed them at commit `61bd9ae`. AgentForge had three short rules,
 loaded in every session, and none for tests, storage, prompts or API contracts.
 
