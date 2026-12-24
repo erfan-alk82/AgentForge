@@ -34,6 +34,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).
+- Skills are scanned before they are saved (install, update, create, edit, rollback and packages). Serious findings, such as asking agents to skip approvals, are refused until you confirm that exact content; API clients now get 409 `skill_needs_confirmation` for them (#96, ADR 0029).
 - Device runners: `agentforge runner` lets a task work in a checkout on your own computer while the server keeps models, keys and approvals (#72, ADR 0019).
 - Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).

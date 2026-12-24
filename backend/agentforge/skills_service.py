@@ -35,7 +35,8 @@ from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
 from agentforge.models import SkillRecord, SkillSourceKind, SkillSourceRecord, utcnow
 from agentforge.skill_publish import PublishResult, PublishTarget, publish_skill
-from agentforge.skill_sources import MAX_SKILL_CHARS, CatalogEntry, SourceReader, skill_warnings
+from agentforge.skill_scan import Finding, require_acknowledgement, scan_skill
+from agentforge.skill_sources import MAX_SKILL_CHARS, CatalogEntry, SourceReader
 from agentforge.storage_contract import StorageBackend
 
 CATALOG_TTL_S = 3600.0
@@ -71,6 +72,10 @@ class SkillPreview:
     license: str | None = None
     tags: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    findings: tuple[Finding, ...] = ()
+    # Of the text an install would save; sent back to acknowledge serious findings.
+    digest: str = ""
+    needs_acknowledgement: bool = False
 
 
 @dataclass(frozen=True)
@@ -316,6 +321,7 @@ class SkillService:
         meta, _ = frontmatter(fetched.text)
         _, description, body = parse_skill(fetched.text, name)
         license_id = meta.get("license") or fetched.license or await self._reader.license(source)
+        scan = scan_skill(name, description, body)
         return SkillPreview(
             source=source.id,
             name=name,
@@ -326,15 +332,23 @@ class SkillService:
             author=meta.get("author") or fetched.author,
             license=license_id,
             tags=fetched.tags,
-            warnings=tuple(skill_warnings(body)),
+            warnings=tuple(scan.warnings),
+            findings=scan.findings,
+            digest=scan.digest,
+            needs_acknowledgement=scan.needs_acknowledgement,
         )
 
     async def install(
-        self, name: str, source_id: str = ECC_SOURCE, ref: str | None = None
+        self,
+        name: str,
+        source_id: str = ECC_SOURCE,
+        ref: str | None = None,
+        acknowledged: str | None = None,
     ) -> SkillRecord:
         """Install (or update, from the same source) a skill; its id is its catalogue name.
 
         With `ref` (a tag or commit) the skill is pinned: update checks skip it.
+        Serious scan findings need `acknowledged` to be the digest of this text.
         """
         preview = await self.preview(name, source_id, ref)
         current = await self._storage.get_skills([name])
@@ -344,6 +358,8 @@ class SkillService:
                 "skill_exists",
                 f"A skill named {name} is already installed ({origin}). Remove it first.",
             )
+        scan = scan_skill(name, preview.description, preview.body)
+        require_acknowledgement(scan, acknowledged, name)
         if current:
             await self._remember(current[0])
         skill = SkillRecord(
@@ -386,12 +402,12 @@ class SkillService:
         found = await asyncio.gather(*(check(s) for s in tracked))
         return [u for u in found if u is not None]
 
-    async def update_skill(self, skill_id: str) -> SkillRecord:
+    async def update_skill(self, skill_id: str, acknowledged: str | None = None) -> SkillRecord:
         """Move a skill to its source's latest version (this also unpins it)."""
         skill = await self.get(skill_id)
         if skill.source == CUSTOM_SOURCE:
             raise AppError("custom_skill", "This is your own skill; it has no source to update.")
-        return await self.install(skill.id, skill.source)
+        return await self.install(skill.id, skill.source, acknowledged=acknowledged)
 
     # -- versions -------------------------------------------------------------------
 
@@ -403,12 +419,17 @@ class SkillService:
             for version_id, saved_at, skill in await self._storage.list_skill_versions(skill_id)
         ]
 
-    async def rollback(self, skill_id: str, version_id: int) -> SkillRecord:
+    async def rollback(
+        self, skill_id: str, version_id: int, acknowledged: str | None = None
+    ) -> SkillRecord:
         """Restore an earlier version; the current one is kept so the rollback can be undone."""
         current = await self.get(skill_id)
         version = next((v for v in await self.versions(skill_id) if v.id == version_id), None)
         if version is None:
             raise NotFoundError("skill_version_not_found", "This version is no longer kept.")
+        old = version.skill
+        scan = scan_skill(old.name, old.description, old.body)
+        require_acknowledgement(scan, acknowledged, old.name)
         await self._remember(current)
         return await self._storage.save_skill(version.skill)
 
@@ -447,15 +468,17 @@ class SkillService:
             raise NotFoundError("skill_not_found", f"Unknown skills: {', '.join(sorted(missing))}.")
         return found
 
-    async def create(self, data: SkillInput) -> SkillRecord:
+    async def create(self, data: SkillInput, acknowledged: str | None = None) -> SkillRecord:
         skill_id = slugify(data.name)
         if await self._storage.get_skills([skill_id]):
             raise ConflictError("skill_exists", "A skill with this name already exists.")
-        return await self._save(skill_id, data, installed_at=None)
+        return await self._save(skill_id, data, acknowledged, installed_at=None)
 
-    async def update(self, skill_id: str, data: SkillInput) -> SkillRecord:
+    async def update(
+        self, skill_id: str, data: SkillInput, acknowledged: str | None = None
+    ) -> SkillRecord:
         current = await self.get(skill_id)
-        return await self._save(current.id, data, installed_at=current)
+        return await self._save(current.id, data, acknowledged, installed_at=current)
 
     async def delete(self, skill_id: str) -> None:
         await self.get(skill_id)
@@ -470,10 +493,17 @@ class SkillService:
     # -- internals ------------------------------------------------------------
 
     async def _save(
-        self, skill_id: str, data: SkillInput, *, installed_at: SkillRecord | None
+        self,
+        skill_id: str,
+        data: SkillInput,
+        acknowledged: str | None,
+        *,
+        installed_at: SkillRecord | None,
     ) -> SkillRecord:
         if len(data.body) > MAX_SKILL_CHARS:
             raise AppError("skill_too_large", "Keep a skill under 100,000 characters.")
+        scan = scan_skill(data.name, data.description, data.body)
+        require_acknowledgement(scan, acknowledged, data.name)
         if installed_at is not None:
             await self._remember(installed_at)
         skill = SkillRecord(

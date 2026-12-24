@@ -23,7 +23,6 @@ from typing import Any
 
 import httpx
 
-from agentforge.agent.permissions import RISKY_COMMAND
 from agentforge.errors import AppError, NotFoundError
 from agentforge.github_service import API_VERSION, GitHubService
 from agentforge.models import SkillSourceRecord
@@ -35,8 +34,6 @@ MAX_RESPONSE_BYTES = 2_000_000
 MAX_INDEX_SKILLS = 2_000
 MAX_TAGS = 10
 REQUEST_TIMEOUT_S = 20.0
-SHELL_BLOCK = re.compile(r"```\s*(bash|sh|shell|zsh|console|powershell|pwsh|ps1|cmd|bat)\b", re.I)
-NETWORK_FETCH = re.compile(r"\b(curl|wget|Invoke-WebRequest|iwr)\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -62,24 +59,6 @@ class FetchedSkill:
     author: str | None = None
     license: str | None = None
     tags: tuple[str, ...] = ()
-
-
-def skill_warnings(body: str) -> list[str]:
-    """Plain-language notes on what a skill asks agents to do (it is never executed)."""
-    warnings = []
-    if SHELL_BLOCK.search(body):
-        warnings.append(
-            "Contains shell commands. Agents may propose running them; "
-            "each command still follows your approval settings."
-        )
-    if RISKY_COMMAND.search(body):
-        warnings.append(
-            "Mentions risky commands (such as rm -rf, force-push, sudo or piping a download "
-            "into a shell). These always ask for approval."
-        )
-    if NETWORK_FETCH.search(body):
-        warnings.append("Asks agents to download from the internet (curl, wget, …).")
-    return warnings
 
 
 class SourceReader:

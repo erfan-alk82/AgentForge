@@ -11,9 +11,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { SkillFindings } from "./SkillFindings";
 import { LoadError, LoadingState } from "./States";
 import { CopyButton } from "./ui/CopyButton";
 import { Select } from "./ui/Select";
+import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type {
@@ -70,7 +72,10 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
   const install = () =>
     void run(async () => {
       if (!preview) return;
-      await api.installPackage(preview.document, preview.package.digest);
+      const saved = await withAcknowledgement("Install anyway", (acknowledged) =>
+        api.installPackage(preview.document, preview.package.digest, acknowledged),
+      );
+      if (saved === null) return;
       setPreview(null);
       setSource("");
       await installed.reload();
@@ -267,6 +272,7 @@ function PackageReview({
       {info.skills.map((skill) => (
         <details key={skill.key} className="output">
           <summary>Skill: {skill.name}</summary>
+          {skill.findings.length > 0 && <SkillFindings findings={skill.findings} />}
           <pre className="code-block package-text">{skill.body}</pre>
         </details>
       ))}
