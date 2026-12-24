@@ -131,7 +131,7 @@ export function SkillsView() {
           className="tabs__tab"
           onClick={() => setTab("installed")}
         >
-          <Sparkles size={15} aria-hidden /> Installed <span className="count">{list.length}</span>
+          <Sparkles size={15} aria-hidden /> Installed {installed.data && <span className="count">{list.length}</span>}
         </button>
         <button
           type="button"
