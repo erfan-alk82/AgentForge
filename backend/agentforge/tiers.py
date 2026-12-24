@@ -20,3 +20,15 @@ def from_tier_down(tier: ModelTier) -> list[ModelTier]:
     """The tier and then each cheaper one."""
     ordered = list(REQUIREMENTS)
     return ordered[: ordered.index(tier) + 1][::-1]
+
+
+def above(tier: ModelTier) -> list[ModelTier]:
+    """Each tier that failed work may move up to, nearest first (ADR 0027).
+
+    Nothing is above `local`, so local work never leaves the machine by moving up,
+    and `default` names no tier at all.
+    """
+    if tier in ("default", "local"):
+        return []
+    ordered = list(REQUIREMENTS)
+    return ordered[ordered.index(tier) + 1 :]

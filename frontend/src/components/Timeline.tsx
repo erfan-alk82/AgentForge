@@ -1,4 +1,5 @@
 import {
+  ArrowUpCircle,
   Ban,
   BookMarked,
   BookPlus,
@@ -10,6 +11,7 @@ import {
   MessageSquare,
   PenLine,
   Play,
+  RotateCcw,
   Search,
   ShieldAlert,
   Shuffle,
@@ -123,6 +125,27 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
             {entry.from}: {entry.reason}.
           </p>
           {entry.message && <p className="field__hint">{entry.message}</p>}
+        </Row>
+      );
+    case "escalation":
+      return (
+        <Row
+          icon={entry.from ? ArrowUpCircle : RotateCcw}
+          tone="gate"
+          label={
+            entry.from ? (
+              <>
+                <strong>{entry.agentName}</strong> moved up from the {entry.from} tier to the {entry.tier} tier,{" "}
+                <span className="mono">{entry.model}</span>
+              </>
+            ) : (
+              <>
+                <strong>{entry.agentName}</strong> tries again on the {entry.tier} tier
+              </>
+            )
+          }
+        >
+          <p className="tl-message">{entry.reason}</p>
         </Row>
       );
     case "review":
