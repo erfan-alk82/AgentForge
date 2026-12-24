@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BookMarked, Check, Plus, Search, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { LoadingState } from "../components/States";
 import { ClearButton } from "../components/ui/ClearButton";
 import { Select } from "../components/ui/Select";
 import type { MemoryItem, MemoryKind, MemoryList, MemoryStatus, Workspace } from "../api/types";
@@ -8,6 +9,7 @@ import { MemoryCreate } from "../components/MemoryCreate";
 import { MemoryDetail } from "../components/MemoryDetail";
 import { MemoryRecall } from "../components/MemoryRecall";
 import type { Resource } from "../hooks/useResource";
+import { confirmAction } from "../lib/confirm";
 import { relativeTime } from "../lib/format";
 import { confidenceLabel, KIND_LABEL, MEMORY_KINDS, sourceLabel, STATUS_LABEL } from "../lib/memory";
 
@@ -72,6 +74,14 @@ export function MemoryView({ workspaces }: Props) {
   }, [load, query]);
 
   const decide = async (item: MemoryItem, isConfirmed: boolean) => {
+    if (!isConfirmed) {
+      const confirmed = await confirmAction({
+        message: `Discard “${item.title}”? The proposal is deleted.`,
+        confirmLabel: "Discard proposal",
+        tone: "danger",
+      });
+      if (!confirmed) return;
+    }
     try {
       if (isConfirmed) await api.updateMemory(item.id, { status: "active" });
       else await api.deleteMemory(item.id);
@@ -100,7 +110,7 @@ export function MemoryView({ workspaces }: Props) {
         )}
       </header>
 
-      {workspaces.loading && !workspaces.data && <p className="field__hint">Loading…</p>}
+      {workspaces.loading && !workspaces.data && <LoadingState label="Loading workspaces…" />}
       {workspaces.error && !workspace && (
         <p className="notice notice--error" role="alert">
           Couldn’t load workspaces: {workspaces.error}
@@ -240,7 +250,7 @@ export function MemoryView({ workspaces }: Props) {
                   {error}
                 </p>
               )}
-              {!data && !error && <p className="field__hint">Loading…</p>}
+              {!data && !error && <LoadingState label="Loading memory…" />}
               {data?.items.length === 0 && (
                 <EmptyState isFiltered={isFiltered} onCreate={() => setCreating(true)} />
               )}
