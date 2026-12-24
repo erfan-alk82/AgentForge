@@ -339,3 +339,26 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---- Long names and paths ---------------------------------------------------- */
+
+/* Names, paths and addresses without spaces wrap instead of widening the page. */
+.ws-list__name,
+.skill-row__name,
+.provider-row__name,
+.provider-row__meta > span,
+.inbox__title,
+.inbox__target,
+.inbox__meta .mono,
+.tl-item__label .mono,
+.tl-message,
+.context-chips .tag,
+.gate__decisions li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A flex child may shrink below its longest word, so the row's buttons stay in view. */
+.provider-row > div:first-child {
+  min-width: 0;
+}
