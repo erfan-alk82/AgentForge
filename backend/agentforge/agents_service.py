@@ -224,7 +224,12 @@ class AgentService:
         tier = tier or (agent.tier if agent else "default")
         if tier != "default":
             name = agent.name if agent else role
-            provider, reason, used = await self._for_tier(tier, name, default_provider_id)
+            provider, reason, used = await self._for_tier(
+                tier,
+                name,
+                default_provider_id,
+                local_only=bool(agent and agent.requirements.local_only),
+            )
             return Assignment(
                 role, agent, provider, node_id=node_id, job=job, selection=reason, tier=used
             )
@@ -264,7 +269,10 @@ class AgentService:
                     )
                     a = replace(moved, selection=f"{moved.selection}{because}")
                 except AppError:
-                    if tier == "local":
+                    # Keeping the current model must not put local-only work on a remote one.
+                    remote = not self._providers.capabilities(a.provider).local
+                    local_only = bool(a.agent and a.agent.requirements.local_only)
+                    if tier == "local" or (local_only and remote):
                         raise  # Never send work meant to stay local anywhere else.
                     note = f"No connected model meets the {tier} tier{because}"
                     a = replace(a, selection=note)
@@ -272,7 +280,7 @@ class AgentService:
         return replace(lineup, assignments=assignments)
 
     async def _for_tier(
-        self, tier: ModelTier, name: str, default_provider_id: str
+        self, tier: ModelTier, name: str, default_provider_id: str, *, local_only: bool = False
     ) -> tuple[ProviderRecord, str, ModelTier]:
         """The tier's model, or a cheaper tier's when its daily budget is used up.
 
@@ -283,7 +291,9 @@ class AgentService:
         note = ""
         for candidate in tiers.from_tier_down(tier):
             try:
-                provider, reason = await self._tier_model(candidate, name, default_provider_id)
+                provider, reason = await self._tier_model(
+                    candidate, name, default_provider_id, local_only=local_only
+                )
             except AppError:
                 if candidate == tier:
                     raise
@@ -322,8 +332,6 @@ class AgentService:
                 continue
             if provider.id in tried or used_up(provider, usage.get(provider.id, ProviderUsage())):
                 continue
-            if local_only and not self._providers.capabilities(provider).local:
-                continue
             return candidate, provider
         return None
 
@@ -332,13 +340,18 @@ class AgentService:
     ) -> tuple[ProviderRecord, str]:
         project = await self._storage.get_project(project_for_new_rows())
         mapped = project.tier_providers.get(tier) if project else None
+        # A project's mapping never overrides "local": not the tier's, not an agent's.
+        local_only = local_only or tier == "local"
+        passed_over = ""
         if mapped is not None:
             try:
                 provider = await self._providers.get(mapped)
             except NotFoundError:
                 pass  # The provider was removed; fall back to the tier's requirements.
             else:
-                return provider, f"{tier} tier: {provider.name}, set for this project"
+                if not local_only or self._providers.capabilities(provider).local:
+                    return provider, f"{tier} tier: {provider.name}, set for this project"
+                passed_over = f" {provider.name}, set for this project, isn't local."
         required = tiers.REQUIREMENTS[tier]
         if local_only:
             required = required.model_copy(update={"local_only": True})
@@ -349,7 +362,7 @@ class AgentService:
             default_provider_id,
             self._providers.capabilities,
         )
-        return chosen.provider, f"{tier} tier: {chosen.reason}"
+        return chosen.provider, f"{tier} tier: {chosen.reason}{passed_over}"
 
     async def restore(
         self, snapshots: list[RunAgent], edges: list[list[str]], delegation: bool
