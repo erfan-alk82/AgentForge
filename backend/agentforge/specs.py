@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ValidationError
 
 from agentforge import prototypes
+from agentforge.acceptance import TEST_TASK_TITLE
 from agentforge.agent.roles import extract_json
 from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
@@ -307,7 +308,7 @@ def slug(title: str) -> str:
 def tests_first(draft: SpecDraft) -> SpecDraft:
     """Put writing the acceptance tests before every implementation task."""
     first = DraftTask(
-        title="Write the acceptance tests",
+        title=TEST_TASK_TITLE,
         detail="Turn each acceptance criterion of the spec into a test. Mark each as an expected "
         "failure, so the project's checks stay green until the task that implements it "
         "removes the mark.",

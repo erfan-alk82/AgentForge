@@ -166,6 +166,23 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           </p>
         </Row>
       );
+    case "notice":
+      return (
+        <Row
+          icon={ShieldCheck}
+          label={
+            entry.model ? (
+              <>
+                <strong>{entry.agentName}</strong> reviews with <span className="mono">{entry.model}</span>
+              </>
+            ) : (
+              <strong>Acceptance tests</strong>
+            )
+          }
+        >
+          <p className="tl-message">{entry.message}</p>
+        </Row>
+      );
     case "review":
       return (
         <Row

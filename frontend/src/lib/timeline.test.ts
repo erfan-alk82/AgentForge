@@ -140,6 +140,23 @@ describe("buildTimeline", () => {
     });
   });
 
+  it("shows which model reviews and what a spec task checks", () => {
+    const entries = buildTimeline([
+      ev("review.model", {
+        agent_name: "Reviewer",
+        provider_name: "Ollama",
+        model: "llama3",
+        message: "A different model from the one that did the work.",
+      }),
+      ev("acceptance.notice", { message: "2 acceptance test file(s) are protected." }),
+    ]);
+
+    expect(entries).toMatchObject([
+      { kind: "notice", agentName: "Reviewer", model: "Ollama · llama3" },
+      { kind: "notice", model: null },
+    ]);
+  });
+
   it("reports the latest running token totals", () => {
     const events = [
       ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),

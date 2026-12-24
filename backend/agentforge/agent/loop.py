@@ -16,7 +16,7 @@ from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, p
 from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
 from agentforge.agent.permissions import approval, changed_paths, is_protected_path, refusing_rule
 from agentforge.agent.policy import ActionRecord, Oversight, describe, outcome_of
-from agentforge.agent.roles import RejectionHook
+from agentforge.agent.roles import PublishGuard, RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
@@ -104,6 +104,7 @@ class AgentLoop:
         checks: Checks | None = None,
         ladder: TierLadder | None = None,
         oversight: Oversight | None = None,
+        guard: PublishGuard | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -121,6 +122,7 @@ class AgentLoop:
         self._warnings = warnings
         self._on_rejected = on_rejected
         self._checks = checks
+        self._guard = guard
         self._ladder = ladder
         self._oversight = oversight
         self._agent_name = agent_name or agent or ""
@@ -331,10 +333,12 @@ class AgentLoop:
             # The action cannot succeed, so don't ask the user to approve it.
             record.outcome = "error"
             return await self._result(call, False, f"Error: {preview_error}")
-        if not configured and self._checks is not None and publishes(tool, call):
-            failure = await self._verify()
-            if failure is not None:
-                return await self._result(call, False, f"Not published. {failure[0]}")
+        if not configured and publishes(tool, call):
+            blocked = await self._guard() if self._guard else None
+            if blocked is None and (failure := await self._verify()) is not None:
+                blocked = failure[0]
+            if blocked is not None:
+                return await self._result(call, False, f"Not published. {blocked}")
         record.decision = gate
         if must_ask:
             record.decision = ""

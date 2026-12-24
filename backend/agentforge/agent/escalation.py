@@ -67,6 +67,11 @@ class TierLadder:
         self._tried: set[str] = set()
 
     @property
+    def record(self) -> ProviderRecord:
+        """The provider currently answering."""
+        return self._client.record
+
+    @property
     def rung(self) -> Rung:
         record = self._client.record
         return Rung(self._agent_name, self._tier, record.name, record.model)
