@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import { LoadError } from "../components/States";
 import type { Permissions } from "../api/types";
 import { AccountPanel } from "../components/AccountPanel";
+import { CommandRulesPanel } from "../components/CommandRulesPanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { ModelTiersPanel } from "../components/ModelTiersPanel";
 import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
@@ -101,6 +102,7 @@ export function SettingsView() {
       <ProductOwnerPanel />
       <ModelTiersPanel />
       <ProjectChecksPanel />
+      <CommandRulesPanel />
 
       <AccountPanel />
     </div>

@@ -34,6 +34,7 @@ from typing import Any, Protocol
 
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.loop import AgentLoop, Emit, RequestApproval, UsageMeter
+from agentforge.agent.policy import Oversight
 from agentforge.agent.roles import (
     EXECUTOR_PROMPT,
     MAX_REVISIONS,
@@ -199,6 +200,7 @@ class GraphWorkflow:
         max_parallel: int = 1,
         checkpoint: Checkpoint | None = None,
         start_usage: Usage | None = None,
+        oversight: Oversight | None = None,
         outcomes: Outcomes | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
@@ -221,6 +223,7 @@ class GraphWorkflow:
             self._meter.total = start_usage
         self._checkpoint = checkpoint
         self._outcomes = outcomes
+        self._oversight = oversight
         self._saving = asyncio.Lock()
         self._state = _RunState()
 
@@ -523,6 +526,7 @@ class GraphWorkflow:
             warnings=member.warnings,
             on_rejected=member.on_rejected,
             checks=member.checks,
+            oversight=self._oversight,
             ladder=member.ladder,
         )
         try:

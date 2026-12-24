@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, Cpu, HardDrive, MemoryStick, Plus, ShieldAle
 import { api } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
 import type { MonitoringSummary, Resources } from "../api/types";
+import { AuditPanel } from "../components/AuditPanel";
 import { BudgetsPanel } from "../components/BudgetsPanel";
 import { useResource } from "../hooks/useResource";
 import { routeHref } from "../hooks/useHashRoute";
@@ -58,6 +59,7 @@ export function MonitoringView() {
         </div>
       )}
       {summary.data && summary.data.total_runs > 0 && <SummaryPanel data={summary.data} />}
+      <AuditPanel />
       </div>
       <aside className="dash__aside" aria-label="This machine and budgets">
       {budgets.data && <BudgetsPanel data={budgets.data} />}

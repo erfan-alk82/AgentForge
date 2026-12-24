@@ -52,6 +52,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(14, "model tiers", schema.baseline),
     Migration(15, "task routing reasons", schema.baseline),
     Migration(16, "project checks", schema.baseline),
+    # 17 belongs to #85; applied versions are tracked as a set, so the gap is fine.
+    Migration(18, "command rules and action audit", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -395,6 +395,17 @@ ModelTier = Literal["default", "local", "economy", "mid", "strong"]
 AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
 
 
+class CommandRule(BaseModel):
+    """A project's rule for shell commands (ADR 0034). Only `*` is special in patterns."""
+
+    effect: Literal["allow", "deny"]
+    pattern: str = Field(min_length=1, max_length=200)
+    # Pattern for the folder the command runs in; empty: any folder.
+    directory: str = Field(default="", max_length=300)
+    # Only commands that look like they use the network. A best guess without a sandbox.
+    network: bool = False
+
+
 class ProjectRecord(BaseModel):
     id: str
     name: str
@@ -411,6 +422,7 @@ class ProjectRecord(BaseModel):
     # Work is done only when these pass; empty: no check (ADR 0026).
     test_command: str = ""
     lint_command: str = ""
+    command_rules: list[CommandRule] = Field(default_factory=list)
 
 
 class MemberRecord(BaseModel):
@@ -429,6 +441,15 @@ class AuditEntry(BaseModel):
     method: str
     path: str
     status: int
+    # Set for what an agent did in a task; empty for API requests (ADR 0034).
+    run_id: str = ""
+    agent: str = ""
+    action: str = ""
+    detail: str = ""
+    decision: str = ""
+    approved_by: str = ""
+    outcome: str = ""
+    duration_ms: int = 0
 
 
 class ProjectEvent(BaseModel):

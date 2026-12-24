@@ -6,7 +6,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,6 +22,7 @@ from agentforge.agent.loop import (
     acting_agent,
 )
 from agentforge.agent.permissions import allowed
+from agentforge.agent.policy import ActionRecord, Oversight
 from agentforge.agent.roles import READ_ONLY_ROLES, Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
@@ -33,7 +34,7 @@ from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
-from agentforge.identity import current_principal, project_for_new_rows
+from agentforge.identity import actor_name, current_principal, project_for_new_rows
 from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
@@ -42,6 +43,8 @@ from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
+    AuditEntry,
+    CommandRule,
     ModelRequirements,
     ModelTier,
     Permissions,
@@ -357,6 +360,7 @@ class RunManager:
                 max_parallel=self._settings.max_parallel_agents,
                 checkpoint=lambda state: self._storage.save_checkpoint_state(run.id, state),
                 start_usage=Usage(run.input_tokens, run.output_tokens),
+                oversight=self._oversight(run),
                 outcomes=crew.recorder,
             )
         else:
@@ -375,12 +379,37 @@ class RunManager:
                 on_rejected=member.on_rejected,
                 checks=member.checks,
                 ladder=member.ladder,
+                oversight=self._oversight(run),
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
         self._tasks[run.id] = asyncio.create_task(
             self._execute(run, worker, recalled, harvester, resume=resume)
         )
+
+    def _oversight(self, run: RunRecord) -> Oversight:
+        """The project's command rules, read as they are now, and its audit log (ADR 0034)."""
+
+        async def rules() -> list[CommandRule]:
+            project = await self._storage.get_project(run.project_id)
+            return project.command_rules if project else []
+
+        async def record(action: ActionRecord) -> None:
+            await self._storage.add_audit(
+                AuditEntry(
+                    at=utcnow(),
+                    actor_id="",
+                    actor=run.created_by or "local",
+                    project_id=run.project_id,
+                    method="",
+                    path=f"/api/v1/runs/{run.id}",
+                    status=0,
+                    run_id=run.id,
+                    **asdict(action),
+                )
+            )
+
+        return Oversight(rules, record)
 
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
         if self._memory is None:
@@ -545,7 +574,7 @@ class RunManager:
             raise ConflictError("approval_not_pending", "Approval is no longer pending.")
         status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
         await self._storage.decide_approval(approval_id, status)
-        future.set_result(Decision(approved=approve, reason=reason))
+        future.set_result(Decision(approved=approve, reason=reason, by=actor_name() or "local"))
         return approval.model_copy(update={"status": status, "decided_at": utcnow()})
 
     async def _check_may_approve(self, run_id: str) -> None:

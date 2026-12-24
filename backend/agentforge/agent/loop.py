@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import platform
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
@@ -12,7 +14,8 @@ from typing import Any
 
 from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
 from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
-from agentforge.agent.permissions import changed_paths, is_protected_path, needs_approval
+from agentforge.agent.permissions import approval, changed_paths, is_protected_path, refusing_rule
+from agentforge.agent.policy import ActionRecord, Oversight, describe, outcome_of
 from agentforge.agent.roles import RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
@@ -33,6 +36,7 @@ MAX_TOOL_NUDGES = 2
 class Decision:
     approved: bool
     reason: str | None = None
+    by: str = ""
 
 
 RequestApproval = Callable[[ToolCall], Awaitable[Decision]]
@@ -99,6 +103,7 @@ class AgentLoop:
         on_rejected: RejectionHook | None = None,
         checks: Checks | None = None,
         ladder: TierLadder | None = None,
+        oversight: Oversight | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -117,6 +122,8 @@ class AgentLoop:
         self._on_rejected = on_rejected
         self._checks = checks
         self._ladder = ladder
+        self._oversight = oversight
+        self._agent_name = agent_name or agent or ""
         # Something that needs approval ran since the checks last passed.
         self._changed = False
 
@@ -240,27 +247,55 @@ class AgentLoop:
 
     async def _handle_call(self, call: ToolCall, check: Tool | None = None) -> str:
         """Carry out one call. `check` is set for the project's checks themselves."""
+        record = ActionRecord(call.name, describe(call.name, call.arguments), self._agent_name)
         tool = check or self._tools.get(call.name)
+        try:
+            return await self._carry_out(tool, call, check is not None, record)
+        except asyncio.CancelledError:
+            record.outcome = "cancelled"
+            raise
+        finally:
+            # Every action is recorded, however it ended; reading is not an action.
+            if self._oversight is not None and tool is not None and tool.requires_approval:
+                try:
+                    await self._oversight.record(record)
+                except Exception:  # the action already happened; don't fail the task over it
+                    logger.exception("Could not record %s in the audit log", call.name)
+
+    async def _carry_out(
+        self, tool: Tool | None, call: ToolCall, configured: bool, record: ActionRecord
+    ) -> str:
         preview, preview_error = await self._preview(tool, call)
         decisions = await self._decisions_about(tool, call)
+        rules, unread = [], False
+        if self._oversight is not None and tool is not None and tool.requires_approval:
+            try:
+                rules = await self._oversight.rules()
+            except Exception:  # fail closed: without the rules, a person decides
+                logger.exception("Could not read the command rules")
+                unread = True
+        root = self._workspace.root
+        denied = refusing_rule(tool, call.arguments, root, rules) if tool else None
+        gate = "auto"
+        if tool is not None:
+            gate = approval(
+                tool,
+                call.arguments,
+                self._permissions,
+                root,
+                configured=configured,
+                rules=rules,
+            )
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
-        must_ask = (
-            bool(
-                tool
-                and needs_approval(
-                    tool,
-                    call.arguments,
-                    self._permissions,
-                    self._workspace.root,
-                    configured=check is not None,
-                )
-            )
+        must_ask = denied is None and (
+            gate == "ask"
+            or (unread and tool is not None and tool.name == "run_command")
             or bool(decisions)
             or (
                 tool is not None
                 and tool.name in FILE_CHANGE_TOOLS
-                and is_protected_path(self._workspace.root, call.arguments.get("path"))
+                and is_protected_path(root, call.arguments.get("path"))
             )
         )
         warnings = await self._warnings_about(tool, call) if must_ask and not preview_error else []
@@ -271,8 +306,10 @@ class AgentLoop:
                 "tool": call.name,
                 "arguments": call.arguments,
                 "requires_approval": must_ask,
-                # Allowed by the task's permissions without asking.
-                "auto_approved": bool(tool and tool.requires_approval and not must_ask),
+                # Allowed by the task's permissions or a project rule without asking.
+                "auto_approved": bool(
+                    tool and tool.requires_approval and not must_ask and denied is None
+                ),
                 "preview": preview,
                 **({"decisions": decisions} if decisions else {}),
                 **({"warnings": warnings} if warnings else {}),
@@ -283,15 +320,27 @@ class AgentLoop:
             return await self._result(
                 call, False, f"Tool '{call.name}' is not available. Available: {available}."
             )
+        if denied is not None:
+            record.decision = "denied"
+            return await self._result(
+                call,
+                False,
+                f"Refused: this project's rules forbid commands matching '{denied.pattern}'.",
+            )
         if preview_error is not None:
             # The action cannot succeed, so don't ask the user to approve it.
+            record.outcome = "error"
             return await self._result(call, False, f"Error: {preview_error}")
-        if check is None and self._checks is not None and publishes(tool, call):
+        if not configured and self._checks is not None and publishes(tool, call):
             failure = await self._verify()
             if failure is not None:
                 return await self._result(call, False, f"Not published. {failure[0]}")
+        record.decision = gate
         if must_ask:
+            record.decision = ""
             decision = await self._request_approval(call)
+            record.decision = "approved" if decision.approved else "rejected"
+            record.approved_by = decision.by
             if not decision.approved:
                 reason = f" Reason: {decision.reason}" if decision.reason else ""
                 output = await self._result(
@@ -300,7 +349,7 @@ class AgentLoop:
                 if self._on_rejected is not None and decision.reason and decision.reason.strip():
                     await self._on_rejected(call, decision.reason.strip())
                 return output
-        return await self._invoke(tool, call, _decisions_note(call, decisions))
+        return await self._invoke(tool, call, record, _decisions_note(call, decisions))
 
     async def _decisions_about(self, tool: Tool | None, call: ToolCall) -> list[dict[str, str]]:
         if self._decisions is None:
@@ -337,16 +386,23 @@ class AgentLoop:
         except OSError as exc:
             return None, exc.strerror or str(exc)
 
-    async def _invoke(self, tool: Tool, call: ToolCall, note: str = "") -> str:
+    async def _invoke(
+        self, tool: Tool, call: ToolCall, record: ActionRecord, note: str = ""
+    ) -> str:
+        started = time.monotonic()
+        record.outcome = "error"
         try:
-            output = await tool.handler(self._workspace, call.arguments) + note
+            output = await tool.handler(self._workspace, call.arguments)
         except WorkspaceError as exc:
             return await self._result(call, False, f"Error: {exc}")
         except OSError as exc:
             return await self._result(call, False, f"Error: {exc.strerror or exc}")
+        finally:
+            record.duration_ms = round((time.monotonic() - started) * 1000)
+        record.outcome = outcome_of(call.name, True, output)
         if tool.requires_approval:
             self._changed = True
-        return await self._result(call, True, output)
+        return await self._result(call, True, output + note)
 
     async def _result(
         self, call: ToolCall, ok: bool, output: str, *, rejected: bool = False
