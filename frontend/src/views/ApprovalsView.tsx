@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ExternalLink, ShieldAlert, ShieldCheck, X, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import { LoadError, LoadingState } from "../components/States";
+import { LoadError, LoadingState, StaleNotice } from "../components/States";
 import { confirmAction } from "../lib/confirm";
 import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
@@ -156,6 +156,7 @@ export function ApprovalsView() {
         <LoadError message={`Couldn’t load approvals. ${inbox.error}`} onRetry={inbox.reload} />
       )}
       {inbox.loading && !inbox.data && <LoadingState label="Loading approvals…" />}
+      {inbox.error && inbox.data && <StaleNotice onRetry={inbox.reload} />}
 
       <div aria-live="polite">
         {message && (

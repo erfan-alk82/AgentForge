@@ -1,25 +1,37 @@
 import { useEffect, useRef } from "react";
+import { openEventSource } from "./eventSource";
 
-type Listener = (kind: string) => void;
+/** `null` means "anything may have changed": the stream was away for a while. */
+type Listener = (kind: string | null) => void;
 
 const listeners = new Set<Listener>();
-let source: EventSource | null = null;
+let close: (() => void) | null = null;
 
 /** One stream for the whole app: browsers allow only a few connections per server. */
 function subscribe(listener: Listener): () => void {
   listeners.add(listener);
-  if (!source && typeof EventSource !== "undefined") {
-    source = new EventSource("/api/v1/events");
-    source.addEventListener("project", (message) => {
-      const { kind } = JSON.parse((message as MessageEvent<string>).data) as { kind: string };
-      listeners.forEach((each) => each(kind));
+  if (!close && typeof EventSource !== "undefined") {
+    let wasLost = false;
+    close = openEventSource("/api/v1/events", (source) => {
+      source.addEventListener("project", (message) => {
+        const { kind } = JSON.parse((message as MessageEvent<string>).data) as { kind: string };
+        listeners.forEach((each) => each(kind));
+      });
+      source.addEventListener("error", () => {
+        wasLost = true;
+      });
+      source.addEventListener("open", () => {
+        if (!wasLost) return;
+        wasLost = false;
+        listeners.forEach((each) => each(null));
+      });
     });
   }
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {
-      source?.close();
-      source = null;
+      close?.();
+      close = null;
     }
   };
 }
@@ -33,7 +45,7 @@ export function useProjectEvents(prefixes: readonly string[], reload: () => unkn
   useEffect(
     () =>
       subscribe((kind) => {
-        if (latest.current.prefixes.some((prefix) => kind.startsWith(prefix))) {
+        if (kind === null || latest.current.prefixes.some((prefix) => kind.startsWith(prefix))) {
           void latest.current.reload();
         }
       }),

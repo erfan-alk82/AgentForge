@@ -28,6 +28,7 @@ import { agentStates } from "../lib/agents";
 import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
+import { LoadError } from "../components/States";
 import { firstLine, formatTokens, STATUS_LABEL } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
 
@@ -44,6 +45,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCancelling, setCancelling] = useState(false);
   const [isResuming, setResuming] = useState(false);
+  // Bumped to read the task again after a failed load.
+  const [attempt, setAttempt] = useState(0);
   // Bumped after a resume, to follow the run's live events again.
   const [stream, setStream] = useState(0);
   const { events, state } = useRunEvents(runId, stream);
@@ -56,12 +59,16 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     let isCurrent = true;
     api
       .getRun(runId)
-      .then((next) => isCurrent && setRun(next))
+      .then((next) => {
+        if (!isCurrent) return;
+        setRun(next);
+        setLoadError(null);
+      })
       .catch((err: unknown) => isCurrent && setLoadError(errorMessage(err)));
     return () => {
       isCurrent = false;
     };
-  }, [runId, lastEvent?.seq]);
+  }, [runId, lastEvent?.seq, attempt]);
 
   const status = run?.status;
   useEffect(() => {
@@ -71,9 +78,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   if (loadError && !run) {
     return (
       <div className="page">
-        <div className="notice notice--error" role="alert">
-          <AlertCircle size={16} aria-hidden /> {loadError}
-        </div>
+        <LoadError message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       </div>
     );
   }
