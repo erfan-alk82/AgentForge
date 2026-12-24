@@ -8,6 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 ### Changed
 
+- A page that fails to draw no longer blanks the app, lost connections and event streams recover by themselves, stale data is marked, and long names wrap. A task can no longer be started twice with Ctrl+Enter, and removing a deny rule asks first.
 - Documentation: a user guide, API, Rust and contributor guides, and tested example workflows
   and skills; outdated statements about the repository layout and LangGraph are corrected (#26).
 - Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
