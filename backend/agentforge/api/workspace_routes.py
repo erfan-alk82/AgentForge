@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
 from agentforge import projectmem
@@ -13,6 +13,7 @@ from agentforge.api.schemas import RunOut, WorkspaceName, WorkspaceOut
 from agentforge.errors import AppError
 from agentforge.github_service import GitHubError, check_repo
 from agentforge.services import Services, get_services
+from agentforge.skill_suggestions import dismiss_suggestion, suggest_skills
 
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
@@ -84,6 +85,18 @@ class ProjectMemoryOut(BaseModel):
     available: bool = Field(description="projectmem is installed in the backend.")
     initialized: bool = Field(description="The workspace has a .projectmem folder.")
     summary: str | None = Field(description="Contents of .projectmem/summary.md, if any.")
+
+
+class SuggestionOut(BaseModel):
+    source: str
+    name: str
+    description: str
+    reason: str = Field(description="What in the workspace made this skill fit.")
+
+
+class DismissIn(BaseModel):
+    source: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=81)
 
 
 class CloneIn(BaseModel):
@@ -174,6 +187,28 @@ async def workspace_project_memory(workspace_id: str, services: ServicesDep) -> 
 async def init_project_memory(workspace_id: str, services: ServicesDep) -> ProjectMemoryOut:
     root, _ = await _root(services, workspace_id)
     return ProjectMemoryOut(**vars(await projectmem.initialize(root)))
+
+
+@router.get(
+    "/api/v1/workspaces/{workspace_id}/skill-suggestions", response_model=list[SuggestionOut]
+)
+async def skill_suggestions(workspace_id: str, services: ServicesDep) -> list[SuggestionOut]:
+    record = await services.workspaces.get(workspace_id)
+    try:
+        root = await services.workspaces.resolve_path(record.path)
+    except AppError:
+        return []  # the folder is gone or no longer allowed; the overview says so
+    found = await suggest_skills(services.storage, services.skills, record.id, root)
+    return [SuggestionOut(**vars(s)) for s in found]
+
+
+@router.post("/api/v1/workspaces/{workspace_id}/skill-suggestions/dismiss", status_code=204)
+async def dismiss_skill_suggestion(
+    workspace_id: str, body: DismissIn, services: ServicesDep
+) -> Response:
+    record = await services.workspaces.get(workspace_id)
+    await dismiss_suggestion(services.storage, record.id, body.source, body.name)
+    return Response(status_code=204)
 
 
 @router.post("/api/v1/workspaces/clone", response_model=WorkspaceOut, status_code=201)
