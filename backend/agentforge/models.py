@@ -522,6 +522,8 @@ class TaskRecord(BaseModel):
     tier: ModelTier = "default"
     # Why it has that tier.
     tier_reason: str = ""
+    # What kind of change it was planned as (routing.py), for routing telemetry.
+    kind: str = ""
     runner_id: str | None = None
     run_id: str | None = None
     pr_url: str = ""
@@ -532,3 +534,29 @@ class TaskRecord(BaseModel):
     updated_at: datetime
     project_id: str = "default"
     created_by: str | None = None
+
+
+class RoutingRecord(BaseModel):
+    """What one run used on one tier's model, and how it ended (ADR 0032)."""
+
+    run_id: str
+    # The task's kind (routing.py); empty for a run that isn't a planned task.
+    kind: str = ""
+    tier: ModelTier
+    provider_id: str
+    provider_name: str
+    model: str
+    # An agent that changes things; planners and reviewers only add cost.
+    worker: bool
+    input_tokens: int = 0
+    output_tokens: int = 0
+    # USD; None when the model's prices are unknown.
+    cost: float | None = None
+    # Tries at finishing on this model: failed checks, plus the one that passed.
+    attempts: int = 0
+    passed: bool
+    # Whether the project's checks ran on the work.
+    checked: bool
+    run_completed: bool
+    created_at: datetime
+    project_id: str = "default"

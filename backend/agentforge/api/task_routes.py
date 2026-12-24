@@ -139,5 +139,5 @@ async def run_task(services: Services, task: TaskRecord) -> TaskRecord:
         team=team,
         runner_id=task.runner_id,
     )
-    run = await start_run(body, services, tier=task.tier, why=task.tier_reason)
+    run = await start_run(body, services, tier=task.tier, why=task.tier_reason, kind=task.kind)
     return await services.tracker.save(task, status="in_progress", run_id=run.id)

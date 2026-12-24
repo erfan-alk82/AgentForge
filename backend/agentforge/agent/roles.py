@@ -87,6 +87,8 @@ class Member:
     checks: Checks | None = None
     # Set for an agent on a model tier; `provider` is then this same object (ADR 0027).
     ladder: TierLadder | None = None
+    # Told whether the project's checks passed on this member's work (telemetry.py).
+    on_check: Callable[[bool], None] | None = None
 
     def tools_for(self, role: str) -> tuple[Tool, ...]:
         if role in READ_ONLY_ROLES:

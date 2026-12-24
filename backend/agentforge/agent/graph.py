@@ -524,6 +524,7 @@ class GraphWorkflow:
             on_rejected=member.on_rejected,
             checks=member.checks,
             ladder=member.ladder,
+            on_check=member.on_check,
         )
         try:
             return await loop.run(brief)

@@ -67,6 +67,14 @@ class TierLadder:
         self._tried: set[str] = set()
 
     @property
+    def record(self) -> ProviderRecord:
+        return self._client.record
+
+    @property
+    def tier(self) -> ModelTier:
+        return self._tier
+
+    @property
     def rung(self) -> Rung:
         record = self._client.record
         return Rung(self._agent_name, self._tier, record.name, record.model)
