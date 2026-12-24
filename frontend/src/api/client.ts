@@ -63,6 +63,7 @@ import type {
   SkillPreview,
   SkillSource,
   SkillSourceInput,
+  SkillSuggestion,
   SkillUpdate,
   SkillVersion,
   PublishInput,
@@ -308,6 +309,15 @@ export const api = {
     ),
   publishSkill: (id: string, input: PublishInput) =>
     request<PublishResult>(`/api/v1/skills/${encodeURIComponent(id)}/publish`, json("POST", input)),
+  skillSuggestions: (workspaceId: string) =>
+    request<SkillSuggestion[]>(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/skill-suggestions`,
+    ),
+  dismissSkillSuggestion: (workspaceId: string, source: string, name: string) =>
+    request<void>(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/skill-suggestions/dismiss`,
+      json("POST", { source, name }),
+    ),
   listSkillSources: () => request<SkillSource[]>("/api/v1/skills/sources"),
   addSkillSource: (input: SkillSourceInput) =>
     request<SkillSource>("/api/v1/skills/sources", json("POST", input)),

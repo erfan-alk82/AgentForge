@@ -25,6 +25,7 @@ import { Drawer } from "./Drawer";
 import { CopyButton } from "./ui/CopyButton";
 import { ClearButton } from "./ui/ClearButton";
 import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
+import { SkillSuggestions } from "./SkillSuggestions";
 
 type Tab = "overview" | "files" | "tasks" | "memory";
 const TOP_TYPES = 6;
@@ -59,6 +60,8 @@ export function WorkspaceDetail({ workspace }: Props) {
           <Play size={15} aria-hidden /> New task here
         </a>
       </header>
+
+      <SkillSuggestions workspaceId={workspace.id} />
 
       <div className="tabs" role="tablist" aria-label={`${workspace.name} details`}>
         {tabs.map((t) => (

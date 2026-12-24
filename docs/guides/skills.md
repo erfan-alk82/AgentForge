@@ -51,6 +51,21 @@ Search matches every word against the name, description, author and tags. Filter
 or tag, and sort by name, **recently updated** or **most popular**. Only registries report
 dates and popularity; GitHub and folder sources don't, so their skills follow by name.
 
+## Suggestions for a workspace
+
+Opening a workspace suggests skills that fit its stack, each with the reason, for example
+"frontend/package.json depends on react". **Review** opens the same preview and security scan
+as the marketplace, and nothing is installed until you press **Install** there (with user
+accounts, installing needs an administrator). **Dismiss** hides a suggestion for that
+workspace (project owners). Installed skills are not suggested, and nothing is shown when
+nothing fits.
+
+The stack is read from `package.json`, `tsconfig.json`, `pyproject.toml`, `requirements.txt`,
+`Cargo.toml`, `go.mod`, `pom.xml`, `build.gradle(.kts)`, `composer.json`, `Gemfile`,
+`Dockerfile` and Compose files, in the workspace and its immediate subfolders. No project code
+or package manager is run. Matching uses the names and tags of skills listed by your sources;
+nothing from the workspace is sent to them.
+
 ## Before you install
 
 Opening a skill shows its full text, source, author, licence and version, and what the

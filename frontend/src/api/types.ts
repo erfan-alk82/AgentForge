@@ -568,6 +568,14 @@ export interface SkillFinding {
   skill?: string;
 }
 
+export interface SkillSuggestion {
+  source: string;
+  name: string;
+  description: string;
+  /** What in the workspace made this skill fit. */
+  reason: string;
+}
+
 export interface SkillPreview {
   source: string;
   name: string;
