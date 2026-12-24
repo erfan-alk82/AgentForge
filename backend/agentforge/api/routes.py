@@ -48,7 +48,7 @@ from agentforge.context import build_context, load_context_runs
 from agentforge.errors import AppError, ConflictError
 from agentforge.identity import current_scope, project_for_new_rows, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
-from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode
+from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode, SpecRecord
 from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
 from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
@@ -135,9 +135,18 @@ async def create_run(body: RunCreate, services: ServicesDep) -> RunOut:
 
 
 async def start_run(
-    body: RunCreate, services: Services, *, tier: ModelTier = "default", why: str = ""
+    body: RunCreate,
+    services: Services,
+    *,
+    tier: ModelTier = "default",
+    why: str = "",
+    spec: SpecRecord | None = None,
+    writes_tests: bool = False,
 ) -> RunOut:
-    """Start a task. A tracked task asks a model tier of its executors, and says why."""
+    """Start a task. A tracked task asks a model tier of its executors, and says why.
+
+    A task for an approved spec is held to its acceptance tests and diff (ADR 0033).
+    """
     parent = await services.runs.get(body.parent_run_id) if body.parent_run_id else None
     if parent is not None and not parent.status.is_terminal:
         raise ConflictError("parent_active", "Wait for the run to finish before continuing it.")
@@ -201,6 +210,8 @@ async def start_run(
         files=files,
         permissions=permissions,
         runner_id=device.id if device else None,
+        spec=spec,
+        writes_tests=writes_tests,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
