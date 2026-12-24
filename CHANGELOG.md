@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+
+- Documentation: a user guide, API, Rust and contributor guides, and tested example workflows
+  and skills; outdated statements about the repository layout and LangGraph are corrected (#26).
 - Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
 - Settings is grouped into New tasks, Project and Account. Project forms use the app's own dropdowns and save only when something changed.
 - Releasing a held task, removing a project member, discarding a prototype and discarding a proposed memory now ask first.

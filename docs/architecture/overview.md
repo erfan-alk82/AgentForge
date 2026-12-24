@@ -17,7 +17,7 @@ Python FastAPI application
         |
         +-- Application services
         |
-        +-- LangGraph orchestration
+        +-- Workflow orchestration (plain Python)
         |       |
         |       +-- Supervisor / Planner
         |       +-- Specialized agents
@@ -57,7 +57,7 @@ Next.js is not required initially because the dashboard is a local application a
 Python owns application-level behavior:
 
 - FastAPI endpoints and request validation.
-- LangGraph workflows and agent coordination.
+- Workflow graphs and agent coordination ([workflows](workflows.md)).
 - Provider adapters and asynchronous network I/O.
 - Configuration and plugin discovery.
 - Tool policy checks and approval orchestration.

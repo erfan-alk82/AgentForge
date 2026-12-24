@@ -12,21 +12,39 @@ Thanks for considering a contribution. AgentForge is intended to be modular, tes
 ## Development areas
 
 - `frontend/`: React + TypeScript + Vite.
-- `src/agentforge/`: Python API, orchestration, provider adapters, and application services.
-- `rust/`: Rust library for measured performance-sensitive functionality.
+- `backend/agentforge/`: Python API, orchestration, provider adapters, and application services.
+- `rust/agentforge-core/`: optional Rust library for measured performance-sensitive work.
 - `docs/`: architecture decisions, guides, and user documentation.
-- `tests/`: automated tests.
+- `backend/tests/`: Python tests. Frontend tests sit next to their components in `frontend/src/`.
+- `examples/`: workflows and skills, installed by a test.
+
+See [provider adapters and tools](docs/guides/adapters-and-tools.md) before adding either.
 
 ## Development setup
 
-The exact commands may change during the bootstrap milestone. The intended toolchains are:
+You need Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 22+ and Git. A Rust
+toolchain is only needed for the [Rust engine](docs/guides/rust-acceleration.md), and Ollama or
+another model server only to try agents by hand. [Installing](docs/guides/installation.md)
+explains how to run both halves.
 
-- Python 3.12+
-- Node.js LTS
-- Rust stable + Cargo (only when working on Rust components)
-- Ollama for local-model integration tests
+The checks CI runs, in `backend/`:
 
-Use isolated Python environments. Do not install project dependencies globally.
+```sh
+uv sync
+uv run ruff format --check .
+uv run ruff check .
+uv run pytest
+```
+
+and in `frontend/`:
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+uv manages the Python environment; do not install project dependencies globally.
 
 ## Contribution workflow
 

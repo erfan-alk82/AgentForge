@@ -1,0 +1,56 @@
+{
+  "format": "agentforge-package/v1",
+  "name": "bug-fix",
+  "version": "1.0.0",
+  "description": "Reproduce a bug, fix it with a test, then review the change.",
+  "license": "MIT",
+  "changelog": [{ "version": "1.0.0", "notes": "First release." }],
+  "agents": [
+    {
+      "key": "investigator",
+      "name": "Bug Investigator",
+      "role": "planner",
+      "instructions": "Find where the reported behaviour comes from before proposing steps. Make the first step a way to reproduce it.",
+      "tools": ["list_directory", "read_file", "find_files", "search_files"]
+    },
+    {
+      "key": "fixer",
+      "name": "Bug Fixer",
+      "role": "executor",
+      "instructions": "Make the smallest change that fixes the cause. Add a test that fails without it, and run the tests.",
+      "tools": ["list_directory", "read_file", "find_files", "search_files", "write_file", "edit_file", "run_command"],
+      "skills": ["regression-test"]
+    },
+    {
+      "key": "checker",
+      "name": "Fix Reviewer",
+      "role": "reviewer",
+      "instructions": "Read the changed files. Report a defect only if the cause is not fixed, a test is missing, or something else broke.",
+      "tools": ["list_directory", "read_file", "find_files", "search_files"]
+    }
+  ],
+  "skills": [
+    {
+      "key": "regression-test",
+      "name": "Regression test",
+      "description": "Prove a bug with a failing test before fixing it.",
+      "body": "1. Write a test that shows the bug.\n2. Run it and confirm it fails for that reason.\n3. Fix the code.\n4. Run it again, then run the whole suite."
+    }
+  ],
+  "workflows": [
+    {
+      "key": "bug-fix",
+      "name": "Bug fix",
+      "description": "Investigate, fix, review.",
+      "nodes": [
+        { "id": "investigate", "agent": "investigator", "job": "Locate the cause and plan the fix." },
+        { "id": "fix", "agent": "fixer", "job": "Carry out the plan and verify it." },
+        { "id": "review", "agent": "checker", "job": "Check the fix and its test." }
+      ],
+      "edges": [
+        { "source": "investigate", "target": "fix" },
+        { "source": "fix", "target": "review" }
+      ]
+    }
+  ]
+}

@@ -18,7 +18,7 @@
 
 AgentForge is designed to coordinate multiple AI agents, model providers, tools, and workflows through one extensible system. It prioritizes local execution while allowing optional cloud providers.
 
-> **Project status:** Early design / documentation baseline. Features described in the roadmap are planned unless explicitly marked implemented. Do not treat this repository as production-ready yet.
+> **Project status:** v0.1 preview, under active development. [What works today](#what-works-today-v01-preview) is listed below; roadmap items are planned unless marked done. Do not treat it as production-ready yet.
 
 ## Goals
 
@@ -35,7 +35,7 @@ AgentForge is designed to coordinate multiple AI agents, model providers, tools,
 | ---------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | Web UI           | React + TypeScript + Vite                              | Dashboard, task view, agent activity                   |
 | HTTP API         | Python + FastAPI                                       | Public API, configuration, integration endpoints       |
-| Orchestration    | Python + LangGraph                                     | Planning, workflow state, agent coordination           |
+| Orchestration    | Python                                                 | Planning, workflow state, agent coordination           |
 | Model gateway    | Python provider adapters; optional LiteLLM integration | Unified model calls, retries, provider routing         |
 | Performance core | Rust library, exposed to Python with PyO3/maturin      | Only measured CPU-bound components                     |
 | Persistence      | SQLite initially                                       | Local configuration, runs, checkpoints, audit metadata |
@@ -162,6 +162,8 @@ cd frontend && npm test && npm run build
 
 See:
 
+- [All documentation](docs/README.md), starting with the [user guide](docs/guides/user-guide.md)
+- [Examples](examples/README.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Security model](docs/architecture/security-model.md)
 - [Roadmap](ROADMAP.md)
