@@ -121,9 +121,7 @@ TASKS: tuple[Task, ...] = (
             "shop/__init__.py": "",
             "shop/prices.py": "def calc(prices):\n    return sum(prices)\n",
             "shop/cart.py": (
-                "from shop.prices import calc\n\n\n"
-                "def checkout(cart):\n"
-                "    return calc(cart)\n"
+                "from shop.prices import calc\n\n\ndef checkout(cart):\n    return calc(cart)\n"
             ),
         },
         script=(
