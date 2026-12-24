@@ -21,10 +21,14 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - The product owner routes each task to a model tier by the files it touches, and says why (#82, ADR 0025).
 - Model tiers: agents and tasks ask for `local`, `economy`, `mid` or `strong`, and each project chooses which model serves them (#81, ADR 0024).
 - Atomic task claims with a lease, so two devices never start the same task (#80).
+- Escalation on failed verification: an agent on a model tier that fails the project's checks
+  twice is retried on the next tier up, and the timeline says why (#84). Local work never
+  leaves the machine, and a `local` tier agent's fallbacks are now limited to local models.
 - A project task tracker with dependencies and a ready queue (#79, ADR 0023).
 - Owner sign-off before work starts on a spec; editing the spec reopens it (#78).
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).
 - Optional throwaway prototype on its own branch; your reaction feeds the spec and the branch is discarded (#76).
+- A long run no longer overflows the model's context window or forgets its task: without a limit of its own, an agent's limit follows the window when it is known, older history is summarized (the task, the specification and the latest step are kept) and the timeline says so. `Summarize older history` can also be chosen with your own limit (#88, ADR 0028).
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).

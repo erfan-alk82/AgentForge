@@ -113,6 +113,33 @@ describe("buildTimeline", () => {
     });
   });
 
+  it("shows why work was retried and moved to a higher tier", () => {
+    const rung = { agent_name: "Coder", provider_name: "Ollama", model: "llama3", reason: "The test command failed" };
+
+    const entries = buildTimeline([
+      ev("escalation.retry", { ...rung, tier: "economy" }),
+      ev("model.escalated", { ...rung, tier: "mid", from_tier: "economy" }),
+    ]);
+
+    expect(entries).toMatchObject([
+      { kind: "escalation", tier: "economy", from: null, reason: "The test command failed" },
+      { kind: "escalation", tier: "mid", from: "economy", model: "Ollama · llama3" },
+    ]);
+  });
+
+  it("says when older history was compacted", () => {
+    const [entry] = buildTimeline([
+      ev("context.compacted", { agent_name: "Agent", messages: 6, summarised: true }),
+    ]);
+
+    expect(entry).toMatchObject({
+      kind: "compacted",
+      agentName: "Agent",
+      messages: 6,
+      summarised: true,
+    });
+  });
+
   it("reports the latest running token totals", () => {
     const events = [
       ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),

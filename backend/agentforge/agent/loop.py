@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
+from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
 from agentforge.agent.permissions import changed_paths, is_protected_path, needs_approval
 from agentforge.agent.roles import RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
@@ -97,6 +98,7 @@ class AgentLoop:
         warnings: WarningLookup | None = None,
         on_rejected: RejectionHook | None = None,
         checks: Checks | None = None,
+        ladder: TierLadder | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -114,6 +116,7 @@ class AgentLoop:
         self._warnings = warnings
         self._on_rejected = on_rejected
         self._checks = checks
+        self._ladder = ladder
         # Something that needs approval ran since the checks last passed.
         self._changed = False
 
@@ -140,6 +143,7 @@ class AgentLoop:
         specs = [tool.spec for tool in self._tools.values()]
         nudges = 0
         fix_rounds = 0
+        tier_failures = 0  # checks that ran and failed on the model in use
         for step in range(1, self._max_steps + 1):
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
@@ -160,10 +164,14 @@ class AgentLoop:
                     continue
                 failure = await self._verify() if self._changed else None
                 if failure is not None:
-                    if fix_rounds >= MAX_FIX_ROUNDS:
-                        raise VerificationError(failure)
+                    reason, ran = failure
                     fix_rounds += 1
-                    messages.append(Message(role="user", content=_fix_request(failure)))
+                    tier_failures += ran
+                    if ran and await self._move_up(reason, tier_failures, fix_rounds):
+                        fix_rounds = tier_failures = 0
+                    elif fix_rounds > MAX_FIX_ROUNDS:
+                        raise VerificationError(reason)
+                    messages.append(Message(role="user", content=_fix_request(reason)))
                     continue
                 return turn.text or "(The agent finished without a summary.)"
             for call in calls:
@@ -171,8 +179,33 @@ class AgentLoop:
                 messages.append(Message(role="tool", content=output, tool_call_id=call.id))
         raise StepLimitError(f"Stopped after reaching the limit of {self._max_steps} steps.")
 
-    async def _verify(self) -> str | None:
-        """Run the project's checks; the first failure with its output, or None."""
+    async def _move_up(self, failure: str, tier_failures: int, fix_rounds: int) -> bool:
+        """Move to the next tier after repeated failures, saying why (ADR 0027)."""
+        if self._ladder is None:
+            return False
+        before = self._ladder.rung
+        why = failure.splitlines()[0].rstrip(":")
+        if tier_failures >= FAILURES_PER_TIER:
+            after = await self._ladder.climb()
+            if after is not None:
+                await self._emit(
+                    "model.escalated",
+                    {
+                        **after.data(),
+                        "from_tier": before.tier,
+                        "from_provider": before.provider_name,
+                        "reason": f"Failed verification {tier_failures} times. {why}",
+                    },
+                )
+                return True
+        if fix_rounds <= MAX_FIX_ROUNDS:
+            await self._emit("escalation.retry", {**before.data(), "reason": why})
+        return False
+
+    async def _verify(self) -> tuple[str, bool] | None:
+        """Run the project's checks. None when they pass, else the first failure with its
+        output, and whether the command ran (a refused one says nothing about the work).
+        """
         if self._checks is None:
             return None
         for label, command in self._checks.commands:
@@ -184,7 +217,8 @@ class AgentLoop:
                 {"check": label, "command": command, "passed": passed},
             )
             if not passed:
-                return f"The {label} command `{command}` failed:\n{output}"
+                ran = output.startswith(("Exit code: ", "Command timed out"))
+                return f"The {label} command `{command}` failed:\n{output}", ran
         self._changed = False
         return None
 
@@ -255,7 +289,7 @@ class AgentLoop:
         if check is None and self._checks is not None and publishes(tool, call):
             failure = await self._verify()
             if failure is not None:
-                return await self._result(call, False, f"Not published. {failure}")
+                return await self._result(call, False, f"Not published. {failure[0]}")
         if must_ask:
             decision = await self._request_approval(call)
             if not decision.approved:

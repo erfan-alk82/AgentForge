@@ -72,6 +72,8 @@ class Assignment:
     job: str = ""
     # Why the provider was picked, when it came from the agent's requirements.
     selection: str | None = None
+    # The tier whose model this is; "default" means the agent's own model.
+    tier: ModelTier = "default"
 
     @property
     def key(self) -> str:
@@ -88,6 +90,7 @@ class Assignment:
             node_id=self.node_id,
             job=self.job,
             selection=self.selection,
+            tier=self.tier,
         )
 
 
@@ -221,8 +224,10 @@ class AgentService:
         tier = tier or (agent.tier if agent else "default")
         if tier != "default":
             name = agent.name if agent else role
-            provider, reason = await self._for_tier(tier, name, default_provider_id)
-            return Assignment(role, agent, provider, node_id=node_id, job=job, selection=reason)
+            provider, reason, used = await self._for_tier(tier, name, default_provider_id)
+            return Assignment(
+                role, agent, provider, node_id=node_id, job=job, selection=reason, tier=used
+            )
         if agent and not agent.provider_id and not agent.requirements.is_empty:
             chosen = select(
                 agent.name,
@@ -268,13 +273,13 @@ class AgentService:
 
     async def _for_tier(
         self, tier: ModelTier, name: str, default_provider_id: str
-    ) -> tuple[ProviderRecord, str]:
+    ) -> tuple[ProviderRecord, str, ModelTier]:
         """The tier's model, or a cheaper tier's when its daily budget is used up.
 
         Request rates need no choice here: every call waits for a free slot (budgets.py).
         """
         usage = await self._storage.provider_usage(today())
-        spent_first: tuple[ProviderRecord, str] | None = None
+        spent_first: tuple[ProviderRecord, str, ModelTier] | None = None
         note = ""
         for candidate in tiers.from_tier_down(tier):
             try:
@@ -285,16 +290,45 @@ class AgentService:
                 continue
             budget = used_up(provider, usage.get(provider.id, ProviderUsage()))
             if budget is None:
-                return provider, note + reason
+                return provider, note + reason, candidate
             if spent_first is None:
-                spent_first = provider, reason
+                spent_first = provider, reason, candidate
                 note = f"{provider.name}'s {budget} is used up, so a cheaper tier. "
         assert spent_first is not None  # the tier itself resolved or raised above
         # Nothing cheaper has budget left: the budget check will stop the task and say why.
         return spent_first
 
+    async def next_rung(
+        self,
+        tier: ModelTier,
+        name: str,
+        default_provider_id: str,
+        tried: frozenset[str],
+        *,
+        local_only: bool = False,
+    ) -> tuple[ModelTier, ProviderRecord] | None:
+        """The nearest tier above with a model worth moving failed work to (ADR 0027).
+
+        Skips a model already tried, one whose daily budget is used up and, for work
+        that must stay on this machine, one that isn't local.
+        """
+        usage = await self._storage.provider_usage(today())
+        for candidate in tiers.above(tier):
+            try:
+                provider, _ = await self._tier_model(
+                    candidate, name, default_provider_id, local_only=local_only
+                )
+            except AppError:
+                continue
+            if provider.id in tried or used_up(provider, usage.get(provider.id, ProviderUsage())):
+                continue
+            if local_only and not self._providers.capabilities(provider).local:
+                continue
+            return candidate, provider
+        return None
+
     async def _tier_model(
-        self, tier: ModelTier, name: str, default_provider_id: str
+        self, tier: ModelTier, name: str, default_provider_id: str, *, local_only: bool = False
     ) -> tuple[ProviderRecord, str]:
         project = await self._storage.get_project(project_for_new_rows())
         mapped = project.tier_providers.get(tier) if project else None
@@ -305,9 +339,12 @@ class AgentService:
                 pass  # The provider was removed; fall back to the tier's requirements.
             else:
                 return provider, f"{tier} tier: {provider.name}, set for this project"
+        required = tiers.REQUIREMENTS[tier]
+        if local_only:
+            required = required.model_copy(update={"local_only": True})
         chosen = select(
             name,
-            tiers.REQUIREMENTS[tier],
+            required,
             await self._providers.list(),
             default_provider_id,
             self._providers.capabilities,
@@ -332,6 +369,7 @@ class AgentService:
                     node_id=snap.node_id,
                     job=snap.job,
                     selection=snap.selection,
+                    tier=snap.tier,
                 )
             )
         return Lineup(assignments, edges=[(s, t) for s, t in edges], delegation=delegation)

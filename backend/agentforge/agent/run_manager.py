@@ -8,9 +8,10 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from agentforge.agent.checks import Checks, VerificationError
+from agentforge.agent.escalation import Client, TierLadder
 from agentforge.agent.graph import GraphWorkflow, Stage
 from agentforge.agent.loop import (
     AgentLoop,
@@ -27,7 +28,7 @@ from agentforge.agent.search import load_engine
 from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
-from agentforge.agents_service import Assignment, Lineup
+from agentforge.agents_service import AgentService, Assignment, Lineup
 from agentforge.budgets import RunSpend
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
@@ -42,6 +43,7 @@ from agentforge.models import (
     ApprovalRecord,
     ApprovalStatus,
     ModelRequirements,
+    ModelTier,
     Permissions,
     ProviderRecord,
     RunEvent,
@@ -103,7 +105,10 @@ class RunManager:
         mcp: McpService | None = None,
         memory: MemoryService | None = None,
         runners: RunnerHub | None = None,
+        agents: AgentService | None = None,
     ) -> None:
+        # Resolves the next tier's model when work fails verification (ADR 0027).
+        self._agents = agents
         self._runners = runners
         self._github = github
         self._mcp = mcp
@@ -145,7 +150,10 @@ class RunManager:
         assignments = lineup.assignments
         permissions = permissions or Permissions()
         run_id = uuid.uuid4().hex
-        crew = await self._crew(assignments, run_id, root, permissions, task, runner_id)
+        default_provider_id = provider_id or assignments[0].provider.id
+        crew = await self._crew(
+            assignments, run_id, root, permissions, task, default_provider_id, runner_id
+        )
         if verify:
             crew = await self._with_checks(crew, runner_id)
         # What the workspace remembers about this task, bounded and explained (memory/).
@@ -161,7 +169,7 @@ class RunManager:
             id=run_id,
             task=task,
             # The task's chosen model; individual agents may run on others (see `agents`).
-            provider_id=provider_id or assignments[0].provider.id,
+            provider_id=default_provider_id,
             workspace=str(root),
             mode=mode,
             status=RunStatus.RUNNING,
@@ -207,7 +215,9 @@ class RunManager:
         if not await asyncio.to_thread(root.is_dir):
             raise ConflictError("workspace_missing", "The task's folder no longer exists.")
         setup, state = saved
-        crew = await self._crew(lineup.assignments, run.id, root, run.permissions, run.task)
+        crew = await self._crew(
+            lineup.assignments, run.id, root, run.permissions, run.task, run.provider_id
+        )
         crew = await self._with_checks(crew, None)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
         spent = await self._spent_so_far(run)
@@ -237,6 +247,7 @@ class RunManager:
         root: Path,
         permissions: Permissions,
         task: str,
+        default_provider_id: str,
         runner_id: str | None = None,
     ) -> _Crew:
         """Each agent with its model, tools and safeguards, plus what they share."""
@@ -262,7 +273,16 @@ class RunManager:
         spend = RunSpend()
         members = {
             a.key: await self._member(
-                a, connected, permissions, extra, spend, run_id, root, toolkit, recorder
+                a,
+                connected,
+                permissions,
+                extra,
+                spend,
+                run_id,
+                root,
+                toolkit,
+                recorder,
+                default_provider_id,
             )
             for a in assignments
         }
@@ -354,6 +374,7 @@ class RunManager:
                 warnings=member.warnings,
                 on_rejected=member.on_rejected,
                 checks=member.checks,
+                ladder=member.ladder,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
@@ -381,6 +402,7 @@ class RunManager:
         root: Path | None = None,
         toolkit: McpToolkit | None = None,
         recorder: OutcomeRecorder | None = None,
+        default_provider_id: str = "",
     ) -> Member:
         agent_name = assignment.snapshot().name
 
@@ -399,24 +421,50 @@ class RunManager:
                 },
             )
 
+        async def on_compact(messages: int, summarised: bool) -> None:
+            data = {"agent_name": agent_name, "messages": messages, "summarised": summarised}
+            await self.emit(run_id, "context.compacted", data)
+
         agent = assignment.agent
         requirements = agent.requirements if agent else ModelRequirements()
 
-        def accept(candidate: ProviderRecord) -> bool:
-            # "Local only" is a privacy promise: an outage must not move the task to the cloud.
-            return not requirements.local_only or self._providers.capabilities(candidate).local
+        # "Local only" and the local tier are privacy promises: neither an outage nor a
+        # failed check may move the work to the cloud.
+        keep_local = requirements.local_only or assignment.tier == "local"
+        climb_local = keep_local or (agent is not None and agent.tier == "local")
+        run_spend = spend or RunSpend()
 
-        try:
-            provider = self._providers.run_provider(
-                assignment.provider,
-                spend or RunSpend(),
+        def connect(record: ProviderRecord, local: bool = climb_local) -> Client:
+            def accept(candidate: ProviderRecord) -> bool:
+                return not local or self._providers.capabilities(candidate).local
+
+            client = self._providers.run_provider(
+                record,
+                run_spend,
                 on_switch,
                 params=agent.params if agent else None,
                 order=agent.fallback_provider_ids if agent else (),
                 accept=accept,
+                on_compact=on_compact,
             )
+            return cast(Client, client)
+
+        try:
+            client = connect(assignment.provider, keep_local)
         except ProviderError as exc:
             raise AppError(exc.code, exc.message) from exc
+        ladder = None
+        agents = self._agents
+        if agents is not None and assignment.tier != "default":
+
+            async def find(
+                tier: ModelTier, tried: frozenset[str]
+            ) -> tuple[ModelTier, ProviderRecord] | None:
+                return await agents.next_rung(
+                    tier, agent_name, default_provider_id, tried, local_only=climb_local
+                )
+
+            ladder = TierLadder(agent_name, assignment.tier, client, find, connect)
         configured = (
             tuple(TOOLS_BY_NAME[n] for n in agent.tools if n in TOOLS_BY_NAME) if agent else TOOLS
         )
@@ -447,7 +495,8 @@ class RunManager:
         )
         snapshot = assignment.snapshot()
         return Member(
-            provider=provider,
+            provider=ladder or client,
+            ladder=ladder,
             instructions=instructions,
             tools=tools,
             permissions=permissions,
