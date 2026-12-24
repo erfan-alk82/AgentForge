@@ -35,6 +35,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).
 - API authentication: every route except the health check needs credentials. `local` mode uses a per-launch token the UI's own server attaches; `users` mode has accounts, sign-in sessions and `agentforge users` (#69, ADR 0016). **Scripts that call the API directly now need the token** from `<data dir>/auth-token`.
+- When the project's test or lint command fails the same way twice, a pitfall is proposed on the Memory page; confirmed ones go into later briefs for the workspace (#97, ADR 0036).
 - CI runs the backend tests on PostgreSQL 14 and 17 as well as SQLite, so a change that works on one database and breaks the other fails the build (#68).
 - `agentforge migrate-to-postgres` copies an existing SQLite install into an empty PostgreSQL database: backup first, `--dry-run`, one transaction so a failed copy can simply be run again, and a row-count check per table before it commits (#67).
 - The memory graph now stores its items, links and history through the storage contract, so it works on SQLite and PostgreSQL alike; ranking and the Python/Rust parity tests are unchanged (#66).

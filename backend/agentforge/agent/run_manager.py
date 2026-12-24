@@ -38,6 +38,7 @@ from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
 from agentforge.memory.models import MemorySource, Recalled, SourceType
+from agentforge.memory.pitfalls import PITFALL_AGENT, Pitfalls
 from agentforge.memory.tools import decision_guard, memory_tools
 from agentforge.models import (
     ApprovalRecord,
@@ -113,6 +114,8 @@ class RunManager:
         self._github = github
         self._mcp = mcp
         self._memory = memory
+        # Repeated check failures, proposed as memory items (ADR 0036).
+        self._pitfalls = Pitfalls(storage, memory) if memory is not None else None
         # MCP server processes started by each active run; stopped when it ends.
         self._toolkits: dict[str, McpToolkit] = {}
         self._storage = storage
@@ -385,11 +388,15 @@ class RunManager:
     async def _recall(self, root: Path, task: str, files: list[str]) -> list[Recalled]:
         if self._memory is None:
             return []
+        recalled: list[Recalled] = []
         try:
-            return await self._memory.recall(str(root), task, files)
+            recalled = await self._memory.recall(str(root), task, files)
+            if self._pitfalls is not None:
+                skip = {r.item.id for r in recalled}
+                recalled += await self._pitfalls.confirmed(str(root), skip)
         except Exception:  # memory is a help, never a reason a task can't start
             logger.exception("Memory recall failed for %s", root)
-            return []
+        return recalled
 
     async def _member(
         self,
@@ -595,6 +602,9 @@ class RunManager:
             usage = loop.usage
             if outcome[0] is RunStatus.COMPLETED and harvester is not None:
                 usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
+            if outcome[0] is not RunStatus.CANCELLED:
+                # After _harvest, which skips runs that already wrote a memory.
+                await self._note_pitfalls(run)
             await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
@@ -702,6 +712,27 @@ class RunManager:
                 },
             )
         return used
+
+    async def _note_pitfalls(self, run: RunRecord) -> None:
+        """Propose checks that keep failing the same way. Never changes the run's outcome."""
+        if self._pitfalls is None:
+            return
+        try:
+            for item in await self._pitfalls.suggest(run):
+                await self.emit(
+                    run.id,
+                    "memory.written",
+                    {
+                        "agent_name": PITFALL_AGENT,
+                        "id": item.id,
+                        "kind": item.kind.value,
+                        "title": item.title,
+                        "status": item.status.value,
+                        "reasons": ["the same check failed this way more than once"],
+                    },
+                )
+        except Exception:
+            logger.exception("Pitfall check for run %s failed", run.id)
 
     async def _finish(
         self, run_id: str, status: RunStatus, kind: str, data: dict[str, Any], *, usage: Usage

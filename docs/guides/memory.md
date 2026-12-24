@@ -45,6 +45,17 @@ Every change is kept in the item's history (who, when, before and after).
   "Memory" and the task, and show in the timeline and under **Waiting for you**.
   Nothing reaches later tasks until you confirm it. Turn this off with
   `AGENTFORGE_MEMORY_EXTRACT=0`; the call counts towards the provider's budget.
+- **Repeated check failures.** When the project's test or lint command fails
+  the same way a second time, in one task or across the workspace's last 30
+  tasks, a `mistake` is **proposed** with the source "Pitfalls". No model is
+  called. "The same way" means the same check printed the same error lines
+  once paths, line numbers, timings and ids are removed; totals such as
+  "3 failed" are ignored. Each pitfall is proposed once, also after you
+  discard it (removing it for good with `purge` forgets that). Once you confirm
+  it, up to 5 such pitfalls, newest first, go into every later brief for the
+  workspace, whatever the task says. What looks like a credential is masked,
+  but read the lines before you confirm. See
+  [ADR 0036](../decisions/0036-worker-pitfalls.md).
 - **Changes to decided files.** When an agent writes or edits a file that an
   active decision covers (the file itself or a folder containing it), the
   change **always asks for approval**, even if your settings let file changes
