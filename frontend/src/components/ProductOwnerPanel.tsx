@@ -1,8 +1,18 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Agent, AskLevel, ModelTier, Project } from "../api/types";
+import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { TIERS } from "../lib/tiers";
+import { CharCount } from "./ui/CharCount";
+import { SaveRow, type SaveStatus } from "./ui/SaveRow";
+import { Select } from "./ui/Select";
+
+const ASK_LEVELS: { value: AskLevel; label: string }[] = [
+  { value: "ask_first", label: "Ask before every change" },
+  { value: "ask_when_unclear", label: "Raise questions when the request is unclear" },
+  { value: "autonomous", label: "Decide and record assumptions" },
+];
 
 /** Who leads the tasks of the current project. Shown to its owner. */
 export function ProductOwnerPanel() {
@@ -31,12 +41,19 @@ function ProductOwnerForm({
   agents: Agent[];
   onSaved: () => unknown;
 }) {
+  const id = useId();
   const [agentId, setAgentId] = useState(project.product_owner_agent_id ?? "");
   const [instructions, setInstructions] = useState(project.po_instructions ?? "");
   const [tier, setTier] = useState<ModelTier>(project.po_model_tier ?? "default");
   const [ask, setAsk] = useState<AskLevel>(project.po_ask_level ?? "ask_when_unclear");
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+
+  const isDirty =
+    agentId !== (project.product_owner_agent_id ?? "") ||
+    instructions !== (project.po_instructions ?? "") ||
+    tier !== (project.po_model_tier ?? "default") ||
+    ask !== (project.po_ask_level ?? "ask_when_unclear");
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -60,70 +77,89 @@ function ProductOwnerForm({
   return (
     <section className="split" aria-labelledby="po-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="po-title">
+        <h3 className="panel__title" id="po-title">
           Product owner
-        </h2>
+        </h3>
         <p className="field__hint">
           One agent that plans and accepts every task in {project.name}. Add it from the Product
           owner template under Agents &amp; workflows.
         </p>
       </div>
       <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
-        <label className="field">
-          <span className="field__label">Agent</span>
-          <select
-            className="input"
+        <div className="field">
+          <label className="field__label" htmlFor={`${id}-agent`}>
+            Agent
+          </label>
+          <Select
+            id={`${id}-agent`}
             value={agentId}
-            onChange={(event) => setAgentId(event.target.value)}
-          >
-            <option value="">None</option>
-            {agents.map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            placeholder="None"
+            options={[
+              { value: "", label: "None" },
+              ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+            ]}
+            onChange={(next) => {
+              setAgentId(next);
+              setStatus("idle");
+            }}
+          />
+          {agents.length === 0 && (
+            <span className="field__hint">
+              <a href={routeHref.agents}>Add an agent</a> first.
+            </span>
+          )}
+        </div>
         {agentId && (
           <>
-            <label className="field">
-              <span className="field__label">Model</span>
-              <select
-                className="input"
+            <div className="field">
+              <label className="field__label" htmlFor={`${id}-model`}>
+                Model
+              </label>
+              <Select
+                id={`${id}-model`}
                 value={tier}
-                onChange={(event) => setTier(event.target.value as ModelTier)}
-              >
-                <option value="default">The agent’s own</option>
-                {TIERS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span className="field__label">Before acting</span>
-              <select
-                className="input"
+                options={[{ value: "default", label: "The agent’s own" }, ...TIERS]}
+                onChange={(next) => {
+                  setTier(next as ModelTier);
+                  setStatus("idle");
+                }}
+              />
+            </div>
+            <div className="field">
+              <label className="field__label" htmlFor={`${id}-ask`}>
+                Before acting
+              </label>
+              <Select
+                id={`${id}-ask`}
                 value={ask}
-                onChange={(event) => setAsk(event.target.value as AskLevel)}
-              >
-                <option value="ask_first">Ask before every change</option>
-                <option value="ask_when_unclear">Raise questions when the request is unclear</option>
-                <option value="autonomous">Decide and record assumptions</option>
-              </select>
-              <span className="field__hint">This never loosens a task’s approval settings.</span>
-            </label>
-            <label className="field">
-              <span className="field__label">Project instructions</span>
+                options={ASK_LEVELS}
+                aria-describedby={`${id}-ask-hint`}
+                onChange={(next) => {
+                  setAsk(next as AskLevel);
+                  setStatus("idle");
+                }}
+              />
+              <span className="field__hint" id={`${id}-ask-hint`}>
+                This never loosens a task’s approval settings.
+              </span>
+            </div>
+            <div className="field">
+              <label className="field__label" htmlFor={`${id}-instructions`}>
+                Project instructions
+              </label>
               <textarea
-                className="input"
+                id={`${id}-instructions`}
+                className="textarea textarea--short"
                 rows={4}
                 maxLength={4000}
                 value={instructions}
-                onChange={(event) => setInstructions(event.target.value)}
+                onChange={(event) => {
+                  setInstructions(event.target.value);
+                  setStatus("idle");
+                }}
               />
-            </label>
+              <CharCount length={instructions.length} max={4000} />
+            </div>
           </>
         )}
         {error && (
@@ -131,14 +167,7 @@ function ProductOwnerForm({
             {error}
           </p>
         )}
-        <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={status === "saving"}>
-            {status === "saving" ? "Saving…" : "Save product owner"}
-          </button>
-          <span role="status" className="field__hint">
-            {status === "saved" ? "Saved." : ""}
-          </span>
-        </div>
+        <SaveRow status={status} isDirty={isDirty} label="Save product owner" />
       </form>
     </section>
   );

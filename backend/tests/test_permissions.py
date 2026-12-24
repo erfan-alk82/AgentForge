@@ -42,13 +42,13 @@ def test_ordinary_commands_are_not_risky(command: str) -> None:
     assert not is_risky({"command": command})
 
 
-def test_modes_decide_approval_and_access() -> None:
+def test_modes_decide_approval_and_access(tmp_path: Path) -> None:
     write, run = TOOLS_BY_NAME["write_file"], TOOLS_BY_NAME["run_command"]
     auto = Permissions(files="auto", commands="auto")
 
     assert needs_approval(write, {}, None) and needs_approval(write, {}, Permissions())
     assert not needs_approval(write, {}, auto)
-    assert not needs_approval(run, {"command": "pytest"}, auto)
+    assert not needs_approval(run, {"command": "pytest"}, auto, tmp_path)
     assert needs_approval(run, {"command": "rm -rf /tmp/x"}, auto), "risky commands still ask"
     assert not needs_approval(TOOLS_BY_NAME["read_file"], {}, None)
     names = {t.name for t in allowed(CORE_TOOLS, Permissions(files="off", commands="off"))}

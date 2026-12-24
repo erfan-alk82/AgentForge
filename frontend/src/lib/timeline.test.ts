@@ -113,6 +113,50 @@ describe("buildTimeline", () => {
     });
   });
 
+  it("shows why work was retried and moved to a higher tier", () => {
+    const rung = { agent_name: "Coder", provider_name: "Ollama", model: "llama3", reason: "The test command failed" };
+
+    const entries = buildTimeline([
+      ev("escalation.retry", { ...rung, tier: "economy" }),
+      ev("model.escalated", { ...rung, tier: "mid", from_tier: "economy" }),
+    ]);
+
+    expect(entries).toMatchObject([
+      { kind: "escalation", tier: "economy", from: null, reason: "The test command failed" },
+      { kind: "escalation", tier: "mid", from: "economy", model: "Ollama · llama3" },
+    ]);
+  });
+
+  it("says when older history was compacted", () => {
+    const [entry] = buildTimeline([
+      ev("context.compacted", { agent_name: "Agent", messages: 6, summarised: true }),
+    ]);
+
+    expect(entry).toMatchObject({
+      kind: "compacted",
+      agentName: "Agent",
+      messages: 6,
+      summarised: true,
+    });
+  });
+
+  it("shows which model reviews and what a spec task checks", () => {
+    const entries = buildTimeline([
+      ev("review.model", {
+        agent_name: "Reviewer",
+        provider_name: "Ollama",
+        model: "llama3",
+        message: "A different model from the one that did the work.",
+      }),
+      ev("acceptance.notice", { message: "2 acceptance test file(s) are protected." }),
+    ]);
+
+    expect(entries).toMatchObject([
+      { kind: "notice", agentName: "Reviewer", model: "Ollama · llama3" },
+      { kind: "notice", model: null },
+    ]);
+  });
+
   it("reports the latest running token totals", () => {
     const events = [
       ev("usage.updated", { input_tokens: 100, output_tokens: 10 }),

@@ -7,12 +7,16 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+- Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
+- Settings is grouped into New tasks, Project and Account. Project forms use the app's own dropdowns and save only when something changed.
+- Releasing a held task, removing a project member, discarding a prototype and discarding a proposed memory now ask first.
 - New layout: a collapsible sidebar with grouped navigation, a header with breadcrumbs and a **Jump to** search (Ctrl+K), task details beside the timeline, Monitoring and AI providers in two columns on wide screens.
 - Consistent controls across the app: copy buttons on paths, IDs, commands and tool output, clearable search fields, show/hide on key and token fields, and attachments with previews. A file that can't be read is now reported and can be retried.
 - Destructive actions ask in the app's own confirmation dialog, and confirm with a short message when they are done. Pages that fail to load offer **Try again**, loading pages show placeholders, and a banner appears while the backend can't be reached. Monitoring links to waiting approvals and to starting a task.
 - Redesigned the interface: a new visual identity for light and dark themes, a dark navigation rail, clearer approval prompts, and fixes for short windows (the run list no longer collapses), small screens and touch targets. The browser tab now shows the current page.
 
 ### Security
+- With commands on **Auto**, a shell command now runs without asking only when it is understood and stays inside the workspace. Commands get the same protections as the file tools: protected folders always ask, writing files follows the file-change setting and recorded decisions, and `git push` follows the GitHub setting. Expect more approval prompts for unfamiliar programs, installs, deletions and formatters that rewrite files (#98, ADR 0030).
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
@@ -20,10 +24,15 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - The product owner routes each task to a model tier by the files it touches, and says why (#82, ADR 0025).
 - Model tiers: agents and tasks ask for `local`, `economy`, `mid` or `strong`, and each project chooses which model serves them (#81, ADR 0024).
 - Atomic task claims with a lease, so two devices never start the same task (#80).
+- Escalation on failed verification: an agent on a model tier that fails the project's checks
+  twice is retried on the next tier up, and the timeline says why (#84). Local work never
+  leaves the machine, and a `local` tier agent's fallbacks are now limited to local models.
 - A project task tracker with dependencies and a ready queue (#79, ADR 0023).
 - Owner sign-off before work starts on a spec; editing the spec reopens it (#78).
 - The spec and plan are committed to `docs/specs/` and versioned; acceptance tests come first (#77).
 - Optional throwaway prototype on its own branch; your reaction feeds the spec and the branch is discarded (#76).
+- A long run no longer overflows the model's context window or forgets its task: without a limit of its own, an agent's limit follows the window when it is known, older history is summarized (the task, the specification and the latest step are kept) and the timeline says so. `Summarize older history` can also be chosen with your own limit (#88, ADR 0028).
+- Tasks for an approved spec are reviewed by a different model when one is connected, which sees only the spec, the task and the diff. The recorded acceptance tests are protected by code: changing them (beyond removing an expected-failure mark) is rejected automatically, and a rejected task goes back with the findings (#89, ADR 0033).
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).

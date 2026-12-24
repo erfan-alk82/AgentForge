@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, errorMessage, streamChatMessage } from "../api/client";
+import { LoadError } from "../components/States";
 import { CopyButton } from "../components/ui/CopyButton";
 import { Select } from "../components/ui/Select";
 import { confirmAction } from "../lib/confirm";
@@ -62,6 +63,9 @@ export function ChatView({ chatId, providers }: Props) {
           <Plus size={16} aria-hidden /> New chat
         </a>
         {chats.loading && !chats.data && <p className="working">Loading…</p>}
+        {chats.error && !chats.data && (
+          <LoadError message={chats.error} onRetry={chats.reload} />
+        )}
         {chats.data?.length === 0 && <p className="sidebar__empty">No conversations yet.</p>}
         <ul className="chat__items">
           {(chats.data ?? []).map((chat) => (

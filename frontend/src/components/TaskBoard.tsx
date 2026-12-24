@@ -1,9 +1,13 @@
 import { useState } from "react";
+import { ArrowRight, Play, Unlock } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ProjectTask } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
+import { confirmAction } from "../lib/confirm";
+import { toast } from "../lib/toast";
+import { LoadError } from "./States";
 
 const COLUMNS: { title: string; of: (task: ProjectTask) => boolean }[] = [
   { title: "Ready", of: (task) => task.status === "todo" && task.ready },
@@ -21,13 +25,21 @@ export function TaskBoard() {
   const [busy, setBusy] = useState<string | null>(null);
   const list = Array.isArray(tasks.data) ? tasks.data : [];
   const titles = new Map(list.map((task) => [task.id, task.title]));
+  if (tasks.error && !tasks.data) {
+    return <LoadError message={tasks.error} onRetry={tasks.reload} />;
+  }
   if (list.length === 0) return null;
 
-  const act = async (id: string, action: (taskId: string) => Promise<unknown>) => {
+  const act = async (
+    id: string,
+    action: (taskId: string) => Promise<unknown>,
+    done: string,
+  ) => {
     setError(null);
     setBusy(id);
     try {
       await action(id);
+      toast(done);
       await tasks.reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -36,9 +48,17 @@ export function TaskBoard() {
     }
   };
 
+  const release = async (task: ProjectTask) => {
+    const confirmed = await confirmAction({
+      message: `Release “${task.title}”? ${task.claimed_by} no longer holds it, and someone else can start it.`,
+      confirmLabel: "Release task",
+    });
+    if (confirmed) await act(task.id, api.releaseTask, "Task released");
+  };
+
   return (
-    <section className="panel stack" aria-labelledby="tasks-title">
-      <h2 className="panel__title" id="tasks-title">
+    <section className="tasks" aria-labelledby="tasks-title">
+      <h2 className="panel__title tasks__title" id="tasks-title">
         Project tasks
       </h2>
       {error && (
@@ -50,48 +70,62 @@ export function TaskBoard() {
         const rows = list.filter(column.of);
         if (rows.length === 0) return null;
         return (
-          <div className="stack" key={column.title}>
-            <h3>{column.title}</h3>
-            <ul className="stack">
+          <div key={column.title}>
+            <h3 className="section-title tasks__group">
+              {column.title} <span className="count">{rows.length}</span>
+            </h3>
+            <ul className="provider-list">
               {rows.map((task) => (
-                <li key={task.id}>
-                  <strong>{task.title}</strong>{" "}
-                  {task.tier && task.tier !== "default" && (
-                    <span className="field__hint">
-                      {task.tier} tier{task.tier_reason ? `: ${task.tier_reason}` : ""}
-                    </span>
-                  )}{" "}
-                  {task.status === "todo" && !task.ready && task.depends_on.length > 0 && (
-                    <span className="field__hint">
-                      after {task.depends_on.map((id) => titles.get(id) ?? "another task").join(", ")}
-                    </span>
-                  )}{" "}
-                  {task.run_id && <a href={routeHref.run(task.run_id)}>Open task</a>}
-                  {task.claimed_by && (
-                    <>
-                      <span className="field__hint">held by {task.claimed_by}</span>{" "}
-                      {task.status === "todo" && (
-                        <button
-                          className="btn"
-                          type="button"
-                          disabled={busy !== null}
-                          onClick={() => void act(task.id, api.releaseTask)}
-                        >
-                          Release
-                        </button>
+                <li key={task.id} className="provider-row">
+                  <div>
+                    <p className="provider-row__name">{task.title}</p>
+                    <p className="provider-row__meta">
+                      {task.tier && task.tier !== "default" && (
+                        <span>
+                          {task.tier} tier{task.tier_reason ? `: ${task.tier_reason}` : ""}
+                        </span>
                       )}
-                    </>
-                  )}
-                  {task.status === "todo" && task.ready && (
-                    <button
-                      className="btn"
-                      type="button"
-                      disabled={busy !== null}
-                      onClick={() => void act(task.id, api.startTask)}
-                    >
-                      {busy === task.id ? "Starting…" : "Start"}
-                    </button>
-                  )}
+                      {task.status === "todo" && !task.ready && task.depends_on.length > 0 && (
+                        <span>
+                          after{" "}
+                          {task.depends_on
+                            .map((id) => titles.get(id) ?? "another task")
+                            .join(", ")}
+                        </span>
+                      )}
+                      {task.claimed_by && <span>held by {task.claimed_by}</span>}
+                    </p>
+                  </div>
+                  <div className="provider-row__actions">
+                    {task.run_id && (
+                      <a className="btn btn--ghost" href={routeHref.run(task.run_id)}>
+                        Open task <ArrowRight size={14} aria-hidden />
+                      </a>
+                    )}
+                    {task.claimed_by && task.status === "todo" && (
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={busy !== null}
+                        aria-label={`Release ${task.title}`}
+                        onClick={() => void release(task)}
+                      >
+                        <Unlock size={14} aria-hidden /> Release
+                      </button>
+                    )}
+                    {task.status === "todo" && task.ready && (
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={busy !== null}
+                        aria-label={`Start ${task.title}`}
+                        onClick={() => void act(task.id, api.startTask, "Task started")}
+                      >
+                        <Play size={14} aria-hidden />
+                        {busy === task.id ? "Starting…" : "Start"}
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

@@ -85,7 +85,7 @@ class Services:
             storage=storage,
             http=http,
             providers=providers,
-            runs=RunManager(storage, providers, settings, github, mcp, memory, runner_hub),
+            runs=RunManager(storage, providers, settings, github, mcp, memory, runner_hub, agents),
             memory=memory,
             health=HealthMonitor(storage, http, providers.health, settings.health_interval_s),
             mcp=mcp,

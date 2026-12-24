@@ -66,8 +66,8 @@ export function PermissionsPicker({ value, onChange, isCompact = false }: Props)
       ))}
       {value.commands === "auto" && (
         <p className="perm__warning" role="note">
-          <AlertTriangle size={14} aria-hidden /> Commands run without asking. Risky ones (deleting
-          folders, force-push, sudo, piping downloads into a shell) still ask.
+          <AlertTriangle size={14} aria-hidden /> Familiar commands inside the workspace run without
+          asking; others, such as deletions or installs, still ask. This is not a sandbox.
         </p>
       )}
       <p className="field__hint">

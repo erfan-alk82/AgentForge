@@ -63,6 +63,12 @@ export type TimelineEntry =
   | { kind: "phase"; key: string; agent: string; title: string }
   | { kind: "model"; key: string; agentName: string; model: string; reason: string }
   | { kind: "fallback"; key: string; agentName: string; from: string; model: string; reason: string; message: string }
+  /** A failed check on a tiered agent: tried again on the same model, or moved up (`from`). */
+  | { kind: "escalation"; key: string; agentName: string; tier: string; from: string | null; model: string; reason: string }
+  /** Older history was taken out of an agent's requests to fit the context window. */
+  | { kind: "compacted"; key: string; agentName: string; messages: number; summarised: boolean }
+  /** What a spec task checks, and which model reviews it. */
+  | { kind: "notice"; key: string; agentName: string | null; model: string | null; message: string }
   | { kind: "review"; key: string; verdict: "approve" | "revise"; summary: string; issues: string[] }
   | ToolEntry
   | MemoryEntry
@@ -138,6 +144,32 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         from: str(data.from_provider),
         model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
         reason: str(data.reason),
+        message: str(data.message),
+      });
+    } else if (type === "escalation.retry" || type === "model.escalated") {
+      entries.push({
+        kind: "escalation",
+        key,
+        agentName: str(data.agent_name),
+        tier: str(data.tier),
+        from: type === "model.escalated" ? str(data.from_tier) : null,
+        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        reason: str(data.reason),
+      });
+    } else if (type === "context.compacted") {
+      entries.push({
+        kind: "compacted",
+        key,
+        agentName: str(data.agent_name),
+        messages: typeof data.messages === "number" ? data.messages : 0,
+        summarised: data.summarised === true,
+      });
+    } else if (type === "acceptance.notice" || type === "review.model") {
+      entries.push({
+        kind: "notice",
+        key,
+        agentName: str(data.agent_name) || null,
+        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · ") || null,
         message: str(data.message),
       });
     } else if (type === "run.resumed") {

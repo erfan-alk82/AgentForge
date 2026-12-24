@@ -323,7 +323,7 @@ export interface ModelParams {
   temperature?: number | null;
   max_output_tokens?: number | null;
   context_limit?: number | null;
-  truncation?: "drop_oldest" | "trim_tool_output" | "error";
+  truncation?: "drop_oldest" | "trim_tool_output" | "summarize" | "error";
   reasoning_effort?: "low" | "medium" | "high" | null;
 }
 

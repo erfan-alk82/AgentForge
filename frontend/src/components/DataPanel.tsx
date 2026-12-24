@@ -5,6 +5,7 @@ import type { ImportResult, PruneCounts, RetentionRules } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
+import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
 /** Export, import and retention for the current project. Shown to its owner. */
 export function DataPanel() {
@@ -83,9 +84,9 @@ function TransferSection() {
   return (
     <section className="split" aria-labelledby="transfer-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="transfer-title">
+        <h3 className="panel__title" id="transfer-title">
           Export and import
-        </h2>
+        </h3>
         <p className="field__hint">
           One JSON file with this project’s workflows, chats and task history, and the agents and
           skills. It can contain anything you or an agent wrote, so keep it private.
@@ -185,17 +186,17 @@ function deletion(counts: PruneCounts): string {
 function RetentionSection() {
   const stored = useResource(api.getRetention);
   const [draft, setDraft] = useState<Partial<Record<keyof RetentionRules, string>>>({});
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
-  const value = (key: keyof RetentionRules) => draft[key] ?? String(stored.data?.[key] ?? "");
+  const saved = (key: keyof RetentionRules) => String(stored.data?.[key] ?? "");
+  const value = (key: keyof RetentionRules) => draft[key] ?? saved(key);
+  const isDirty = Boolean(stored.data) && RULES.some(({ key }) => value(key) !== saved(key));
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
-    setMessage("");
-    setBusy(true);
+    setStatus("saving");
     const days = (key: keyof RetentionRules) => (value(key) ? Number(value(key)) : null);
     const rules: RetentionRules = {
       run_events_days: days("run_events_days"),
@@ -212,25 +213,27 @@ function RetentionSection() {
           confirmLabel: "Delete and turn on",
           tone: "danger",
         });
-        if (!confirmed) return;
+        if (!confirmed) {
+          setStatus("idle");
+          return;
+        }
       }
       await api.setRetention(rules);
       await stored.reload();
       setDraft({});
-      setMessage("Saved.");
+      setStatus("saved");
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setBusy(false);
+      setStatus("idle");
     }
   };
 
   return (
     <section className="split" aria-labelledby="retention-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="retention-title">
+        <h3 className="panel__title" id="retention-title">
           Retention
-        </h2>
+        </h3>
         <p className="field__hint">
           Leave a field empty to keep that history forever. Running tasks, tasks that can resume and
           tasks the tracker points at are never deleted, and neither is the audit log. Backups made
@@ -249,7 +252,10 @@ function RetentionSection() {
               step={1}
               placeholder="Forever"
               value={value(rule.key)}
-              onChange={(event) => setDraft({ ...draft, [rule.key]: event.target.value })}
+              onChange={(event) => {
+                setDraft({ ...draft, [rule.key]: event.target.value });
+                setStatus("idle");
+              }}
             />
             <span className="field__hint">{rule.hint}</span>
           </label>
@@ -259,14 +265,7 @@ function RetentionSection() {
             {error ?? stored.error}
           </p>
         )}
-        <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={busy || !stored.data}>
-            {busy ? "Working…" : "Save retention"}
-          </button>
-          <span role="status" className="field__hint">
-            {message}
-          </span>
-        </div>
+        <SaveRow status={status} isDirty={isDirty} label="Save retention" />
       </form>
     </section>
   );

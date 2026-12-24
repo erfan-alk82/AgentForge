@@ -29,9 +29,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
+from agentforge.acceptance import REJECTED, SpecGate
+from agentforge.agent.checks import VerificationError
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.loop import AgentLoop, Emit, RequestApproval, UsageMeter
 from agentforge.agent.roles import (
@@ -39,6 +41,7 @@ from agentforge.agent.roles import (
     MAX_REVISIONS,
     PLANNER_PROMPT,
     REVIEWER_PROMPT,
+    SPEC_REVIEWER_PROMPT,
     Member,
     Plan,
     Review,
@@ -64,6 +67,10 @@ Verify your work. Finish with a short summary of what you changed and how you ch
 
 CHECKPOINT_VERSION = 1
 Checkpoint = Callable[[dict[str, Any]], Awaitable[None]]
+# The member who reviews at this node, chosen to differ from whoever did the work.
+PickReviewer = Callable[[str], Awaitable[Member]]
+AUTOMATIC_REJECTION = "Rejected automatically: acceptance tests were changed without permission."
+UNUSABLE_REVIEW = "The reviewer's reply could not be read, so this is not a real review. "
 
 
 class Outcomes(Protocol):
@@ -200,6 +207,8 @@ class GraphWorkflow:
         checkpoint: Checkpoint | None = None,
         start_usage: Usage | None = None,
         outcomes: Outcomes | None = None,
+        gate: SpecGate | None = None,
+        pick_reviewer: PickReviewer | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -221,6 +230,8 @@ class GraphWorkflow:
             self._meter.total = start_usage
         self._checkpoint = checkpoint
         self._outcomes = outcomes
+        self._gate = gate
+        self._pick_reviewer = pick_reviewer
         self._saving = asyncio.Lock()
         self._state = _RunState()
 
@@ -252,6 +263,11 @@ class GraphWorkflow:
         if self._outcomes is not None and review is not None:
             if review.verdict == "approve" and not review.fallback:
                 await self._outcomes.approved(review)
+        if self._gate is not None and review is not None:
+            # For an agreed spec a rejected task is not done: it goes back with the findings.
+            if review.verdict == "revise" and review.issues:
+                issues = "\n".join(f"- {issue}" for issue in review.issues)
+                raise VerificationError(f"{REJECTED}\n{issues}")
         return self._report()
 
     async def _run_node(self, stage: Stage, goal: str) -> str:
@@ -359,11 +375,29 @@ class GraphWorkflow:
         return review.summary
 
     async def _review(self, stage: Stage, goal: str) -> Review:
+        if self._gate is None:
+            return await self._ask_reviewer(stage, goal)
+        findings = await self._gate.violations()
+        if findings:  # decided by code: no model is asked
+            review = Review(verdict="revise", summary=AUTOMATIC_REJECTION, issues=findings)
+            await self._emit("review.completed", {**review.model_dump(), "automatic": True})
+            return review
+        if self._pick_reviewer is not None:
+            stage = replace(stage, member=await self._pick_reviewer(stage.id))
+        return await self._ask_reviewer(stage, goal, await self._gate.material())
+
+    async def _ask_reviewer(self, stage: Stage, goal: str, material: str | None = None) -> Review:
+        """With `material` (spec and diff) the reviewer sees nothing else and has no tools."""
         plan = f"\n\nPlan:\n{plan_text(self._state.plan)}" if self._state.plan else ""
         brief = f"Goal: {goal}{plan}\n\nWork done:\n{results_text(self._state.results)}"
         handoff = self._handoff(stage, skip=("planner", "executor"))
-        text = await self._agent(stage, "Review", REVIEWER_PROMPT, brief + handoff)
+        if material is None:
+            text = await self._agent(stage, "Review", REVIEWER_PROMPT, brief + handoff)
+        else:
+            text = await self._agent(stage, "Review", SPEC_REVIEWER_PROMPT, material, alone=True)
         review = parse_review(text)
+        if self._gate is not None and review.fallback:
+            review = review.model_copy(update={"summary": UNUSABLE_REVIEW + review.summary})
         await self._emit("review.completed", review.model_dump())
         return review
 
@@ -374,6 +408,8 @@ class GraphWorkflow:
             f"Goal: {goal}{plan}\n\nWork done:\n{results_text(self._state.results)}"
             f"\n\nThe reviewer found these defects. Fix them, then verify:\n{issues}"
         )
+        if self._gate is not None:
+            brief += await self._gate.details()
         title = f"Revision {round_}"
         prompt = EXECUTOR_PROMPT if self._state.plan else STAGE_EXECUTOR_PROMPT
         return StepResult(title, clip(await self._agent(executor, title, prompt, brief)))
@@ -493,13 +529,14 @@ class GraphWorkflow:
         brief: str,
         *,
         delegated_by: Stage | None = None,
+        alone: bool = False,
     ) -> str:
         member = stage.member
         instructions = (
             f"\n\nAdditional instructions:\n{member.instructions}" if member.instructions else ""
         )
-        tools = list(member.tools_for(stage.role))
-        delegate = None if delegated_by else self._delegate_tool(stage)
+        tools = [] if alone else list(member.tools_for(stage.role))
+        delegate = None if delegated_by or alone else self._delegate_tool(stage)
         if delegate is not None:
             tools.append(delegate)
         extra = {"delegated_by": delegated_by.id} if delegated_by else {}
@@ -513,7 +550,7 @@ class GraphWorkflow:
             request_approval=self._request_approval,
             max_steps=member.max_steps,
             tools=tools,
-            role_prompt=prompt + self._team_prompt(stage) + instructions,
+            role_prompt=prompt + ("" if alone else self._team_prompt(stage)) + instructions,
             agent=stage.role,
             node=stage.id,
             agent_name=stage.name,
@@ -523,6 +560,8 @@ class GraphWorkflow:
             warnings=member.warnings,
             on_rejected=member.on_rejected,
             checks=member.checks,
+            ladder=member.ladder,
+            guard=member.guard,
         )
         try:
             return await loop.run(brief)
