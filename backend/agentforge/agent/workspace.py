@@ -3,13 +3,13 @@
 Every path is resolved and checked against the workspace root, so `..`,
 absolute paths and symlinks cannot reach outside it. Commands run in the
 workspace directory under the user's account: this is NOT a sandbox, which
-is why the tool layer requires human approval before each command.
+is why the tool layer requires human approval before each command. A command
+and what it started are stopped together on timeout or cancel (process_tree.py).
 """
 
 from __future__ import annotations
 
 import asyncio
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +17,7 @@ from typing import Any
 
 from agentforge.agent.edits import apply_edit, unified_diff
 from agentforge.agent.errors import WorkspaceError
+from agentforge.agent.process_tree import ProcessTree
 from agentforge.agent.scan import FoundFiles, PythonScanner, Scanner
 from agentforge.agent.search import (
     PythonSearchEngine,
@@ -112,7 +113,13 @@ class Workspace:
         return await asyncio.to_thread(self._preview_edit, relative, old, new)
 
     async def run_command(self, command: str) -> CommandResult:
-        return await asyncio.to_thread(self._run_command, command)
+        tree = ProcessTree()
+        try:
+            return await asyncio.to_thread(self._run_command, command, tree)
+        except asyncio.CancelledError:
+            # The worker thread can't be cancelled; stopping the command ends it.
+            tree.kill()
+            raise
 
     def truncate(self, text: str) -> str:
         if len(text) <= self._max_output_chars:
@@ -178,25 +185,17 @@ class Workspace:
         verb = "Updated" if existed else "Created"
         return f"{verb} {self.display(path)} ({len(content.encode('utf-8'))} bytes)."
 
-    def _run_command(self, command: str) -> CommandResult:
+    def _run_command(self, command: str, tree: ProcessTree) -> CommandResult:
         try:
-            completed = subprocess.run(
-                shell_argv(command),
-                cwd=self.root,
-                capture_output=True,
-                timeout=self._command_timeout_s,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            output = _decode(exc.stdout) + _decode(exc.stderr)
-            return CommandResult(None, self.truncate(output), timed_out=True)
+            code, stdout, stderr = tree.run(shell_argv(command), self.root, self._command_timeout_s)
         except OSError as exc:
             raise WorkspaceError(f"Could not start the command: {exc.strerror}") from exc
-        output = _decode(completed.stdout)
-        if completed.stderr:
-            output += ("\n" if output else "") + "[stderr]\n" + _decode(completed.stderr)
-        return CommandResult(completed.returncode, self.truncate(output), timed_out=False)
+        if code is None:
+            return CommandResult(None, self.truncate(_decode(stdout) + _decode(stderr)), True)
+        output = _decode(stdout)
+        if stderr:
+            output += ("\n" if output else "") + "[stderr]\n" + _decode(stderr)
+        return CommandResult(code, self.truncate(output), timed_out=False)
 
 
 def shell_name() -> str:
@@ -209,9 +208,5 @@ def shell_argv(command: str) -> list[str]:
     return ["/bin/sh", "-c", command]
 
 
-def _decode(data: bytes | str | None) -> str:
-    if data is None:
-        return ""
-    if isinstance(data, str):
-        return data
+def _decode(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")

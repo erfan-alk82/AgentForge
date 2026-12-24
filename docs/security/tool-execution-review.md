@@ -25,6 +25,10 @@ Shell commands on Auto now get the protections of the file tools and ask when th
 understood (#98, [ADR 0030](../decisions/0030-auto-mode-shell-commands.md)). This is a safety
 net, not a sandbox. Tests are in `backend/tests/test_shell_guard.py`.
 
+Timeout and cancel now stop a command together with what it started (#19,
+[ADR 0039](../decisions/0039-command-isolation.md)). This is cleanup, not isolation. Tests are
+in `backend/tests/test_process_tree.py`.
+
 ## Open
 
 To be tracked as issues. None lets an agent act without approval in the default
@@ -32,7 +36,7 @@ To be tracked as issues. None lets an agent act without approval in the default
 
 | ID | Severity | Finding | Suggested direction |
 | --- | --- | --- | --- |
-| O1 | Medium | **Commands on Auto are equivalent to full access as your user.** Auto now runs only commands it understands (#98, ADR 0030), but tests and scripts still run whatever code they contain. | Offer a container or OS sandbox for Auto (#19). |
+| O1 | Medium | **Commands on Auto are equivalent to full access as your user.** Auto now runs only commands it understands (#98, ADR 0030), but tests and scripts still run whatever code they contain. | Offer a container or OS sandbox for Auto; the options and order are in ADR 0039. |
 | O2 | Medium | Commands and MCP servers inherit the backend's whole environment, including any API keys exported there. | Pass an allowlisted environment. Needs a compatibility decision. |
 | O3 | Medium | Approval diffs are cut at 400 lines. A change after the cut is approved unseen. | Show the number of hidden lines prominently and offer the full diff. |
 | O4 | Medium | `git status` can still run clean/smudge filters configured in a repository. | Run overview git commands with filter drivers disabled or skip status for untrusted folders. |

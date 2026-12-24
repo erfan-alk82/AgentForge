@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, ArrowRight, Cpu, HardDrive, MemoryStick, Plus, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
-import type { MonitoringSummary, Resources } from "../api/types";
+import type { MonitoringSummary, Resources, Status } from "../api/types";
 import { AuditPanel } from "../components/AuditPanel";
 import { BudgetsPanel } from "../components/BudgetsPanel";
 import { useResource } from "../hooks/useResource";
@@ -18,6 +18,7 @@ export function MonitoringView() {
   const summary = useResource(api.monitoringSummary, SUMMARY_POLL_MS);
   const resources = useResource(api.resources, RESOURCE_POLL_MS);
   const budgets = useResource(api.providerBudgets, SUMMARY_POLL_MS);
+  const status = useResource(api.status);
 
   return (
     <div className="page page--wide">
@@ -65,7 +66,7 @@ export function MonitoringView() {
       {budgets.data && <BudgetsPanel data={budgets.data} />}
       <h2 className="section-title">Resources</h2>
       {resources.data ? (
-        <ResourcePanel data={resources.data} />
+        <ResourcePanel data={resources.data} status={status.data} />
       ) : resources.error ? (
         <LoadError message={resources.error} onRetry={resources.reload} />
       ) : (
@@ -245,7 +246,7 @@ function Meter({ label, icon, percent, detail }: { label: string; icon: React.Re
   );
 }
 
-function ResourcePanel({ data }: { data: Resources }) {
+function ResourcePanel({ data, status }: { data: Resources; status?: Status }) {
   return (
     <div className="panel stack">
       <Meter label="CPU" icon={<Cpu size={14} aria-hidden />} percent={data.cpu_percent} detail={`${data.cpu_count} cores${data.load_avg ? ` · load ${data.load_avg.map((v) => v.toFixed(2)).join(" ")}` : ""}`} />
@@ -274,6 +275,12 @@ function ResourcePanel({ data }: { data: Resources }) {
           <dt>Uptime</dt>
           <dd>{formatDuration(data.process.uptime_s)}</dd>
         </div>
+        {status?.command_sandbox === "none" && (
+          <div>
+            <dt>Command sandbox</dt>
+            <dd>None: commands run as your user</dd>
+          </div>
+        )}
       </dl>
     </div>
   );

@@ -10,6 +10,13 @@ def test_health_returns_ok(client: TestClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_status_never_claims_a_command_sandbox(client: TestClient) -> None:
+    body = client.get("/api/v1/status").json()
+
+    assert body["command_sandbox"] == "none"
+    assert body["command_cleanup"] in ("process group", "job object")
+
+
 def test_status_reports_version_and_provider_count(client: TestClient) -> None:
     response = client.get("/api/v1/status")
 

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from agentforge import __version__, db_upgrade
+from agentforge.agent import process_tree
 from agentforge.auth import TOKEN_FILE, AuthService, check_mode
 from agentforge.config import Settings
 from agentforge.db_config import check_database
@@ -189,6 +190,8 @@ def _doctor(settings: Settings) -> int:
         print(f"[{'ok' if result.ok else 'FAIL'}] {name}: {result.summary}")
         for line in result.details:
             print(f"       {line}")
+    cleanup = process_tree.method()
+    print(f"[--] Command sandbox: none. Commands run as your user ({cleanup} cleanup).")
     return 0 if all(result.ok for _, result in checks) else 1
 
 

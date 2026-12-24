@@ -24,6 +24,10 @@ export interface Status {
   workspace_roots: string[];
   /** The optional LiteLLM adapter is installed on the server. */
   litellm_available: boolean;
+  /** How commands are isolated. "none": they run as the server's user. */
+  command_sandbox?: "none";
+  /** How a command and what it started are stopped. */
+  command_cleanup?: string;
 }
 
 export interface Provider {
