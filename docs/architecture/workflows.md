@@ -1,82 +1,28 @@
 # Workflow Architecture
 
-## Purpose
+A workflow defines which agents work on a team task and who hands off to whom. The
+orchestration is plain Python (`backend/agentforge/agent/graph.py`), not LangGraph
+([ADR 0008](../decisions/0008-team-workflow-without-langgraph.md)).
 
-A workflow defines how a task moves through agents, tools, approval gates, and completion checks.
+## Model
 
-AgentForge uses LangGraph initially because it provides graph-based stateful orchestration and checkpointing. The workflow interface should remain abstract enough that the orchestration implementation can evolve.
+- A directed graph without loops, of up to 8 steps. Each step has an agent and a job.
+- A connection from A to B means B starts after A and receives its result.
+- Steps whose inputs are done run at the same time, up to `AGENTFORGE_MAX_PARALLEL_AGENTS`
+  ([ADR 0012](../decisions/0012-parallel-workflow-branches.md)).
+- A planner writes a plan, an executor does the work, and a reviewer checks it and can send
+  it back once. Planners and reviewers are read-only.
+- With delegation on, an agent can hand a bounded number of subtasks to agents later in the
+  flow ([ADR 0009](../decisions/0009-workflow-graphs-and-delegation.md)).
 
-## Workflow properties
+## Reliability and control
 
-Every workflow should define:
-
-- A stable ID and version.
-- Input schema.
-- Nodes and transitions.
-- Completion conditions.
-- Retry and iteration limits.
-- Tool and provider requirements.
-- Approval gates.
-- Failure and cancellation behavior.
-
-## Example: software development
-
-```text
-User request
-    |
-    v
-Supervisor / Planner
-    |
-    v
-Research requirements (optional)
-    |
-    v
-Developer creates changes
-    |
-    v
-Automated tests
-    |
-    v
-Reviewer checks changes
-    |
-    +---- defects found ----> Developer (bounded retry)
-    |
-    v
-Human approval if required
-    |
-    v
-Final report
-```
-
-## State
-
-Workflow state should be typed, serializable, and versioned. Store references to large artifacts rather than embedding large files in every checkpoint.
-
-Minimum run metadata:
-
-- Run ID.
-- Workflow ID and version.
-- Creation and completion timestamps.
-- Current state.
-- Task and agent statuses.
-- Selected provider/model metadata.
-- Approval decisions.
-- Artifact references.
-- Error summaries.
-
-## Reliability
-
-- Use bounded retries with backoff.
-- Distinguish retryable provider failures from invalid requests and policy denials.
-- Support cancellation.
-- Make tool operations idempotent where possible.
-- Record enough events to diagnose a failed run.
-- Do not retry destructive tool calls automatically unless the operation is demonstrably idempotent.
-
-## Human approval
-
-Approval is a workflow state, not a prompt instruction. When a sensitive action is requested, the execution service pauses and records the exact action, arguments, target, and reason. A user decision resumes or rejects the operation.
-
-## Resource-aware execution
-
-On modest local hardware, workflow scheduling should limit concurrent model calls. Parallelize independent lightweight steps only when memory and provider limits permit.
+- Each agent has a turn limit.
+- A checkpoint is saved after every finished step and plan step, so a run interrupted by a
+  restart can be resumed ([ADR 0013](../decisions/0013-resume-team-runs.md)).
+- Approval is enforced by the application, not by a prompt: the run waits until someone
+  decides ([approvals](../guides/approvals.md)).
+- A project can require its test and lint commands to pass
+  ([ADR 0026](../decisions/0026-verification-gate.md)); agents on a model tier can move up
+  one after verified failures
+  ([ADR 0027](../decisions/0027-escalation-on-failed-verification.md)).
