@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentInput } from "../api/types";
+import { NO_REQUIREMENTS } from "../lib/requirements";
 import { AgentEditor } from "./AgentEditor";
 
 const AGENT: AgentInput = {
@@ -13,6 +14,7 @@ const AGENT: AgentInput = {
   max_steps: 25,
   description: "",
   skills: [],
+  requirements: NO_REQUIREMENTS,
 };
 
 function open(onClose = vi.fn()) {
