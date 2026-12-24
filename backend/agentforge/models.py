@@ -395,6 +395,9 @@ ModelTier = Literal["default", "local", "economy", "mid", "strong"]
 AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
 
 
+PrGranularity = Literal["task", "spec"]
+
+
 class CommandRule(BaseModel):
     """A project's rule for shell commands (ADR 0034). Only `*` is special in patterns."""
 
@@ -422,6 +425,8 @@ class ProjectRecord(BaseModel):
     # Work is done only when these pass; empty: no check (ADR 0026).
     test_command: str = ""
     lint_command: str = ""
+    # One pull request for each task of a spec, or one for the whole spec (ADR 0037).
+    pr_granularity: PrGranularity = "task"
     command_rules: list[CommandRule] = Field(default_factory=list)
 
 

@@ -102,7 +102,10 @@ class SpecGate:
         head: str | None = None,
         writes_tests: bool = False,
         on_device: bool = False,
+        branch: str | None = None,
     ) -> None:
+        # Set for a task of the tracker: AgentForge opens its pull request (ADR 0037).
+        self.branch = branch
         self._storage = storage
         self._spec = spec
         self._root = root
@@ -123,11 +126,14 @@ class SpecGate:
         *,
         writes_tests: bool = False,
         on_device: bool = False,
+        branch: str | None = None,
     ) -> SpecGate:
         base = head = None
         if not on_device:
             base, head = await _snapshot(root), await _commit(root)
-        gate = cls(storage, spec, root, task, base=base, head=head, on_device=on_device)
+        gate = cls(
+            storage, spec, root, task, base=base, head=head, on_device=on_device, branch=branch
+        )
         # Once recorded, the tests are fixed: running the task again doesn't reopen them.
         gate._writes_tests = writes_tests and not await gate._recorded()
         return gate
@@ -139,7 +145,12 @@ class SpecGate:
             "base": self._base,
             "head": self._head,
             "writes_tests": self._writes_tests,
+            "branch": self.branch,
         }
+
+    async def tree(self) -> str | None:
+        """The workspace as a git tree now, to compare with what is later pushed."""
+        return None if self._on_device else await _snapshot(self._root)
 
     async def notice(self) -> str:
         """What is and isn't checked in this run, for the timeline."""

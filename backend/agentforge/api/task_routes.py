@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
 
+from agentforge import pull_requests
 from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
@@ -42,6 +44,43 @@ class ClaimIn(BaseModel):
 
 class TaskOut(TaskRecord):
     ready: bool
+
+
+Repo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=141)]
+Branch = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class PullPreviewIn(BaseModel):
+    # Left out: read from the workspace's origin remote and the project's defaults.
+    repo: Repo | None = None
+    head: Branch | None = None
+    base: Branch | None = None
+
+
+class PullPreviewOut(BaseModel):
+    repo: str
+    head: str
+    base: str
+    title: str
+    body: str
+    digest: str
+    # The open pull request that would be updated, if any.
+    number: int | None
+    url: str | None
+
+
+class PullPublishIn(BaseModel):
+    repo: Repo
+    head: Branch
+    base: Branch
+    # Of the preview the person read and approved.
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class PullOut(BaseModel):
+    number: int
+    url: str
+    updated: bool
 
 
 async def _out(services: Services, task: TaskRecord) -> TaskOut:
@@ -114,6 +153,22 @@ async def release_task(task_id: str, services: ServicesDep) -> TaskOut:
     return await _out(services, await services.tracker.release(task))
 
 
+@router.post("/api/v1/tasks/{task_id}/pull-request/preview", response_model=PullPreviewOut)
+async def preview_pull_request(
+    task_id: str, body: PullPreviewIn, services: ServicesDep
+) -> PullPreviewOut:
+    """The exact pull request a confirmation would send. Changes nothing."""
+    found = await pull_requests.preview(services, task_id, **body.model_dump())
+    return PullPreviewOut(**asdict(found), digest=found.digest)
+
+
+@router.post("/api/v1/tasks/{task_id}/pull-request", response_model=PullOut)
+async def publish_pull_request(task_id: str, body: PullPublishIn, services: ServicesDep) -> PullOut:
+    """The person's approval: open or update the pull request they previewed."""
+    found, number, url = await pull_requests.publish(services, task_id, **body.model_dump())
+    return PullOut(number=number, url=url, updated=found.number is not None)
+
+
 def _runner_label(name: str, runner_id: str) -> str:
     return f"{name} ({runner_id[:6]})"
 
@@ -147,6 +202,8 @@ async def run_task(
         team=team,
         runner_id=task.runner_id,
     )
+    project = await services.storage.get_project(spec.project_id)
+    granularity = project.pr_granularity if project else "task"
     run = await start_run(
         body,
         services,
@@ -155,5 +212,14 @@ async def run_task(
         kind=task.kind,
         spec=spec,
         writes_tests=task.title == first == TEST_TASK_TITLE,
+        publish_branch=pull_requests.branch_name(granularity, spec, task),
     )
+    # Every attempt counts towards what the pull request says the task cost.
+    key = pull_requests.task_runs_key(task.id)
+    saved = await services.storage.get_setting(key)
+    earlier = list(saved.get("runs", [])) if saved else ([previous] if previous else [])
+    # A task from before this was recorded may have attempts nobody listed.
+    complete = bool(saved and saved.get("complete")) or previous is None
+    runs = [*earlier, run.id]
+    await services.storage.set_setting(key, {"runs": runs, "complete": complete})
     return await services.tracker.save(task, status="in_progress", run_id=run.id)

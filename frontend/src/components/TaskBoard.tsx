@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Play, Unlock } from "lucide-react";
+import { ArrowRight, ExternalLink, GitPullRequest, Play, Unlock } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ProjectTask } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
@@ -7,6 +7,7 @@ import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
+import { PullRequestDrawer } from "./PullRequestDrawer";
 import { LoadError } from "./States";
 
 const COLUMNS: { title: string; of: (task: ProjectTask) => boolean }[] = [
@@ -23,6 +24,7 @@ export function TaskBoard() {
   useProjectEvents(["task.", "run.", "spec."], tasks.reload);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<ProjectTask | null>(null);
   const list = Array.isArray(tasks.data) ? tasks.data : [];
   const titles = new Map(list.map((task) => [task.id, task.title]));
   if (tasks.error && !tasks.data) {
@@ -125,6 +127,26 @@ export function TaskBoard() {
                         {busy === task.id ? "Starting…" : "Start"}
                       </button>
                     )}
+                    {task.pr_url && (
+                      <a
+                        className="btn btn--ghost"
+                        href={task.pr_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View pull request <ExternalLink size={14} aria-hidden />
+                      </a>
+                    )}
+                    {task.status === "done" && (
+                      <button
+                        className="btn"
+                        type="button"
+                        aria-label={`Pull request for ${task.title}`}
+                        onClick={() => setPublishing(task)}
+                      >
+                        <GitPullRequest size={14} aria-hidden /> Pull request
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -132,6 +154,13 @@ export function TaskBoard() {
           </div>
         );
       })}
+      {publishing && (
+        <PullRequestDrawer
+          task={publishing}
+          onClose={() => setPublishing(null)}
+          onPublished={tasks.reload}
+        />
+      )}
     </section>
   );
 }

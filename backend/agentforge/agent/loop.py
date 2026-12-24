@@ -229,7 +229,7 @@ class AgentLoop:
             passed = output.startswith("Exit code: 0\n")
             await self._emit(
                 "verification.completed",
-                {"check": label, "command": command, "passed": passed},
+                {"check": label, "command": command, "passed": passed, "call_id": call.id},
             )
             if not passed:
                 ran = output.startswith(("Exit code: ", "Command timed out"))

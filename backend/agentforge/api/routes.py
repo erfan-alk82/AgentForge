@@ -143,6 +143,7 @@ async def start_run(
     kind: str = "",
     spec: SpecRecord | None = None,
     writes_tests: bool = False,
+    publish_branch: str | None = None,
 ) -> RunOut:
     """Start a task. A tracked task asks a model tier of its executors, and says why.
 
@@ -214,6 +215,7 @@ async def start_run(
         runner_id=device.id if device else None,
         spec=spec,
         writes_tests=writes_tests,
+        publish_branch=publish_branch,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
