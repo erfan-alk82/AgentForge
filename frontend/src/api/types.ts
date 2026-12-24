@@ -790,6 +790,7 @@ export type Project = {
   tier_providers?: Partial<Record<TierName, string>>;
   /** Changes are done only when these pass. */
   test_command?: string;
+  pr_granularity?: PrGranularity;
   lint_command?: string;
 };
 
@@ -840,5 +841,23 @@ export interface ProjectTask {
   tier_reason?: string;
   run_id: string | null;
   claimed_by?: string | null;
+  pr_url?: string | null;
   ready: boolean;
 }
+
+export type PrGranularity = "task" | "spec";
+
+/** Where a pull request goes. Left out: AgentForge chooses. */
+export type PullRequestTarget = { repo?: string; head?: string; base?: string };
+
+export type PullRequestPreview = {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+  body: string;
+  digest: string;
+  /** The open pull request that would be updated. */
+  number: number | null;
+  url: string | null;
+};

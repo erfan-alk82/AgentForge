@@ -52,6 +52,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(14, "model tiers", schema.baseline),
     Migration(15, "task routing reasons", schema.baseline),
     Migration(16, "project checks", schema.baseline),
+    # 17 and 18 belong to work merged separately (#143, #142).
+    Migration(19, "pull request granularity", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

@@ -16,7 +16,14 @@ from agentforge.identity import (
     ProjectScope,
     session_user,
 )
-from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, RunRecord, utcnow
+from agentforge.models import (
+    AuditEntry,
+    MemberRecord,
+    PrGranularity,
+    ProjectRecord,
+    RunRecord,
+    utcnow,
+)
 from agentforge.storage_contract import StorageBackend
 
 DEFAULT_PROJECT_NAME = "Default"
@@ -149,6 +156,14 @@ class ProjectService:
     async def set_checks(self, project_id: str, commands: dict[str, str]) -> ProjectRecord:
         project = await self._require(project_id)
         changed = project.model_copy(update={k: v.strip() for k, v in commands.items()})
+        await self._storage.save_project(changed)
+        return changed
+
+    async def set_pr_granularity(
+        self, project_id: str, granularity: PrGranularity
+    ) -> ProjectRecord:
+        project = await self._require(project_id)
+        changed = project.model_copy(update={"pr_granularity": granularity})
         await self._storage.save_project(changed)
         return changed
 

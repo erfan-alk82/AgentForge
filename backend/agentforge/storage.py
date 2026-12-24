@@ -408,6 +408,7 @@ class SqlStorage:
                 "tier_providers": json.dumps(project.tier_providers),
                 "test_command": project.test_command,
                 "lint_command": project.lint_command,
+                "pr_granularity": project.pr_granularity,
                 "created_at": project.created_at.isoformat(),
             },
             ("id",),

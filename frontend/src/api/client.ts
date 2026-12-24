@@ -71,6 +71,9 @@ import type {
   WorkflowInput,
   Workspace,
   WorkspaceOverview,
+  PrGranularity,
+  PullRequestPreview,
+  PullRequestTarget,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -157,6 +160,21 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { tier_providers })),
   setProjectChecks: (projectId: string, commands: { test_command: string; lint_command: string }) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
+  setPrGranularity: (projectId: string, pr_granularity: PrGranularity) =>
+    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { pr_granularity })),
+  previewPullRequest: (taskId: string, target: PullRequestTarget) =>
+    request<PullRequestPreview>(
+      `/api/v1/tasks/${taskId}/pull-request/preview`,
+      json("POST", target),
+    ),
+  publishPullRequest: (
+    taskId: string,
+    approved: Required<PullRequestTarget> & { digest: string },
+  ) =>
+    request<{ number: number; url: string; updated: boolean }>(
+      `/api/v1/tasks/${taskId}/pull-request`,
+      json("POST", approved),
+    ),
   createProject: (name: string) => request<Project>("/api/v1/projects", json("POST", { name })),
   members: (projectId: string) => request<Member[]>(`/api/v1/projects/${projectId}/members`),
   setMember: (projectId: string, name: string, role: ProjectRole) =>

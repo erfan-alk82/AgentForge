@@ -16,6 +16,7 @@ from agentforge.models import (
     AuditEntry,
     MemberRecord,
     ModelTier,
+    PrGranularity,
     ProjectRecord,
     ProjectRole,
     TierName,
@@ -43,6 +44,7 @@ class ProjectUpdate(BaseModel):
     # Shell commands every change has to pass; empty removes the check.
     test_command: str | None = Field(default=None, max_length=1000)
     lint_command: str | None = Field(default=None, max_length=1000)
+    pr_granularity: PrGranularity | None = None
 
 
 class ProjectOut(BaseModel):
@@ -54,6 +56,7 @@ class ProjectOut(BaseModel):
     tier_providers: dict[str, str]
     test_command: str
     lint_command: str
+    pr_granularity: PrGranularity
     id: str
     name: str
     role: ProjectRole
@@ -105,6 +108,8 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
     commands = body.model_dump(include={"test_command", "lint_command"}, exclude_none=True)
     if commands:
         project = await services.projects.set_checks(project_id, commands)
+    if body.pr_granularity is not None:
+        project = await services.projects.set_pr_granularity(project_id, body.pr_granularity)
     return _project(project, "owner")
 
 

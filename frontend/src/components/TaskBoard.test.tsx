@@ -41,4 +41,43 @@ describe("TaskBoard", () => {
     await userEvent.click(button);
     expect(released()).toHaveLength(1);
   });
+
+  it("sends a pull request only after showing exactly what it says", async () => {
+    const done = { ...held, status: "done", claimed_by: null };
+    const preview = {
+      repo: "octo/app",
+      head: "agentforge/reset-t1",
+      base: "main",
+      title: "Reset page",
+      body: "## At a glance",
+      digest: "d".repeat(64),
+      number: null,
+      url: null,
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.endsWith("/preview")
+        ? preview
+        : url.endsWith("/pull-request")
+          ? { number: 7, url: "https://github.com/octo/app/pull/7", updated: false }
+          : [done];
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const sent = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/tasks/t1/pull-request"));
+    render(<TaskBoard />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Pull request for Reset page" }),
+    );
+    expect(await screen.findByText("## At a glance")).toBeInTheDocument();
+    expect(sent()).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "Open pull request" }));
+    expect(sent()).toHaveLength(1);
+    expect(JSON.parse(String(sent()[0][1]?.body)).digest).toBe(preview.digest);
+  });
 });

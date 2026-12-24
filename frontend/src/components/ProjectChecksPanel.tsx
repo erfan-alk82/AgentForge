@@ -2,16 +2,26 @@ import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { PullRequestSettings } from "./PullRequestSettings";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
-/** The commands work has to pass in the current project. Shown to its owner. */
+/** The current project's checks and pull request settings. Shown to its owner. */
 export function ProjectChecksPanel() {
   const projects = useResource(api.projects);
   const current = Array.isArray(projects.data)
     ? projects.data.find((project) => project.current)
     : undefined;
   if (current?.role !== "owner") return null;
-  return <ProjectChecksForm key={current.id} project={current} onSaved={projects.reload} />;
+  return (
+    <>
+      <ProjectChecksForm key={current.id} project={current} onSaved={projects.reload} />
+      <PullRequestSettings
+        key={`pulls-${current.id}`}
+        project={current}
+        onSaved={projects.reload}
+      />
+    </>
+  );
 }
 
 function ProjectChecksForm({

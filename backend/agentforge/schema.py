@@ -239,6 +239,7 @@ CREATE TABLE IF NOT EXISTS projects (
     tier_providers TEXT NOT NULL DEFAULT '{}',
     test_command TEXT NOT NULL DEFAULT '',
     lint_command TEXT NOT NULL DEFAULT '',
+    pr_granularity TEXT NOT NULL DEFAULT 'task',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -416,6 +417,7 @@ COLUMN_MIGRATIONS = (
     ("tasks", "tier_reason", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "test_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "lint_command", "TEXT NOT NULL DEFAULT ''"),
+    ("projects", "pr_granularity", "TEXT NOT NULL DEFAULT 'task'"),
 )
 
 _TYPES = {
