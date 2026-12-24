@@ -3,7 +3,7 @@ import { api } from "../api/client";
 import type { AuditEntry } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { relativeTime } from "../lib/format";
-import { LoadError, LoadingState } from "./States";
+import { LoadError, LoadingState, StaleNotice } from "./States";
 
 /** What agents did in the current project. Shown to its owner. */
 export function AuditPanel() {
@@ -33,6 +33,7 @@ function AuditLog() {
       </div>
       {log.error && !log.data && <LoadError message={log.error} onRetry={log.reload} />}
       {log.loading && !log.data && <LoadingState label="Loading the audit log…" />}
+      {log.error && log.data && <StaleNotice onRetry={log.reload} />}
       {log.data && <AuditTable entries={log.data} />}
     </section>
   );
@@ -44,7 +45,7 @@ export function AuditTable({ entries }: { entries: AuditEntry[] }) {
   }
   return (
     <div className="audit-scroll" tabIndex={0} role="region" aria-label="Agent actions">
-      <table className="data-table">
+      <table className="data-table data-table--text data-table--wide">
         <thead>
           <tr>
             <th scope="col">When</th>
@@ -75,7 +76,7 @@ export function AuditTable({ entries }: { entries: AuditEntry[] }) {
                 {entry.approved_by && <span className="field__hint"> by {entry.approved_by}</span>}
               </td>
               <td>
-                {entry.outcome.replace("_", " ")}
+                {entry.outcome.replaceAll("_", " ")}
                 {entry.duration_ms > 0 && (
                   <span className="field__hint"> · {(entry.duration_ms / 1000).toFixed(1)} s</span>
                 )}

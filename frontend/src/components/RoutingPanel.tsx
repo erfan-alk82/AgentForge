@@ -36,8 +36,8 @@ export function RoutingPanel({ data }: { data: RoutingReport }) {
         </h2>
         {totals.tasks > 0 && (
           <p className="field__hint">
-            {totals.completed} of {totals.tasks} tasks completed · {money(totals.cost)} in total ·{" "}
-            {totals.cost_per_completed === null ? "no" : money(totals.cost_per_completed)} cost per completed task
+            {totals.completed} of {totals.tasks} {totals.tasks === 1 ? "task" : "tasks"} completed ·
+            total cost {money(totals.cost)} · per completed task {money(totals.cost_per_completed)}
           </p>
         )}
       </div>
@@ -45,11 +45,13 @@ export function RoutingPanel({ data }: { data: RoutingReport }) {
         <p className="field__hint">Nothing recorded yet. Finished and failed tasks show up here.</p>
       ) : (
         <div className="table-scroll" role="region" aria-label="Success and cost by kind of task and tier" tabIndex={0}>
-          <table className="data-table">
+          <table className="data-table data-table--wide">
             <thead>
               <tr>
                 <th scope="col">Kind of task</th>
-                <th scope="col">Tier</th>
+                <th scope="col" className="data-table__text">
+                  Tier
+                </th>
                 <th scope="col">Passed</th>
                 <th scope="col">Attempts</th>
                 <th scope="col">Tokens</th>
@@ -61,9 +63,11 @@ export function RoutingPanel({ data }: { data: RoutingReport }) {
               {rows.map((row) => (
                 <tr key={`${row.kind}:${row.tier}`}>
                   <th scope="row">{kindName(row.kind)}</th>
-                  <td>
+                  <td className="data-table__text">
                     {tierName(row.tier)}
-                    <span className="field__hint"> · {row.models.join(", ")}</span>
+                    {row.models.length > 0 && (
+                      <span className="field__hint"> · {row.models.join(", ")}</span>
+                    )}
                   </td>
                   <td>
                     {row.passed} of {row.tasks}

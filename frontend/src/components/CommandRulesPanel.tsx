@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { CommandRule, Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { Select } from "./ui/Select";
 
@@ -52,6 +53,20 @@ export function CommandRulesForm({
     }
   };
 
+  const remove = async (index: number) => {
+    const rule = rules[index];
+    // Dropping a deny rule lets agents run what it refused, so it asks first.
+    if (rule.effect === "deny") {
+      const confirmed = await confirmAction({
+        message: `Remove the deny rule “${rule.pattern}”? Agents may then be able to run these commands.`,
+        confirmLabel: "Remove rule",
+        tone: "danger",
+      });
+      if (!confirmed) return;
+    }
+    await save(rules.filter((_, other) => other !== index));
+  };
+
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     const rule = { ...draft, pattern: draft.pattern.trim(), directory: draft.directory.trim() };
@@ -88,10 +103,10 @@ export function CommandRulesForm({
                 <span className="field__hint">{describe(rule)}</span>
                 <button
                   type="button"
-                  className="btn"
+                  className="icon-btn"
                   aria-label={`Remove ${rule.effect} rule ${rule.pattern}`}
                   disabled={isSaving}
-                  onClick={() => void save(rules.filter((_, other) => other !== index))}
+                  onClick={() => void remove(index)}
                 >
                   <Trash2 size={14} aria-hidden />
                 </button>

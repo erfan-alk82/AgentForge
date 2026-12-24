@@ -459,6 +459,23 @@
   color: var(--text-3);
 }
 
+/* Columns of words read from the left; only numbers line up on the right. */
+.data-table .data-table__text,
+.data-table.data-table--text th,
+.data-table.data-table--text td {
+  text-align: left;
+}
+
+.data-table.data-table--text th,
+.data-table.data-table--text td {
+  vertical-align: top;
+}
+
+/* On narrow screens the table scrolls sideways instead of crushing its columns. */
+.data-table--wide {
+  min-width: 40rem;
+}
+
 .chart {
   position: relative;
   padding-left: 28px;
@@ -1135,7 +1152,7 @@
 .audit-detail {
   overflow-wrap: anywhere;
 }
-.rules__item .btn {
+.rules__item .icon-btn {
   margin-left: auto;
 }
 .audit-scroll {
