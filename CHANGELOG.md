@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+- Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
+- Settings is grouped into New tasks, Project and Account. Project forms use the app's own dropdowns and save only when something changed.
+- Releasing a held task, removing a project member, discarding a prototype and discarding a proposed memory now ask first.
 - New layout: a collapsible sidebar with grouped navigation, a header with breadcrumbs and a **Jump to** search (Ctrl+K), task details beside the timeline, Monitoring and AI providers in two columns on wide screens.
 - Consistent controls across the app: copy buttons on paths, IDs, commands and tool output, clearable search fields, show/hide on key and token fields, and attachments with previews. A file that can't be read is now reported and can be retried.
 - Destructive actions ask in the app's own confirmation dialog, and confirm with a short message when they are done. Pages that fail to load offer **Try again**, loading pages show placeholders, and a banner appears while the backend can't be reached. Monitoring links to waiting approvals and to starting a task.
