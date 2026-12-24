@@ -10,26 +10,27 @@ export function SkillSuggestions({ workspaceId }: { workspaceId: string }) {
   const id = useId();
   const suggestions = useResource(() => api.skillSuggestions(workspaceId));
   const [preview, setPreview] = useState<SkillPreview | null>(null);
-  const [busy, setBusy] = useState(false);
+  // The one step under way, such as "Review react-patterns".
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
+  const run = async (step: string, action: () => Promise<void>) => {
+    setBusy(step);
     setError(null);
     try {
       await action();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const review = (s: SkillSuggestion) =>
-    void run(async () => setPreview(await api.previewSkill(s.name, s.source)));
+    void run(`review ${s.name}`, async () => setPreview(await api.previewSkill(s.name, s.source)));
 
   const dismiss = (s: SkillSuggestion) =>
-    void run(async () => {
+    void run(`dismiss ${s.name}`, async () => {
       await api.dismissSkillSuggestion(workspaceId, s.source, s.name);
       await suggestions.reload();
     });
@@ -61,19 +62,19 @@ export function SkillSuggestions({ workspaceId }: { workspaceId: string }) {
                 type="button"
                 className="btn"
                 aria-label={`Review ${s.name}`}
-                disabled={busy}
+                disabled={busy !== null}
                 onClick={() => review(s)}
               >
-                Review
+                {busy === `review ${s.name}` ? "Loading…" : "Review"}
               </button>
               <button
                 type="button"
                 className="btn btn--ghost"
                 aria-label={`Dismiss ${s.name}`}
-                disabled={busy}
+                disabled={busy !== null}
                 onClick={() => dismiss(s)}
               >
-                Dismiss
+                {busy === `dismiss ${s.name}` ? "Dismissing…" : "Dismiss"}
               </button>
             </div>
           </li>

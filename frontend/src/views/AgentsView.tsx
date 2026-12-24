@@ -9,6 +9,7 @@ import { AgentEditor } from "../components/AgentEditor";
 import { AgentPackages } from "../components/AgentPackages";
 import { AgentTemplates } from "../components/AgentTemplates";
 import { useResource, type Resource } from "../hooks/useResource";
+import { tabProps } from "../components/ui/tabs";
 import { useKeptState } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
 import { NO_REQUIREMENTS } from "../lib/requirements";
@@ -129,13 +130,8 @@ export function AgentsView({ providers }: Props) {
         {tabs.map(({ value, label, count, Icon }) => (
           <button
             key={value}
-            type="button"
-            role="tab"
-            id={`tab-${value}`}
-            aria-selected={tab === value}
-            aria-controls={`panel-${value}`}
             className="tabs__tab"
-            onClick={() => setTab(value)}
+            {...tabProps(tabs.map((t) => t.value), value, tab, setTab)}
           >
             <Icon size={15} aria-hidden /> {label}{" "}
             {count !== undefined && <span className="count">{count}</span>}

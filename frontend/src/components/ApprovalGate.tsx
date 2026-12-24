@@ -66,6 +66,7 @@ export function ApprovalGate({ approvalId, tool, decisions = [], warnings = [] }
     <div
       ref={gateRef}
       className="gate enter"
+      tabIndex={-1}
       role="group"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-hint`}

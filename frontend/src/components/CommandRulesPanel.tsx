@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { CommandRule, Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { Select } from "./ui/Select";
 
@@ -34,9 +35,15 @@ export function CommandRulesForm({
   const [draft, setDraft] = useState<CommandRule>(NEW_RULE);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isAdding, setAdding] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [isPatternMissing, setPatternMissing] = useState(false);
+  const patternRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
-  const save = async (next: CommandRule[]): Promise<boolean> => {
+  const save = async (next: CommandRule[], report = setError): Promise<boolean> => {
     setError(null);
+    setRemoveError(null);
     setSaving(true);
     try {
       await api.setCommandRules(project.id, next);
@@ -45,27 +52,46 @@ export function CommandRulesForm({
       await onSaved();
       return true;
     } catch (err) {
-      setError(errorMessage(err));
+      report(errorMessage(err));
       return false;
     } finally {
       setSaving(false);
     }
   };
 
+  const remove = async (index: number) => {
+    const rule = rules[index];
+    // Dropping a deny rule lets agents run what it refused, so it asks first.
+    if (rule.effect === "deny") {
+      const confirmed = await confirmAction({
+        message: `Remove the deny rule “${rule.pattern}”? Agents may then be able to run these commands.`,
+        confirmLabel: "Remove rule",
+        tone: "danger",
+      });
+      if (!confirmed) return;
+    }
+    const rest = rules.filter((_, other) => other !== index);
+    // The button that had focus is gone with its row.
+    if (await save(rest, setRemoveError)) titleRef.current?.focus();
+  };
+
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     const rule = { ...draft, pattern: draft.pattern.trim(), directory: draft.directory.trim() };
     if (!rule.pattern) {
-      setError("Enter a command pattern.");
+      setPatternMissing(true);
+      patternRef.current?.focus();
       return;
     }
+    setAdding(true);
     if (await save([...rules, rule])) setDraft(NEW_RULE);
+    setAdding(false);
   };
 
   return (
     <section className="split" aria-labelledby="rules-title">
       <div className="split__intro">
-        <h3 className="panel__title" id="rules-title">
+        <h3 className="panel__title" id="rules-title" ref={titleRef} tabIndex={-1}>
           Command rules
         </h3>
         <p className="field__hint">
@@ -88,16 +114,21 @@ export function CommandRulesForm({
                 <span className="field__hint">{describe(rule)}</span>
                 <button
                   type="button"
-                  className="btn"
+                  className="icon-btn"
                   aria-label={`Remove ${rule.effect} rule ${rule.pattern}`}
                   disabled={isSaving}
-                  onClick={() => void save(rules.filter((_, other) => other !== index))}
+                  onClick={() => void remove(index)}
                 >
                   <Trash2 size={14} aria-hidden />
                 </button>
               </li>
             ))}
           </ul>
+        )}
+        {removeError && (
+          <p className="field__error" role="alert">
+            {removeError}
+          </p>
         )}
         <form className="stack" onSubmit={(event) => void add(event)}>
           <div className="field">
@@ -117,13 +148,24 @@ export function CommandRulesForm({
           <label className="field">
             <span className="field__label">Command pattern</span>
             <input
+              ref={patternRef}
               className="input mono"
               value={draft.pattern}
               maxLength={200}
               placeholder="npm install*"
-              onChange={(event) => setDraft({ ...draft, pattern: event.target.value })}
+              aria-invalid={isPatternMissing}
+              aria-describedby={isPatternMissing ? "rule-pattern-error" : undefined}
+              onChange={(event) => {
+                setDraft({ ...draft, pattern: event.target.value });
+                setPatternMissing(false);
+              }}
             />
           </label>
+          {isPatternMissing && (
+            <span className="field__error" id="rule-pattern-error" role="alert">
+              Enter a command pattern.
+            </span>
+          )}
           <label className="field">
             <span className="field__label">Folder pattern (optional)</span>
             <input
@@ -149,7 +191,7 @@ export function CommandRulesForm({
           )}
           <div className="form-actions">
             <button className="btn btn--primary" type="submit" disabled={isSaving}>
-              {isSaving ? "Saving…" : "Add rule"}
+              {isAdding ? "Saving…" : "Add rule"}
             </button>
           </div>
         </form>

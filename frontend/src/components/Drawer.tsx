@@ -80,8 +80,9 @@ export function Drawer({
         onClose();
       }}
       onClick={(event) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (event.target === event.currentTarget) onClose();
+        // A click on the backdrop lands on the dialog element itself. It never closes a form:
+        // one stray click must not lose what was typed.
+        if (!onSubmit && event.target === event.currentTarget) onClose();
       }}
     >
       {isOpen &&

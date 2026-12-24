@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useDiscardGuard } from "../hooks/useDiscardGuard";
 import {
   ArrowUpCircle,
   History,
@@ -22,10 +23,12 @@ import { Drawer } from "../components/Drawer";
 import { SkillHistory } from "../components/SkillHistory";
 import { MarketplacePanel, PreviewDrawer, shortRef } from "../components/SkillMarketplace";
 import { SkillPublish } from "../components/SkillPublish";
+import { tabProps } from "../components/ui/tabs";
 import { useResource } from "../hooks/useResource";
 import { useKeptState } from "../lib/persist";
 
-type Tab = "installed" | "catalog";
+const TABS = ["installed", "catalog"] as const;
+type Tab = (typeof TABS)[number];
 type Editing = { id: string | null; input: SkillInput };
 const BLANK: SkillInput = { name: "", description: "", body: "" };
 
@@ -41,6 +44,12 @@ export function SkillsView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [history, setHistory] = useState<Skill | null>(null);
   const [publishing, setPublishing] = useState<Skill | null>(null);
+  const [isLoadingPreview, setLoadingPreview] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  // An action far down the list reports at the top: bring the message into view.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   const sourceKinds = Object.fromEntries((sources.data ?? []).map((s) => [s.id, s.kind]));
   const list = installed.data ?? [];
   const sourceNames: Record<string, string> = {
@@ -82,8 +91,11 @@ export function SkillsView() {
     (agents.data ?? []).filter((a) => a.skills.includes(skill.id)).map((a) => a.name);
 
   const remove = async (skill: Skill) => {
+    const users = usedBy(skill);
     const confirmed = await confirmAction({
-      message: `Remove the skill “${skill.name}”?`,
+      message:
+        `Remove the skill “${skill.name}”?` +
+        (users.length ? ` It is a default skill of ${users.join(", ")}.` : ""),
       confirmLabel: "Remove skill",
       tone: "danger",
     });
@@ -104,7 +116,7 @@ export function SkillsView() {
         <div>
           <h1 className="page__title">Skills</h1>
           <p className="page__lede">
-            Reusable know-how for agents. Install skills from{" "}
+            Reusable know-how for agents. Install it from{" "}
             <a href="https://ecc.tools" target="_blank" rel="noopener noreferrer">
               ECC
             </a>
@@ -122,32 +134,16 @@ export function SkillsView() {
       </header>
 
       <div className="tabs" role="tablist" aria-label="Skills">
-        <button
-          type="button"
-          role="tab"
-          id="tab-installed"
-          aria-selected={tab === "installed"}
-          aria-controls="panel-installed"
-          className="tabs__tab"
-          onClick={() => setTab("installed")}
-        >
-          <Sparkles size={15} aria-hidden /> Installed <span className="count">{list.length}</span>
+        <button className="tabs__tab" {...tabProps(TABS, "installed", tab, setTab)}>
+          <Sparkles size={15} aria-hidden /> Installed {installed.data && <span className="count">{list.length}</span>}
         </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-catalog"
-          aria-selected={tab === "catalog"}
-          aria-controls="panel-catalog"
-          className="tabs__tab"
-          onClick={() => setTab("catalog")}
-        >
+        <button className="tabs__tab" {...tabProps(TABS, "catalog", tab, setTab)}>
           <Library size={15} aria-hidden /> Marketplace
         </button>
       </div>
 
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div className="notice notice--error" role="alert" ref={errorRef}>
           <XCircle size={16} aria-hidden /> {error}
         </div>
       )}
@@ -162,7 +158,7 @@ export function SkillsView() {
             <div className="empty">
               <h2 className="empty__title">No skills yet</h2>
               <p>Browse the marketplace for ready-made skills such as TDD or code review.</p>
-              <button type="button" className="btn btn--primary" onClick={() => setTab("catalog")}>
+              <button type="button" className="btn" onClick={() => setTab("catalog")}>
                 <Library size={16} aria-hidden /> Browse skills
               </button>
             </div>
@@ -287,15 +283,24 @@ export function SkillsView() {
         </div>
       )}
 
+      {isLoadingPreview && (
+        <p className="working" role="status">
+          Loading the preview…
+        </p>
+      )}
+
       {tab === "catalog" && (
         <MarketplacePanel
           installed={list}
           onPreview={async (skill) => {
             setError(null);
+            setLoadingPreview(true);
             try {
               setPreview(await api.previewSkill(skill.name, skill.source));
             } catch (err) {
               setError(errorMessage(err));
+            } finally {
+              setLoadingPreview(false);
             }
           }}
         />
@@ -347,18 +352,26 @@ function SkillEditor({
   const [opened, setOpened] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setSaving] = useState(false);
+  const [isChecked, setChecked] = useState(false);
+  const isDirty =
+    editing !== null && JSON.stringify(draft) !== JSON.stringify(editing.input);
+  const close = useDiscardGuard(isDirty, onClose, isSaving);
+  const missing = (field: keyof SkillInput) => isChecked && !draft[field].trim();
 
   // Reset the form whenever a different skill is opened (state derived from props).
   if (editing !== opened) {
     setOpened(editing);
     setDraft(editing?.input ?? BLANK);
     setError(null);
+    setChecked(false);
   }
 
   const save = async () => {
     if (!editing) return;
-    if (!draft.name.trim() || !draft.description.trim() || !draft.body.trim()) {
-      setError("Fill in the name, a one-line description and the guidance.");
+    setChecked(true);
+    const first = (["name", "description", "body"] as const).find((field) => !draft[field].trim());
+    if (first) {
+      document.getElementById(`${id}-${first === "description" ? "desc" : first}`)?.focus();
       return;
     }
     setSaving(true);
@@ -382,12 +395,12 @@ function SkillEditor({
       isOpen={editing !== null}
       title={editing?.id ? `Edit ${editing.input.name}` : "New skill"}
       description="Write it like instructions for a capable colleague."
-      onClose={onClose}
+      onClose={() => void close()}
       onSubmit={() => void save()}
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn btn--ghost" onClick={() => void close()}>
             Cancel
           </button>
           <button type="submit" className="btn btn--primary" disabled={isSaving}>
@@ -414,9 +427,16 @@ function SkillEditor({
           id={`${id}-name`}
           className="input"
           value={draft.name}
+          aria-invalid={missing("name")}
+          aria-describedby={missing("name") ? `${id}-name-error` : undefined}
           maxLength={80}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
         />
+        {missing("name") && (
+          <span className="field__error" id={`${id}-name-error`}>
+            Give the skill a name.
+          </span>
+        )}
       </div>
       <div className="field">
         <label className="field__label" htmlFor={`${id}-desc`}>
@@ -426,10 +446,17 @@ function SkillEditor({
           id={`${id}-desc`}
           className="input"
           value={draft.description}
+          aria-invalid={missing("description")}
+          aria-describedby={missing("description") ? `${id}-desc-error` : undefined}
           maxLength={500}
           placeholder="One line. Agents read this to decide whether the skill fits."
           onChange={(e) => setDraft({ ...draft, description: e.target.value })}
         />
+        {missing("description") && (
+          <span className="field__error" id={`${id}-desc-error`}>
+            Say in one line when to use it.
+          </span>
+        )}
       </div>
       <div className="field">
         <label className="field__label" htmlFor={`${id}-body`}>
@@ -439,9 +466,16 @@ function SkillEditor({
           id={`${id}-body`}
           className="textarea skill-body__input"
           value={draft.body}
+          aria-invalid={missing("body")}
+          aria-describedby={missing("body") ? `${id}-body-error` : undefined}
           maxLength={100_000}
           onChange={(e) => setDraft({ ...draft, body: e.target.value })}
         />
+        {missing("body") && (
+          <span className="field__error" id={`${id}-body-error`}>
+            Write the guidance.
+          </span>
+        )}
       </div>
     </Drawer>
   );

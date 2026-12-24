@@ -26,9 +26,19 @@ export function Sidebar({ route, runs, isOpen, isCollapsed, onToggleCollapsed, o
   const waiting = (runs.data ?? []).filter((r) => r.status === "awaiting_approval").length;
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Focus moves into the drawer when it opens, and back to where it was when it closes.
   useEffect(() => {
     if (!isOpen) return;
+    const opener = document.activeElement;
     closeRef.current?.focus();
+    return () => {
+      // After the commit, so the page behind is no longer inert.
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -52,7 +62,6 @@ export function Sidebar({ route, runs, isOpen, isCollapsed, onToggleCollapsed, o
           className="icon-btn sidebar__collapse"
           aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-pressed={isCollapsed}
           onClick={onToggleCollapsed}
         >
           {isCollapsed ? (
@@ -104,7 +113,9 @@ function NavLink({ item, isCurrent, count }: { item: NavItem; isCurrent: boolean
       {count > 0 && (
         <span className="nav-item__count">
           {count}
-          <span className="visually-hidden"> tasks waiting</span>
+          <span className="visually-hidden">
+            {count === 1 ? " task waiting" : " tasks waiting"}
+          </span>
         </span>
       )}
     </a>
@@ -158,8 +169,17 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
       </p>
     );
   }
+  const retry = (
+    <button type="button" className="btn btn--ghost" onClick={() => void runs.reload()}>
+      Try again
+    </button>
+  );
   if (runs.error && !runs.data) {
-    return <p className="sidebar__empty">Couldn’t load tasks. {runs.error}</p>;
+    return (
+      <div className="sidebar__empty" role="status">
+        Couldn’t load tasks. {runs.error} {retry}
+      </div>
+    );
   }
   const all = runs.data ?? [];
   if (all.length === 0) {
@@ -169,6 +189,11 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
   const shown = needle ? all.filter((run) => run.task.toLowerCase().includes(needle)) : all;
   return (
     <>
+      {runs.error && (
+        <div className="sidebar__empty" role="status">
+          This list may be out of date. {retry}
+        </div>
+      )}
       {all.length >= SEARCH_MIN_RUNS && (
         <div className="sidebar__search">
           <Search size={14} aria-hidden />

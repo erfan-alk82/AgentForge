@@ -462,3 +462,31 @@
 .sidebar > .sidebar__scroll {
   flex-shrink: 1;
 }
+
+/* A very long task is folded so that the activity stays in reach. */
+.run-head__task[data-clamped="true"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.run-head__more {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+/* A long workspace or model name is cut off inside its field, not allowed to widen the form. */
+.new-task__setup,
+.setup-step {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.picker,
+.picker > :first-child {
+  min-width: 0;
+}
+
+.skill-picker > .field__hint {
+  padding: 0 var(--space-3) var(--space-2);
+}
