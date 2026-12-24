@@ -74,9 +74,7 @@ def test_an_upgraded_database_has_the_same_schema_as_a_new_one(tmp_path: Path) -
     SqliteStorage(old).close()
 
     assert _shape(old) == _shape(fresh)
-    assert [version for version, _ in _applied(old)] == list(
-        range(1, migrations.LATEST_VERSION + 1)
-    )
+    assert [version for version, _ in _applied(old)] == [m.version for m in migrations.MIGRATIONS]
 
 
 def test_a_database_with_a_newer_migration_is_refused(tmp_path: Path) -> None:
@@ -130,7 +128,7 @@ def test_a_failing_migration_leaves_no_record(
     db = SqliteDatabase(tmp_path / "a.db")
     try:
         migrations.migrate(db)
-        applied = list(range(1, migrations.LATEST_VERSION + 1))
+        applied = [m.version for m in migrations.MIGRATIONS]
         bad = migrations.Migration(applied[-1] + 1, "broken", broken)
         monkeypatch.setattr(migrations, "MIGRATIONS", (*migrations.MIGRATIONS, bad))
         monkeypatch.setattr(migrations, "LATEST_VERSION", bad.version)

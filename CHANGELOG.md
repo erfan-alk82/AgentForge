@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Redesigned the interface: a new visual identity for light and dark themes, a dark navigation rail, clearer approval prompts, and fixes for short windows (the run list no longer collapses), small screens and touch targets. The browser tab now shows the current page.
 
 ### Security
+- Project owners can set allow and deny rules for shell commands (deny always wins; allow never overrides the task's settings or protected folders), and every change or command an agent asks for is kept in an append-only audit log with its decision, result and duration, secrets redacted, shown on Monitoring and exportable as CSV or JSON. Database migration 18 (#17, ADR 0034).
 - With commands on **Auto**, a shell command now runs without asking only when it is understood and stays inside the workspace. Commands get the same protections as the file tools: protected folders always ask, writing files follows the file-change setting and recorded decisions, and `git push` follows the GitHub setting. Expect more approval prompts for unfamiliar programs, installs, deletions and formatters that rewrite files (#98, ADR 0030).
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 

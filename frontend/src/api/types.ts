@@ -807,6 +807,30 @@ export type Project = {
   /** Changes are done only when these pass. */
   test_command?: string;
   lint_command?: string;
+  command_rules?: CommandRule[];
+};
+
+/** A project's rule for shell commands; only * is special in patterns. */
+export type CommandRule = {
+  effect: "allow" | "deny";
+  pattern: string;
+  directory: string;
+  network: boolean;
+};
+
+/** One action an agent asked for, from the append-only audit log. */
+export type AuditEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  agent: string;
+  run_id: string;
+  action: string;
+  detail: string;
+  decision: string;
+  approved_by: string;
+  outcome: string;
+  duration_ms: number;
 };
 
 export type Member = {
