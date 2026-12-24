@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmAction } from "../lib/confirm";
 import {
   AlertCircle,
   Bot,
@@ -28,9 +29,12 @@ import { agentStates } from "../lib/agents";
 import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
-import { LoadError } from "../components/States";
+import { LoadError, LoadingState } from "../components/States";
 import { firstLine, formatTokens, STATUS_LABEL } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
+
+/** Above this many characters (or four lines) the task is folded. */
+const LONG_TASK = 280;
 
 type Props = {
   runId: string;
@@ -49,6 +53,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [attempt, setAttempt] = useState(0);
   // Bumped after a resume, to follow the run's live events again.
   const [stream, setStream] = useState(0);
+  const [isTaskOpen, setTaskOpen] = useState(false);
   const { events, state } = useRunEvents(runId, stream);
   const entries = useMemo(() => buildTimeline(events), [events]);
   const plan = useMemo(() => buildPlan(events), [events]);
@@ -84,9 +89,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   }
   if (!run) {
     return (
-      <div className="page" aria-busy="true">
-        <div className="skeleton" style={{ width: "60%", height: 22 }} />
-        <div className="skeleton" style={{ marginTop: 16, width: "35%" }} />
+      <div className="page">
+        <LoadingState label="Loading the task…" />
       </div>
     );
   }
@@ -109,7 +113,23 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     navigate(routeHref.newTask);
   };
 
+  const isLongTask = run.task.length > LONG_TASK || run.task.split("\n").length > 4;
+
+  const showRequest = () => {
+    const gate = document.querySelector<HTMLElement>(".timeline .gate");
+    gate?.scrollIntoView({ block: "center" });
+    // Focus the request itself, never one of its buttons: a stray Enter must not decide.
+    gate?.focus({ preventScroll: true });
+  };
+
   const cancel = async () => {
+    // A stopped task cannot be taken up again.
+    const confirmed = await confirmAction({
+      message: "Stop this task? It cannot be resumed; changes already made stay.",
+      confirmLabel: "Stop task",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     setCancelling(true);
     setActionError(null);
     try {
@@ -138,7 +158,13 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     <div className="page page--run">
       <header className="run-head">
         <div className="run-head__top">
-          <h1 className="run-head__task">{run.task}</h1>
+          <h1
+            className="run-head__task"
+            id="run-task"
+            data-clamped={isLongTask && !isTaskOpen}
+          >
+            {run.task}
+          </h1>
           {isActive ? (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
               <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
@@ -159,6 +185,17 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             </button>
           )}
         </div>
+        {isLongTask && (
+          <button
+            type="button"
+            className="btn btn--ghost run-head__more"
+            aria-expanded={isTaskOpen}
+            aria-controls="run-task"
+            onClick={() => setTaskOpen((open) => !open)}
+          >
+            {isTaskOpen ? "Show less" : "Show the whole task"}
+          </button>
+        )}
         {run.resumable && !isActive && (
           <p className="notice" id="resume-note">
             <Play size={16} aria-hidden />
@@ -270,6 +307,15 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
       {isActive && !pending && (
         <p className="working" role="status">
           <Loader2 size={16} className="spin" aria-hidden /> Agent is working…
+        </p>
+      )}
+      {isActive && pending && (
+        <p className="notice load-error" role="status">
+          <ShieldCheck size={16} aria-hidden />
+          <span className="load-error__message">Waiting for your approval.</span>
+          <button type="button" className="btn load-error__retry" onClick={showRequest}>
+            Show the request
+          </button>
         </p>
       )}
       {!isActive && <ContinueBox run={run} onStarted={onStatusChange} />}

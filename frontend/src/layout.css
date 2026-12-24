@@ -462,3 +462,15 @@
 .sidebar > .sidebar__scroll {
   flex-shrink: 1;
 }
+
+/* A very long task is folded so that the activity stays in reach. */
+.run-head__task[data-clamped="true"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.run-head__more {
+  align-self: flex-start;
+}

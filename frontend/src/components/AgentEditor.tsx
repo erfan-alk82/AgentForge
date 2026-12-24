@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useDiscardGuard } from "../hooks/useDiscardGuard";
 import { Lock, Sparkles } from "lucide-react";
 import { errorMessage } from "../api/client";
 import type {
@@ -67,6 +68,15 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
   const [isSaving, setSaving] = useState(false);
   const [isPicking, setPicking] = useState(false);
   const [areRequirementsValid, setRequirementsValid] = useState(true);
+  // What is in the turns field while it is being typed; it may be empty for a moment.
+  const [stepsText, setStepsText] = useState<string | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const isDirty =
+    agent !== null && draft !== null && JSON.stringify(draft) !== JSON.stringify(toInput(agent));
+  const close = useDiscardGuard(isDirty, onClose, isSaving);
+
+  useEffect(() => errorRef.current?.focus(), [error]);
 
   useEffect(() => {
     setDraft(agent ? toInput(agent) : null);
@@ -74,6 +84,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
     setNameInvalid(false);
     setPicking(Boolean(agent && !agent.provider_id && hasRequirements(agent.requirements)));
     setRequirementsValid(true);
+    setStepsText(null);
   }, [agent]);
 
   const update = (patch: Partial<AgentInput>) => setDraft((d) => (d ? { ...d, ...patch } : d));
@@ -95,6 +106,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
     if (!draft) return;
     if (!draft.name.trim()) {
       setNameInvalid(true);
+      nameRef.current?.focus();
       return;
     }
     if (isPicking && !areRequirementsValid) return;
@@ -130,12 +142,12 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
       isOpen={draft !== null}
       title={isExisting && agent ? `Edit ${agent.name}` : "New agent"}
       description="Who this agent is, which model it uses and what it may touch."
-      onClose={onClose}
+      onClose={() => void close()}
       onSubmit={() => void save()}
       size="lg"
       footer={
         <>
-          <button type="button" className="btn btn--ghost" onClick={onClose}>
+          <button type="button" className="btn btn--ghost" onClick={() => void close()}>
             Cancel
           </button>
           <button type="submit" className="btn btn--primary" disabled={isSaving} aria-busy={isSaving}>
@@ -147,7 +159,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
       {draft && (
         <>
           {error && (
-            <p className="notice notice--error" role="alert">
+            <p className="notice notice--error" role="alert" ref={errorRef} tabIndex={-1}>
               {error}
             </p>
           )}
@@ -161,6 +173,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   Name
                 </label>
                 <input
+                  ref={nameRef}
                   id={`${id}-name`}
                   className="input"
                   value={draft.name}
@@ -258,10 +271,13 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   type="number"
                   min={1}
                   max={100}
-                  value={draft.max_steps}
-                  onChange={(e) =>
-                    update({ max_steps: Math.min(100, Math.max(1, Number(e.target.value) || 1)) })
-                  }
+                  value={stepsText ?? draft.max_steps}
+                  onChange={(e) => {
+                    setStepsText(e.target.value);
+                    const turns = Math.trunc(Number(e.target.value));
+                    if (turns >= 1) update({ max_steps: Math.min(100, turns) });
+                  }}
+                  onBlur={() => setStepsText(null)}
                 />
               </div>
               <div className="field form-grid__full">
