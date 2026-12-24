@@ -8,6 +8,9 @@ edit_file), shell commands (run_command) and GitHub actions. Each is one of:
   understood and harmless (shell_guard.py, ADR 0030); all others still ask;
 - "off":  the tools are not offered at all.
 
+A project's deny rules refuse commands in every mode; its allow rules can spare the question
+on "auto" for commands that were read completely (policy.py, ADR 0034).
+
 Reading is always allowed. Planners and reviewers stay read-only regardless.
 """
 
@@ -15,10 +18,12 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from agentforge.agent.checks import PUBLISH_COMMAND
+from agentforge.agent.policy import allowed_by, denied_by
 from agentforge.agent.shell_guard import (
     POWERSHELL,
     SH,
@@ -27,7 +32,7 @@ from agentforge.agent.shell_guard import (
     review,
 )
 from agentforge.agent.tool_base import Tool
-from agentforge.models import Permissions
+from agentforge.models import CommandRule, Permissions
 
 # Commands that always ask, even in "auto" mode: destructive or hard to undo. This also
 # covers the project's own checks and flags skills. A safety net, not a boundary.
@@ -100,11 +105,35 @@ def review_command(tool: Tool, arguments: dict[str, Any], root: Path) -> Review:
     # A device runner may use either shell, so both have to agree.
     shells = (SH, POWERSHELL) if tool.remote else (local,)
     reviews = [review(command, root, shell, remote=tool.remote) for shell in shells]
+
+    def joined(name: str) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(item for r in reviews for item in getattr(r, name)))
+
     return Review(
         next((r.reason for r in reviews if r.reason), None),
-        tuple(dict.fromkeys(path for r in reviews for path in r.changes)),
+        joined("changes"),
         any(r.publishes for r in reviews),
+        joined("segments"),
+        joined("needs"),
+        any(r.allowable for r in reviews) and all(r.allowable or not r.reason for r in reviews),
+        any(r.removes for r in reviews),
+        joined("folders"),
     )
+
+
+def _folders(found: Review, root: Path) -> list[str]:
+    return [(root / folder).as_posix() for folder in found.folders]
+
+
+def refusing_rule(
+    tool: Tool, arguments: dict[str, Any], root: Path, rules: Sequence[CommandRule]
+) -> CommandRule | None:
+    """The project's deny rule that forbids this call, if any. It applies in every mode."""
+    command = arguments.get("command")
+    if category(tool) != "commands" or not isinstance(command, str) or not rules:
+        return None
+    found = review_command(tool, arguments, root)
+    return denied_by(rules, command, found.segments, _folders(found, root))
 
 
 def changed_paths(tool: Tool | None, arguments: dict[str, Any], root: Path) -> list[str]:
@@ -125,30 +154,55 @@ def needs_approval(
     root: Path | None = None,
     *,
     configured: bool = False,
+    rules: Sequence[CommandRule] = (),
 ) -> bool:
     """`root` is the workspace a command runs in; `configured` marks the project's own checks."""
+    found = approval(tool, arguments, permissions, root, configured=configured, rules=rules)
+    return found == "ask"
+
+
+def approval(
+    tool: Tool,
+    arguments: dict[str, Any],
+    permissions: Permissions | None,
+    root: Path | None = None,
+    *,
+    configured: bool = False,
+    rules: Sequence[CommandRule] = (),
+) -> str:
+    """Returns "ask" (a person), "auto", or "rule" when an allow rule spares the question."""
     kind = category(tool)
     if kind is None:
-        return False
+        return "auto"
     if kind == "mcp":
-        return not tool.auto_approve
+        return "auto" if tool.auto_approve else "ask"
     if permissions is None or getattr(permissions, kind) != "auto":
-        return True
+        return "ask"
     if kind != "commands":
-        return False
+        return "auto"
     if is_risky(arguments):
-        return True
+        return "ask"
     # A project owner wrote the test and lint commands, so they are not second-guessed.
     if configured:
-        return False
+        return "auto"
     if root is None:
-        return True
+        return "ask"
     found = review_command(tool, arguments, root)
-    return (
-        found.reason is not None
-        or (bool(found.changes) and permissions.files != "auto")
-        or (found.publishes and permissions.github != "auto")
-    )
+    by_rule = False
+    if found.reason is not None:
+        by_rule = (
+            found.allowable
+            and not (found.removes and permissions.files != "auto")
+            and not (permissions.github != "auto" and PUBLISH_COMMAND.search(arguments["command"]))
+            and allowed_by(rules, found.needs, _folders(found, root))
+        )
+        if not by_rule:
+            return "ask"
+    if found.changes and permissions.files != "auto":
+        return "ask"
+    if found.publishes and permissions.github != "auto":
+        return "ask"
+    return "rule" if by_rule else "auto"
 
 
 _STRICTNESS = {"off": 0, "ask": 1, "auto": 2}
