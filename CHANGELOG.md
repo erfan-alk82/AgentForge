@@ -7,12 +7,16 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 ## [Unreleased]
 
 ### Changed
+- Specs has a proper layout: a list of specs with their status beside the one you are working on, a board of project tasks in groups, and specs waiting for sign-off stand out on Approvals.
+- Settings is grouped into New tasks, Project and Account. Project forms use the app's own dropdowns and save only when something changed.
+- Releasing a held task, removing a project member, discarding a prototype and discarding a proposed memory now ask first.
 - New layout: a collapsible sidebar with grouped navigation, a header with breadcrumbs and a **Jump to** search (Ctrl+K), task details beside the timeline, Monitoring and AI providers in two columns on wide screens.
 - Consistent controls across the app: copy buttons on paths, IDs, commands and tool output, clearable search fields, show/hide on key and token fields, and attachments with previews. A file that can't be read is now reported and can be retried.
 - Destructive actions ask in the app's own confirmation dialog, and confirm with a short message when they are done. Pages that fail to load offer **Try again**, loading pages show placeholders, and a banner appears while the backend can't be reached. Monitoring links to waiting approvals and to starting a task.
 - Redesigned the interface: a new visual identity for light and dark themes, a dark navigation rail, clearer approval prompts, and fixes for short windows (the run list no longer collapses), small screens and touch targets. The browser tab now shows the current page.
 
 ### Security
+- With commands on **Auto**, a shell command now runs without asking only when it is understood and stays inside the workspace. Commands get the same protections as the file tools: protected folders always ask, writing files follows the file-change setting and recorded decisions, and `git push` follows the GitHub setting. Expect more approval prompts for unfamiliar programs, installs, deletions and formatters that rewrite files (#98, ADR 0030).
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
@@ -32,6 +36,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Specs: the product owner asks clarifying questions before anything is planned (#75, ADR 0022).
 - A product-owner agent per project that plans and accepts every task, with a template and package (#74, ADR 0021).
 - Live updates across devices with catch-up after reconnecting; chats and task transcripts are private unless the project shares them (#73, ADR 0020).
+- Skills are scanned before they are saved (install, update, create, edit, rollback and packages). Serious findings, such as asking agents to skip approvals, are refused until you confirm that exact content; API clients now get 409 `skill_needs_confirmation` for them (#96, ADR 0029).
 - Device runners: `agentforge runner` lets a task work in a checkout on your own computer while the server keeps models, keys and approvals (#72, ADR 0019).
 - Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).

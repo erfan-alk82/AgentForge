@@ -12,7 +12,7 @@ from typing import Any
 
 from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
 from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
-from agentforge.agent.permissions import is_protected_path, needs_approval
+from agentforge.agent.permissions import changed_paths, is_protected_path, needs_approval
 from agentforge.agent.roles import PublishGuard, RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
@@ -23,7 +23,7 @@ from agentforge.providers import ChatProvider, Message, ToolCall, Usage
 
 Emit = Callable[[str, dict[str, Any]], Awaitable[None]]
 logger = logging.getLogger(__name__)
-# Tools that change a file; recorded decisions about it are shown with the change.
+# Tools that change a file; a change to a protected one always asks.
 FILE_CHANGE_TOOLS = frozenset({"write_file", "edit_file"})
 # Corrections sent when a reply looks like a tool call but cannot be executed.
 MAX_TOOL_NUDGES = 2
@@ -248,7 +248,16 @@ class AgentLoop:
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
         must_ask = (
-            bool(tool and needs_approval(tool, call.arguments, self._permissions))
+            bool(
+                tool
+                and needs_approval(
+                    tool,
+                    call.arguments,
+                    self._permissions,
+                    self._workspace.root,
+                    configured=check is not None,
+                )
+            )
             or bool(decisions)
             or (
                 tool is not None
@@ -298,29 +307,28 @@ class AgentLoop:
         return await self._invoke(tool, call, _decisions_note(call, decisions))
 
     async def _decisions_about(self, tool: Tool | None, call: ToolCall) -> list[dict[str, str]]:
-        path = call.arguments.get("path")
-        if self._decisions is None or tool is None or tool.name not in FILE_CHANGE_TOOLS:
+        if self._decisions is None:
             return []
-        if not isinstance(path, str):
-            return []
-        try:
-            return await self._decisions(path)
-        except Exception:  # fail closed: if memory can't be checked, the change still asks
-            logger.exception("Could not look up recorded decisions for %s", path)
-            return [UNCHECKED_DECISIONS]
+        found: dict[str, dict[str, str]] = {}
+        for path in changed_paths(tool, call.arguments, self._workspace.root):
+            try:
+                found.update({d["id"]: d for d in await self._decisions(path)})
+            except Exception:  # fail closed: if memory can't be checked, the change still asks
+                logger.exception("Could not look up recorded decisions for %s", path)
+                return [UNCHECKED_DECISIONS]
+        return list(found.values())
 
     async def _warnings_about(self, tool: Tool | None, call: ToolCall) -> list[str]:
         """History worth seeing before approving a file change. Advisory: failures show nothing."""
-        path = call.arguments.get("path")
-        if self._warnings is None or tool is None or tool.name not in FILE_CHANGE_TOOLS:
+        if self._warnings is None:
             return []
-        if not isinstance(path, str):
-            return []
-        try:
-            return await self._warnings(path)
-        except Exception:
-            logger.exception("Could not look up memory warnings for %s", path)
-            return []
+        found: list[str] = []
+        for path in changed_paths(tool, call.arguments, self._workspace.root):
+            try:
+                found.extend(await self._warnings(path))
+            except Exception:
+                logger.exception("Could not look up memory warnings for %s", path)
+        return list(dict.fromkeys(found))
 
     async def _preview(self, tool: Tool | None, call: ToolCall) -> tuple[str | None, str | None]:
         """Return (preview, error). Previews only read; failures mean the call would fail."""
@@ -379,8 +387,9 @@ def _decisions_note(call: ToolCall, decisions: list[dict[str, str]]) -> str:
     if not decisions:
         return ""
     lines = "\n".join(f"- {d['title']} (id {d['id']}): {d['body']}".rstrip(": ") for d in decisions)
+    about = call.arguments.get("path") or "the files this changes"
     return (
-        f"\n\nRecorded decisions about {call.arguments.get('path')}:\n{lines}\n"
+        f"\n\nRecorded decisions about {about}:\n{lines}\n"
         "If this change goes against one, say so in your summary and record it with "
         "remember(contradicts=[id])."
     )

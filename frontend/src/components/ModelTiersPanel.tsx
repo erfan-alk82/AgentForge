@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Project, Provider } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { TIERS } from "../lib/tiers";
+import { SaveRow, type SaveStatus } from "./ui/SaveRow";
+import { Select } from "./ui/Select";
 
 /** Which model serves each tier in the current project. Shown to its owner. */
 export function ModelTiersPanel() {
@@ -31,9 +33,13 @@ function ModelTiersForm({
   providers: Provider[];
   onSaved: () => unknown;
 }) {
+  const id = useId();
   const [mapping, setMapping] = useState(project.tier_providers ?? {});
-  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+
+  const stored = project.tier_providers ?? {};
+  const isDirty = TIERS.some((tier) => (mapping[tier.value] ?? "") !== (stored[tier.value] ?? ""));
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -56,50 +62,46 @@ function ModelTiersForm({
   return (
     <section className="split" aria-labelledby="tiers-title">
       <div className="split__intro">
-        <h2 className="panel__title" id="tiers-title">
+        <h3 className="panel__title" id="tiers-title">
           Model tiers
-        </h2>
+        </h3>
         <p className="field__hint">
           Agents and tasks ask for a tier. Choose which model answers each one in {project.name}.
         </p>
       </div>
       <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
         {TIERS.map((tier) => (
-          <label className="field" key={tier.value}>
-            <span className="field__label">{tier.label}</span>
-            <select
-              className="input"
+          <div className="field" key={tier.value}>
+            <label className="field__label" htmlFor={`${id}-${tier.value}`}>
+              {tier.label}
+            </label>
+            <Select
+              id={`${id}-${tier.value}`}
               value={mapping[tier.value] ?? ""}
-              onChange={(event) => {
+              placeholder="Pick automatically"
+              options={[
+                { value: "", label: "Pick automatically" },
+                ...providers.map((provider) => ({
+                  value: provider.id,
+                  label: `${provider.name} (${provider.model})`,
+                })),
+              ]}
+              onChange={(providerId) => {
                 const next = { ...mapping };
-                if (event.target.value) next[tier.value] = event.target.value;
+                if (providerId) next[tier.value] = providerId;
                 else delete next[tier.value];
                 setMapping(next);
                 setStatus("idle");
               }}
-            >
-              <option value="">Pick automatically</option>
-              {providers.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name} ({provider.model})
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
         ))}
         {error && (
           <p className="field__error" role="alert">
             {error}
           </p>
         )}
-        <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={status === "saving"}>
-            {status === "saving" ? "Saving…" : "Save model tiers"}
-          </button>
-          <span role="status" className="field__hint">
-            {status === "saved" ? "Saved." : ""}
-          </span>
-        </div>
+        <SaveRow status={status} isDirty={isDirty} label="Save model tiers" />
       </form>
     </section>
   );

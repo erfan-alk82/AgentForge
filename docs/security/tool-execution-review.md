@@ -19,6 +19,12 @@ Each has a regression test in `backend/tests/test_security_review.py`.
 | F5 | High | The approvals inbox matched a request to its diff by tool-call id alone. Parallel agents can reuse ids, so the user could be shown one agent's diff while approving another agent's action. | Requests are matched by workflow node and call id. |
 | F6 | Medium | Several destructive commands did not count as risky with commands on **Auto**, e.g. `rm --recursive`, `find -delete`, `ri -Recurse`, `-EncodedCommand`. | Added to the risky-command patterns. |
 
+## Hardened later
+
+Shell commands on Auto now get the protections of the file tools and ask when they are not
+understood (#98, [ADR 0030](../decisions/0030-auto-mode-shell-commands.md)). This is a safety
+net, not a sandbox. Tests are in `backend/tests/test_shell_guard.py`.
+
 ## Open
 
 To be tracked as issues. None lets an agent act without approval in the default
@@ -26,7 +32,7 @@ To be tracked as issues. None lets an agent act without approval in the default
 
 | ID | Severity | Finding | Suggested direction |
 | --- | --- | --- | --- |
-| O1 | Medium | **Commands on Auto are equivalent to full access as your user.** The risky-command list is a pattern match and can be bypassed. | Say so in the UI when enabling it; offer a container or OS sandbox for Auto. |
+| O1 | Medium | **Commands on Auto are equivalent to full access as your user.** Auto now runs only commands it understands (#98, ADR 0030), but tests and scripts still run whatever code they contain. | Offer a container or OS sandbox for Auto (#19). |
 | O2 | Medium | Commands and MCP servers inherit the backend's whole environment, including any API keys exported there. | Pass an allowlisted environment. Needs a compatibility decision. |
 | O3 | Medium | Approval diffs are cut at 400 lines. A change after the cut is approved unseen. | Show the number of hidden lines prominently and offer the full diff. |
 | O4 | Medium | `git status` can still run clean/smudge filters configured in a repository. | Run overview git commands with filter drivers disabled or skip status for untrusted folders. |
@@ -55,3 +61,9 @@ cd rust/agentforge-core
 cargo +nightly fuzz run search -- -max_total_time=120
 cargo +nightly fuzz run scan -- -max_total_time=120
 ```
+
+## Skill text (#96)
+
+Skills are scanned before they are saved, and serious findings need a confirmation bound to
+the reviewed content (ADR 0029). This is a warning aid for people, **not a security
+boundary**: pattern matching cannot recognise every harmful instruction.

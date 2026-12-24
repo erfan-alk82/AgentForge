@@ -13,7 +13,7 @@ import json
 import re
 import socket
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -25,6 +25,7 @@ from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import SkillRecord, WorkflowEdge, WorkflowNode, utcnow
 from agentforge.packages import FORMAT, MAX_BYTES, Manifest, Opened, open_package
 from agentforge.provider_service import ProviderService
+from agentforge.skill_scan import SkillConfirmationRequired, SkillScan, scan_skill
 from agentforge.storage_contract import StorageBackend
 from agentforge.workflow_service import WorkflowInput, WorkflowService
 
@@ -47,6 +48,7 @@ class EvalResult:
 def describe(opened: Opened) -> dict[str, Any]:
     """Everything the user should see before accepting a package."""
     m = opened.manifest
+    scans = _scan_skills(m)
     return {
         "name": m.name,
         "version": m.version,
@@ -72,9 +74,34 @@ def describe(opened: Opened) -> dict[str, Any]:
             }
             for a in m.agents
         ],
-        "skills": [s.model_dump() for s in m.skills],
+        "skills": [
+            {**s.model_dump(), "findings": [asdict(f) for f in scans[s.key].findings]}
+            for s in m.skills
+        ],
+        "needs_acknowledgement": any(s.needs_acknowledgement for s in scans.values()),
         "workflows": [{"name": w.name, "steps": len(w.nodes)} for w in m.workflows],
     }
+
+
+def _scan_skills(manifest: Manifest) -> dict[str, SkillScan]:
+    return {s.key: scan_skill(s.name, s.description, s.body) for s in manifest.skills}
+
+
+def _require_acknowledgement(opened: Opened, acknowledged: str | None) -> None:
+    """A package's digest covers every skill in it, so it is what gets acknowledged."""
+    scans = _scan_skills(opened.manifest)
+    if acknowledged == opened.digest:
+        return
+    if not any(scan.needs_acknowledgement for scan in scans.values()):
+        return
+    findings = [
+        {**asdict(finding), "skill": skill.name}
+        for skill in opened.manifest.skills
+        for finding in scans[skill.key].findings
+    ]
+    raise SkillConfirmationRequired(
+        opened.digest, findings, f"The package “{opened.manifest.name}”"
+    )
 
 
 async def check_public_url(url: str) -> None:
@@ -177,7 +204,9 @@ class PackageService:
             result.append(describe(opened))
         return sorted(result, key=lambda item: str(item["name"]))
 
-    async def install(self, document: str, digest: str) -> dict[str, Any]:
+    async def install(
+        self, document: str, digest: str, acknowledged: str | None = None
+    ) -> dict[str, Any]:
         opened = await self.preview(document)
         if opened.digest != digest:
             raise ConflictError(
@@ -187,6 +216,7 @@ class PackageService:
             raise AppError(
                 "package_signature", "The package's signature is invalid. It was not installed."
             )
+        _require_acknowledgement(opened, acknowledged)
         async with self._lock:
             records = await self._records()
             previous = records.get(opened.manifest.name)

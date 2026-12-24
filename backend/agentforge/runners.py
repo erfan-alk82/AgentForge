@@ -159,4 +159,4 @@ def remote_tool(tool: Tool, hub: RunnerHub, runner_id: str, timeout_s: float) ->
     async def preview(_workspace: Workspace, arguments: dict[str, Any]) -> str | None:
         return await hub.call(runner_id, "preview", tool.name, arguments, timeout_s)
 
-    return replace(tool, handler=handler, preview=preview if tool.preview else None)
+    return replace(tool, handler=handler, preview=preview if tool.preview else None, remote=True)
