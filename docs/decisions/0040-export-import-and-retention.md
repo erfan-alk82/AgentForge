@@ -38,8 +38,8 @@ backup` copies a whole SQLite file, secrets included, and does nothing for Postg
   context, and tasks the tracker or a specification points at. A trimmed timeline keeps its
   closing event.
 - `retention.TABLE_POLICY` names what happens to every table and a test keeps it complete.
-  The append-only audit log is never deleted. A telemetry table, when added, has to be
-  classified there before the tests pass.
+  The append-only audit log is never deleted. Routing telemetry (ADR 0032) is kept
+  too: it holds counts and costs, no text from the task.
 
 ## Not done yet
 

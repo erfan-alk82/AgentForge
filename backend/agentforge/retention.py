@@ -39,6 +39,8 @@ TABLE_POLICY: dict[str, str] = {
     "audit_log": KEPT,
     "providers": KEPT,
     "provider_usage": KEPT,
+    # Counts and costs per model tier, without any text from the task.
+    "routing_records": KEPT,
     "agents": KEPT,
     "app_settings": KEPT,
     "workflows": KEPT,

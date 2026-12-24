@@ -25,6 +25,7 @@ from agentforge.models import (
     ProviderRecord,
     ProviderUsage,
     PruneCounts,
+    RoutingRecord,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -116,6 +117,8 @@ class StorageBackend(Protocol):
 
     async def update_provider(self, provider: ProviderRecord) -> ProviderRecord: ...
 
+    async def add_routing_records(self, records: list[RoutingRecord]) -> None: ...
+    async def list_routing_records(self, limit: int = 5000) -> list[RoutingRecord]: ...
     async def add_provider_usage(
         self, provider_id: str, day: str, input_tokens: int, output_tokens: int, cost: float
     ) -> None:

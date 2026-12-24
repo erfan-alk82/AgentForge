@@ -19,7 +19,7 @@ The initial local installation should store operational data in a clearly identi
 
 Retention controls should be configurable. Users should be able to inspect and delete run history, memory records, and generated artifacts, subject to documented backup behavior.
 
-**Settings → Retention** (project owners) deletes a project's task timelines, finished tasks or chats after a number of days. Every rule is off until you turn it on, and you see what it will delete before it does. Running tasks, tasks that can resume, tasks the tracker or a specification points at and the audit log are never deleted. Backups made earlier still hold deleted data.
+**Settings → Retention** (project owners) deletes a project's task timelines, finished tasks or chats after a number of days. Every rule is off until you turn it on, and you see what it will delete before it does. Running tasks, tasks that can resume, tasks the tracker or a specification points at, the audit log and the usage and cost figures per model are never deleted. Backups made earlier still hold deleted data.
 
 ## Export and import
 

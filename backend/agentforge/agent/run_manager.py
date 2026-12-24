@@ -27,6 +27,7 @@ from agentforge.agent.policy import ActionRecord, Oversight
 from agentforge.agent.roles import READ_ONLY_ROLES, Member
 from agentforge.agent.scan import load_scanner
 from agentforge.agent.search import load_engine
+from agentforge.agent.telemetry import Metered, RunTelemetry
 from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
 from agentforge.agent.workspace import Workspace
@@ -154,6 +155,7 @@ class RunManager:
         permissions: Permissions | None = None,
         runner_id: str | None = None,
         verify: bool = True,
+        kind: str = "",
         spec: SpecRecord | None = None,
         writes_tests: bool = False,
     ) -> RunRecord:
@@ -216,9 +218,9 @@ class RunManager:
         run = await self._storage.add_run(run)
         if mode is RunMode.TEAM:
             # What a resume needs besides the run record (ADR 0013).
-            setup = {"context": context, "delegation": lineup.delegation}
+            setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
             await self._storage.save_checkpoint_setup(run.id, setup)
-        self._launch(run, lineup, root, context, crew, recalled, gate=gate)
+        self._launch(run, lineup, root, context, crew, recalled, kind=kind, gate=gate)
         return run
 
     async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
@@ -252,8 +254,8 @@ class RunManager:
         await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
         await self._storage.reopen_run(run.id)
         run = await self.get(run.id)
-        context = str(setup.get("context", ""))
-        self._launch(run, lineup, root, context, crew, [], resume=state, gate=gate)
+        context, kind = str(setup.get("context", "")), str(setup.get("kind", ""))
+        self._launch(run, lineup, root, context, crew, [], resume=state, kind=kind, gate=gate)
         return run
 
     async def _gate_of(
@@ -324,6 +326,7 @@ class RunManager:
         )
         # Shared by every agent of this run, for per-task budgets (budgets.py).
         spend = RunSpend()
+        telemetry = RunTelemetry(self._providers.cost)
         members = {
             a.key: await self._member(
                 a,
@@ -336,12 +339,13 @@ class RunManager:
                 toolkit,
                 recorder,
                 default_provider_id,
+                telemetry,
             )
             for a in assignments
         }
         if runner_id is not None:
             members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
-        return _Crew(members, toolkit, github, recorder, spend)
+        return _Crew(members, toolkit, github, recorder, spend, telemetry)
 
     async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:
         """Hold every member to the project's test and lint commands, if it has any."""
@@ -383,6 +387,7 @@ class RunManager:
         recalled: list[Recalled],
         *,
         resume: dict[str, Any] | None = None,
+        kind: str = "",
         gate: SpecGate | None = None,
     ) -> None:
         assignments, members, github = lineup.assignments, crew.members, crew.github
@@ -432,13 +437,23 @@ class RunManager:
                 on_rejected=member.on_rejected,
                 checks=member.checks,
                 ladder=member.ladder,
+                on_check=member.on_check,
                 oversight=self._oversight(run),
                 guard=member.guard,
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
         self._tasks[run.id] = asyncio.create_task(
-            self._execute(run, worker, recalled, harvester, resume=resume, gate=gate)
+            self._execute(
+                run,
+                worker,
+                recalled,
+                harvester,
+                resume=resume,
+                telemetry=crew.telemetry,
+                kind=kind,
+                gate=gate,
+            )
         )
 
     def _oversight(self, run: RunRecord) -> Oversight:
@@ -527,7 +542,10 @@ class RunManager:
                 },
             )
             instructions = mine.agent.instructions if mine.agent else ""
-            return replace(member, provider=client, ladder=None, instructions=instructions)
+            metered = Metered(
+                cast(Client, client), crew.telemetry, tier=lambda: "default", worker=False
+            )
+            return replace(member, provider=metered, ladder=None, instructions=instructions)
 
         return pick
 
@@ -580,6 +598,7 @@ class RunManager:
         toolkit: McpToolkit | None = None,
         recorder: OutcomeRecorder | None = None,
         default_provider_id: str = "",
+        telemetry: RunTelemetry | None = None,
     ) -> Member:
         agent_name = assignment.snapshot().name
 
@@ -654,8 +673,18 @@ class RunManager:
             if part
         )
         snapshot = assignment.snapshot()
+        answers: Client = ladder or client
+        metered = None
+        if telemetry is not None:
+            metered = Metered(
+                answers,
+                telemetry,
+                tier=lambda: ladder.tier if ladder else assignment.tier,
+                worker=acting_role not in READ_ONLY_ROLES,
+            )
         return Member(
-            provider=ladder or client,
+            provider=metered or answers,
+            on_check=metered.checked if metered else None,
             ladder=ladder,
             instructions=instructions,
             tools=tools,
@@ -744,6 +773,8 @@ class RunManager:
         harvester: ChatProvider | None = None,
         *,
         resume: dict[str, Any] | None = None,
+        telemetry: RunTelemetry | None = None,
+        kind: str = "",
         gate: SpecGate | None = None,
     ) -> None:
         if resume is not None:
@@ -758,6 +789,10 @@ class RunManager:
                     await self._note(run.id, "No reviewer takes part in this task.")
             outcome = await self._outcome(run, loop, resume, gate)
             usage = loop.usage
+            # Before the memory suggestions, which aren't part of the task's own cost.
+            if telemetry is not None and outcome[0] is not RunStatus.CANCELLED:
+                completed = outcome[0] is RunStatus.COMPLETED
+                await self._record_routing(run, telemetry, kind, completed)
             if outcome[0] is RunStatus.COMPLETED and harvester is not None:
                 usage = usage + await self._harvest(run, harvester, outcome[2].get("result", ""))
             if outcome[0] is not RunStatus.CANCELLED:
@@ -769,6 +804,15 @@ class RunManager:
             toolkit = self._toolkits.pop(run.id, None)
             if toolkit is not None:
                 await toolkit.close()
+
+    async def _record_routing(
+        self, run: RunRecord, telemetry: RunTelemetry, kind: str, completed: bool
+    ) -> None:
+        try:
+            records = telemetry.records(run.id, kind, project_for_new_rows(), completed=completed)
+            await self._storage.add_routing_records(records)
+        except Exception:  # telemetry never changes a run's outcome
+            logger.exception("Could not record routing telemetry for run %s", run.id)
 
     async def _note(self, run_id: str, message: str) -> None:
         await self.emit(run_id, "acceptance.notice", {"message": message})
@@ -976,6 +1020,7 @@ class _Crew:
     recorder: OutcomeRecorder | None
     # Shared by the run's model clients, for per-task budgets.
     spend: RunSpend
+    telemetry: RunTelemetry
 
 
 def _must_stay_local(assignment: Assignment) -> bool:
