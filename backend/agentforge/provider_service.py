@@ -156,6 +156,11 @@ class ProviderService:
         """A chat client that respects the provider's budgets and rate (budgets.py)."""
         return GuardedProvider(self._raw_provider(record), record, self.guard, run)
 
+    @staticmethod
+    def cost(record: ProviderRecord, usage: Usage) -> float | None:
+        """What a call cost in USD; None when the model's prices are unknown."""
+        return _cost_of(record, usage)
+
     def run_provider(
         self,
         record: ProviderRecord,

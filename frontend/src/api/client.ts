@@ -52,6 +52,7 @@ import type {
   ProjectMemory,
   MonitoringSummary,
   Resources,
+  RoutingReport,
   Run,
   Runner,
   Spec,
@@ -365,6 +366,7 @@ export const api = {
   monitoringSummary: () => request<MonitoringSummary>("/api/v1/monitoring/summary"),
   resources: () => request<Resources>("/api/v1/monitoring/resources"),
   providerBudgets: () => request<Budgets>("/api/v1/monitoring/budgets"),
+  routingReport: () => request<RoutingReport>("/api/v1/monitoring/routing"),
 
   listChats: () => request<Chat[]>("/api/v1/chats"),
   createChat: (providerId: string) =>

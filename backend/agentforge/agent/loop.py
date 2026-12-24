@@ -103,6 +103,7 @@ class AgentLoop:
         on_rejected: RejectionHook | None = None,
         checks: Checks | None = None,
         ladder: TierLadder | None = None,
+        on_check: Callable[[bool], None] | None = None,
         oversight: Oversight | None = None,
         guard: PublishGuard | None = None,
     ) -> None:
@@ -124,6 +125,7 @@ class AgentLoop:
         self._checks = checks
         self._guard = guard
         self._ladder = ladder
+        self._on_check = on_check
         self._oversight = oversight
         self._agent_name = agent_name or agent or ""
         # Something that needs approval ran since the checks last passed.
@@ -171,7 +173,11 @@ class AgentLoop:
                     nudges += 1
                     messages.append(Message(role="user", content=self._nudge()))
                     continue
+                verifying = self._changed and self._checks is not None
                 failure = await self._verify() if self._changed else None
+                # A check that was refused says nothing about the work.
+                if verifying and self._on_check is not None and (failure is None or failure[1]):
+                    self._on_check(failure is None)
                 if failure is not None:
                     reason, ran = failure
                     fix_rounds += 1

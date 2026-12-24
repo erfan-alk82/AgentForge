@@ -140,6 +140,7 @@ async def start_run(
     *,
     tier: ModelTier = "default",
     why: str = "",
+    kind: str = "",
     spec: SpecRecord | None = None,
     writes_tests: bool = False,
     publish_branch: str | None = None,
@@ -208,6 +209,7 @@ async def start_run(
         parent_run_id=parent.id if parent else None,
         context_run_ids=[r.id for r in context_runs],
         skills=skills,
+        kind=kind,
         files=files,
         permissions=permissions,
         runner_id=device.id if device else None,
@@ -504,6 +506,13 @@ async def set_team(body: TeamOut, services: ServicesDep) -> TeamOut:
 @router.get("/api/v1/monitoring/summary")
 async def monitoring_summary(services: ServicesDep) -> dict[str, Any]:
     return await services.monitoring.summary(services.runs.active_count)
+
+
+@router.get("/api/v1/monitoring/routing")
+async def monitoring_routing(services: ServicesDep) -> dict[str, Any]:
+    """Success and cost per tier and kind of task; only the owner gets suggestions."""
+    roles = await services.projects.roles_of(caller())
+    return await services.monitoring.routing(suggest=roles.get(project_for_new_rows()) == "owner")
 
 
 @router.get("/api/v1/monitoring/resources")

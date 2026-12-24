@@ -565,6 +565,7 @@ class GraphWorkflow:
             checks=member.checks,
             oversight=self._oversight,
             ladder=member.ladder,
+            on_check=member.on_check,
             guard=member.guard,
         )
         try:

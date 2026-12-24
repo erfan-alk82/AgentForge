@@ -98,6 +98,8 @@ class Member:
     checks: Checks | None = None
     # Set for an agent on a model tier; `provider` is then this same object (ADR 0027).
     ladder: TierLadder | None = None
+    # Told whether the project's checks passed on this member's work (telemetry.py).
+    on_check: Callable[[bool], None] | None = None
     # Checked before a push or a pull request, on runs for an approved spec (ADR 0033).
     guard: PublishGuard | None = None
 
