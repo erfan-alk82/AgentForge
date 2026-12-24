@@ -409,6 +409,7 @@ class SqlStorage:
                 "tier_providers": json.dumps(project.tier_providers),
                 "test_command": project.test_command,
                 "lint_command": project.lint_command,
+                "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
                 "created_at": project.created_at.isoformat(),
             },
             ("id",),
@@ -451,22 +452,24 @@ class SqlStorage:
         return {row["project_id"]: row["role"] for row in rows}
 
     async def add_audit(self, entry: AuditEntry) -> None:
+        # Append only: nothing updates or deletes an entry.
+        values = entry.model_dump(exclude={"id"})
+        values["at"] = entry.at.isoformat()
         await self._run(
-            "INSERT INTO audit_log (at, actor_id, actor, project_id, method, path, status)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                entry.at.isoformat(),
-                entry.actor_id,
-                entry.actor,
-                entry.project_id,
-                entry.method,
-                entry.path,
-                entry.status,
-            ),
+            f"INSERT INTO audit_log ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+            tuple(values.values()),
         )
 
-    async def list_audit(self, project_id: str | None, limit: int) -> list[AuditEntry]:
-        where, args = ("", ()) if project_id is None else (" WHERE project_id=?", (project_id,))
+    async def list_audit(
+        self, project_id: str | None, limit: int, *, actions_only: bool = False
+    ) -> list[AuditEntry]:
+        clauses, args = [], []
+        if project_id is not None:
+            clauses.append("project_id=?")
+            args.append(project_id)
+        if actions_only:
+            clauses.append("action<>''")
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = await self._run(
             f"SELECT * FROM audit_log{where} ORDER BY id DESC LIMIT ?", (*args, limit)
         )
@@ -1508,6 +1511,7 @@ def _workflow_record(row: Row) -> WorkflowRecord:
 def _project_record(row: Row) -> ProjectRecord:
     data = dict(row)
     data["tier_providers"] = json.loads(data.get("tier_providers") or "{}")
+    data["command_rules"] = json.loads(data.get("command_rules") or "[]")
     return ProjectRecord(**data)
 
 

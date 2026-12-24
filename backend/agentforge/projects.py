@@ -16,7 +16,14 @@ from agentforge.identity import (
     ProjectScope,
     session_user,
 )
-from agentforge.models import AuditEntry, MemberRecord, ProjectRecord, RunRecord, utcnow
+from agentforge.models import (
+    AuditEntry,
+    CommandRule,
+    MemberRecord,
+    ProjectRecord,
+    RunRecord,
+    utcnow,
+)
 from agentforge.storage_contract import StorageBackend
 
 DEFAULT_PROJECT_NAME = "Default"
@@ -52,7 +59,8 @@ def required_role(method: str, path: str) -> str | None:
             return "admin"
         if path in _OPEN_READS:
             return None
-        return "owner" if path == "/api/v1/audit" else "viewer"
+        audit = path == "/api/v1/audit" or path.startswith("/api/v1/audit/")
+        return "owner" if audit else "viewer"
     if path.startswith("/api/v1/workspaces/"):
         # Cloning picks a server folder; the rest changes a workspace the project has.
         return "admin" if path.endswith("/clone") else "owner"
@@ -143,6 +151,12 @@ class ProjectService:
     async def set_tiers(self, project_id: str, mapping: dict[str, str]) -> ProjectRecord:
         project = await self._require(project_id)
         changed = project.model_copy(update={"tier_providers": mapping})
+        await self._storage.save_project(changed)
+        return changed
+
+    async def set_command_rules(self, project_id: str, rules: list[CommandRule]) -> ProjectRecord:
+        project = await self._require(project_id)
+        changed = project.model_copy(update={"command_rules": rules})
         await self._storage.save_project(changed)
         return changed
 

@@ -36,6 +36,7 @@ from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent.checks import VerificationError
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.loop import AgentLoop, Emit, RequestApproval, UsageMeter
+from agentforge.agent.policy import Oversight
 from agentforge.agent.roles import (
     EXECUTOR_PROMPT,
     MAX_REVISIONS,
@@ -206,6 +207,7 @@ class GraphWorkflow:
         max_parallel: int = 1,
         checkpoint: Checkpoint | None = None,
         start_usage: Usage | None = None,
+        oversight: Oversight | None = None,
         outcomes: Outcomes | None = None,
         gate: SpecGate | None = None,
         pick_reviewer: PickReviewer | None = None,
@@ -230,6 +232,7 @@ class GraphWorkflow:
             self._meter.total = start_usage
         self._checkpoint = checkpoint
         self._outcomes = outcomes
+        self._oversight = oversight
         self._gate = gate
         self._pick_reviewer = pick_reviewer
         self._saving = asyncio.Lock()
@@ -560,6 +563,7 @@ class GraphWorkflow:
             warnings=member.warnings,
             on_rejected=member.on_rejected,
             checks=member.checks,
+            oversight=self._oversight,
             ladder=member.ladder,
             on_check=member.on_check,
             guard=member.guard,

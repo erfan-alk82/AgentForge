@@ -53,6 +53,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(15, "task routing reasons", schema.baseline),
     Migration(16, "project checks", schema.baseline),
     Migration(17, "routing telemetry", schema.baseline),
+    Migration(18, "command rules and action audit", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 
