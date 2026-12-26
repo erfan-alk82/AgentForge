@@ -152,6 +152,18 @@ class SpecGate:
         """The workspace as a git tree now, to compare with what is later pushed."""
         return None if self._on_device else await _snapshot(self._root)
 
+    async def commit(self) -> str | None:
+        """The commit of the task's branch now, or of HEAD when it has no branch."""
+        if self._on_device:
+            return None
+        if self.branch:
+            try:
+                ref = f"refs/heads/{self.branch}"
+                return await git(self._root, "rev-parse", "--verify", "-q", ref)
+            except AppError:
+                return None
+        return await _commit(self._root)
+
     async def notice(self) -> str:
         """What is and isn't checked in this run, for the timeline."""
         if self._on_device:

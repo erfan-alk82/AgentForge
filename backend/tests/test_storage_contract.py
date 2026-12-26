@@ -31,6 +31,8 @@ from agentforge.models import (
     AuditEntry,
     ChatMessageRecord,
     ChatRecord,
+    CiCheck,
+    CiWatch,
     ProviderKind,
     ProviderRecord,
     RunRecord,
@@ -438,3 +440,35 @@ async def test_the_audit_log_keeps_entries_per_project(storage: StorageBackend) 
     assert seen == [("run_command", "ls", 5), ("", "", 0)]
     assert [e.project_id for e in actions] == ["a"]
     assert len(await storage.list_audit(None, 10, actions_only=True)) == 2
+
+
+@pytest.mark.anyio
+async def test_a_watched_commit_is_claimed_once(storage: StorageBackend) -> None:
+    watch = CiWatch(
+        id="default:o/r#1",
+        project_id="default",
+        user_id="local",
+        task_id="t",
+        repo="o/r",
+        number=1,
+        url="https://github.com/o/r/pull/1",
+        branch="work",
+        head_sha="a" * 40,
+        checks=[CiCheck(name="test", outcome="failed")],
+        since=_at(0),
+        next_check_at=_at(1),
+        interval_s=30,
+        created_at=_at(0),
+        updated_at=_at(0),
+    )
+    await storage.save_ci_watch(watch)
+
+    assert await storage.get_ci_watch(watch.id) == watch
+    assert not await storage.claim_ci_watch(watch.id, "b" * 40)
+    assert await storage.claim_ci_watch(watch.id, watch.head_sha)
+    assert not await storage.claim_ci_watch(watch.id, watch.head_sha)
+    [claimed] = await storage.list_ci_watches(active=True)
+    assert (claimed.status, claimed.attempts, claimed.fix_run_id) == ("fixing", 1, None)
+    await storage.save_ci_watch(claimed.model_copy(update={"status": "handed_over"}))
+    assert await storage.list_ci_watches(active=True) == []
+    assert len(await storage.list_ci_watches()) == 1

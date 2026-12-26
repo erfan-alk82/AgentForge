@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
 from agentforge import pull_requests
@@ -14,10 +15,11 @@ from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
 from agentforge.identity import actor_name, project_for_new_rows
-from agentforge.models import AgentRole, ModelTier, RunMode, TaskRecord
+from agentforge.models import AgentRole, CiSummary, ModelTier, RunMode, TaskRecord
 from agentforge.services import Services, get_services
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 ServicesDep = Annotated[Services, Depends(get_services)]
 LOCAL_HOLDER = "local"
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -44,6 +46,8 @@ class ClaimIn(BaseModel):
 
 class TaskOut(TaskRecord):
     ready: bool
+    # The checks of its pull request, when they are watched.
+    ci: CiSummary | None = None
 
 
 Repo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=141)]
@@ -85,15 +89,22 @@ class PullOut(BaseModel):
 
 async def _out(services: Services, task: TaskRecord) -> TaskOut:
     ready = await services.tracker.ready_ids(await services.tracker.list())
-    return TaskOut(**task.model_dump(), ready=task.id in ready)
+    ci = (await _watched(services)).get(task.pr_url)
+    return TaskOut(**task.model_dump(), ready=task.id in ready, ci=ci)
+
+
+async def _watched(services: Services) -> dict[str, CiSummary]:
+    found = await services.storage.list_ci_watches()
+    return {watch.url: CiSummary(**watch.model_dump()) for watch in found}
 
 
 @router.get("/api/v1/tasks", response_model=list[TaskOut])
 async def list_tasks(services: ServicesDep, ready: bool = False) -> list[TaskOut]:
     tasks = await services.tracker.list()
     offered = await services.tracker.ready_ids(tasks)
+    watched = await _watched(services)
     return [
-        TaskOut(**task.model_dump(), ready=task.id in offered)
+        TaskOut(**task.model_dump(), ready=task.id in offered, ci=watched.get(task.pr_url))
         for task in tasks
         if not ready or task.id in offered
     ]
@@ -163,9 +174,15 @@ async def preview_pull_request(
 
 
 @router.post("/api/v1/tasks/{task_id}/pull-request", response_model=PullOut)
-async def publish_pull_request(task_id: str, body: PullPublishIn, services: ServicesDep) -> PullOut:
+async def publish_pull_request(
+    task_id: str, body: PullPublishIn, services: ServicesDep, request: Request
+) -> PullOut:
     """The person's approval: open or update the pull request they previewed."""
     found, number, url = await pull_requests.publish(services, task_id, **body.model_dump())
+    try:
+        await request.app.state.ci.watch(task_id, found, number, url)
+    except Exception:  # the pull request is open either way
+        logger.exception("Could not start watching the checks of %s", url)
     return PullOut(number=number, url=url, updated=found.number is not None)
 
 

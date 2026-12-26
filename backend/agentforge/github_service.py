@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import re
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,9 +38,13 @@ REPO_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 class GitHubError(Exception):
     """A GitHub failure that is safe to show to the model and the user."""
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+    def __init__(
+        self, message: str, status: int | None = None, retry_after: float | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
+        # Set when GitHub says to stop asking for a while.
+        self.retry_after = retry_after
 
 
 def check_repo(repo: str) -> str:
@@ -55,12 +60,15 @@ class GitHubClient:
     api_base: str = DEFAULT_API
     web_host: str = "github.com"
 
-    async def request(self, method: str, path: str, **kwargs: Any) -> Any:
-        headers = {
+    def _headers(self) -> dict[str, str]:
+        return {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": API_VERSION,
         }
+
+    async def request(self, method: str, path: str, **kwargs: Any) -> Any:
+        headers = self._headers()
         try:
             response = await self.http.request(
                 method,
@@ -72,8 +80,35 @@ class GitHubClient:
         except httpx.HTTPError as exc:
             raise GitHubError(f"Could not reach GitHub ({type(exc).__name__}).") from exc
         if response.status_code >= 400:
-            raise GitHubError(self.scrub(_error_text(response)), response.status_code)
+            raise self._failure(response)
         return response.json() if response.content else None
+
+    async def tail(self, path: str, limit: int) -> str:
+        """The last `limit` bytes of a text download, such as a job log.
+
+        GitHub redirects these to another host, which the token is not sent to.
+        """
+        kept = b""
+        try:
+            async with self.http.stream(
+                "GET",
+                f"{self.api_base}{path}",
+                headers=self._headers(),
+                timeout=REQUEST_TIMEOUT_S,
+                follow_redirects=True,
+            ) as response:
+                if response.status_code >= 400:
+                    await response.aread()
+                    raise self._failure(response)
+                async for chunk in response.aiter_bytes():
+                    kept = (kept + chunk)[-limit:]
+        except httpx.HTTPError as exc:
+            raise GitHubError(f"Could not reach GitHub ({type(exc).__name__}).") from exc
+        return self.scrub(kept.decode("utf-8", errors="replace"))
+
+    def _failure(self, response: httpx.Response) -> GitHubError:
+        message = self.scrub(_error_text(response))
+        return GitHubError(message, response.status_code, _retry_after(response))
 
     def git_env(self) -> dict[str, str]:
         """Git config via environment: authenticates HTTPS to GitHub without exposing the token."""
@@ -87,6 +122,20 @@ class GitHubClient:
 
     def scrub(self, text: str) -> str:
         return text.replace(self.token, "***") if self.token else text
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    """Seconds to wait when the refusal is about the rate limit."""
+    if response.status_code not in (403, 429):
+        return None
+    try:
+        if "retry-after" in response.headers:
+            return float(response.headers["retry-after"])
+        if response.headers.get("x-ratelimit-remaining") == "0":
+            return max(float(response.headers["x-ratelimit-reset"]) - time.time(), 0.0)
+    except (KeyError, ValueError):
+        return 60.0
+    return 60.0 if response.status_code == 429 else None
 
 
 def _error_text(response: httpx.Response) -> str:

@@ -840,6 +840,8 @@ export type Project = {
   /** Changes are done only when these pass. */
   test_command?: string;
   pr_granularity?: PrGranularity;
+  /** How often a failing check of a published pull request is fixed; 0: off. */
+  ci_fix_attempts?: number;
   lint_command?: string;
   command_rules?: CommandRule[];
 };
@@ -915,8 +917,20 @@ export interface ProjectTask {
   run_id: string | null;
   claimed_by?: string | null;
   pr_url?: string | null;
+  /** The checks of its pull request, when they are watched. */
+  ci?: CiSummary | null;
   ready: boolean;
 }
+
+export type CiSummary = {
+  url: string;
+  status: "watching" | "fixing" | "passed" | "handed_over" | "closed";
+  outcome: string;
+  checks: { name: string; outcome: string; url: string }[];
+  detail: string;
+  attempts: number;
+  fix_run_id: string | null;
+};
 
 export interface RetentionRules {
   run_events_days: number | null;

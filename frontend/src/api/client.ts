@@ -171,8 +171,10 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { tier_providers })),
   setProjectChecks: (projectId: string, commands: { test_command: string; lint_command: string }) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
-  setPrGranularity: (projectId: string, pr_granularity: PrGranularity) =>
-    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { pr_granularity })),
+  setPullRequestSettings: (
+    projectId: string,
+    settings: { pr_granularity: PrGranularity; ci_fix_attempts: number },
+  ) => request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", settings)),
   previewPullRequest: (taskId: string, target: PullRequestTarget) =>
     request<PullRequestPreview>(
       `/api/v1/tasks/${taskId}/pull-request/preview`,

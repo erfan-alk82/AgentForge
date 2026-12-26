@@ -48,6 +48,7 @@ from agentforge.models import (
     AuditEntry,
     ChatMessageRecord,
     ChatRecord,
+    CiWatch,
     ImportBundle,
     McpServerRecord,
     MemberRecord,
@@ -215,6 +216,42 @@ class SqlStorage:
             (*args, limit),
         )
         return [_spec_record(row) for row in rows]
+
+    # -- CI watches --------------------------------------------------------
+
+    async def save_ci_watch(self, watch: CiWatch) -> None:
+        values = watch.model_dump(mode="json")
+        values["checks"] = json.dumps(values["checks"])
+        for name in ("since", "next_check_at", "created_at", "updated_at"):
+            values[name] = getattr(watch, name).isoformat()
+        await self._upsert("ci_watches", values, ("id",), keep=("project_id", "created_at"))
+        await self._announce("task.changed", watch.task_id, watch.project_id)
+
+    async def get_ci_watch(self, watch_id: str) -> CiWatch | None:
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM ci_watches WHERE id=?" + mine, (watch_id, *args))
+        return _ci_watch(rows[0]) if rows else None
+
+    async def list_ci_watches(self, *, active: bool = False) -> list[CiWatch]:
+        mine, args = _mine()
+        only = " AND status IN ('watching', 'fixing')" if active else ""
+        rows = await self._run(
+            f"SELECT * FROM ci_watches WHERE 1=1{only}{mine} ORDER BY created_at, id", args
+        )
+        return [_ci_watch(row) for row in rows]
+
+    async def claim_ci_watch(self, watch_id: str, head_sha: str) -> bool:
+        """Take a watched commit to fix it, counting the attempt. Only one caller wins."""
+        mine, args = _mine()
+
+        def work(tx: Transaction) -> int:
+            return tx.execute(
+                "UPDATE ci_watches SET status='fixing', attempts=attempts+1, fix_run_id=NULL"
+                " WHERE id=? AND head_sha=? AND status='watching'" + mine,
+                (watch_id, head_sha, *args),
+            ).rowcount
+
+        return await self._transact(work) == 1
 
     # -- tasks -------------------------------------------------------------
 
@@ -464,6 +501,7 @@ class SqlStorage:
                 "test_command": project.test_command,
                 "lint_command": project.lint_command,
                 "pr_granularity": project.pr_granularity,
+                "ci_fix_attempts": project.ci_fix_attempts,
                 "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
                 "created_at": project.created_at.isoformat(),
             },
@@ -1610,6 +1648,12 @@ def _spec_record(row: Row) -> SpecRecord:
     if values["draft"] is not None:
         values["draft"] = json.loads(values["draft"])
     return SpecRecord(**values)
+
+
+def _ci_watch(row: Row) -> CiWatch:
+    values = dict(row)
+    values["checks"] = json.loads(values["checks"])
+    return CiWatch(**values)
 
 
 def _task_record(row: Row) -> TaskRecord:

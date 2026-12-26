@@ -30,3 +30,13 @@ addresses and local paths are replaced, but no filter catches everything.
 An owner chooses **One per task** (the default) or **One per spec** under
 **Settings → Project → Pull requests**. With one per spec, publish again as more tasks finish
 to update the same pull request ([ADR 0037](../decisions/0037-pull-request-with-evidence.md)).
+
+### Failing checks
+
+Under the same settings an owner can turn on **Fix failing checks** (off by default) and choose
+how many attempts a failure gets. AgentForge then watches the checks of pull requests it
+publishes from that moment, shows their state on the task, and on a failure starts a run that
+gets the failing output. That run asks for the usual approvals, including before it pushes.
+AgentForge stops and leaves it to you when the attempts are used up, someone else pushes, or the
+workspace has changes of its own. It never merges
+([ADR 0043](../decisions/0043-ci-fix-loop.md)).

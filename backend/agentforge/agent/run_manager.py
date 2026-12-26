@@ -838,7 +838,7 @@ class RunManager:
                         "cost": used.cost if priced else None,
                     }
                 )
-            data = {"usage": usage, "tree": await gate.tree()}
+            data = {"usage": usage, "tree": await gate.tree(), "commit": await gate.commit()}
             await self.emit(run.id, "run.evidence", data)
         except Exception:  # the run's outcome stands; the pull request says it is missing
             logger.exception("Could not record the evidence of run %s", run.id)

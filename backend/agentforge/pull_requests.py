@@ -44,6 +44,10 @@ class Preview:
     # The open pull request that would be updated; None: a new one is opened.
     number: int | None
     url: str | None
+    # The commit on `head` when this was written.
+    sha: str = ""
+    # Whether that commit holds exactly the files the latest run ended with.
+    checked: bool = False
 
     @property
     def digest(self) -> str:
@@ -145,7 +149,7 @@ async def _build(
             ) from exc
         raise AppError("github_error", str(exc), status_code=502) from exc
 
-    redact = await _redactor(services, client, spec.workspace)
+    redact = await redactor(services, client, spec.workspace)
     tasks, cost, checked_tree = await _evidence(services, covered)
     link, note = await _spec_file(client, repo, commit["sha"], spec)
     evidence = pr_body.Evidence(
@@ -171,6 +175,8 @@ async def _build(
             body=pr_body.render(evidence, redact),
             number=int(existing["number"]) if existing else None,
             url=str(existing["html_url"]) if existing else None,
+            sha=str(commit["sha"]),
+            checked=commit["commit"]["tree"]["sha"] == checked_tree,
         ),
         covered,
     )
@@ -279,7 +285,8 @@ def _match(commit: dict[str, Any], checked_tree: str | None) -> str:
     return f"**at {sha}, which DIFFERS from the files the latest run ended with**"
 
 
-async def _redactor(services: Services, client: GitHubClient, workspace: str) -> pr_body.Redactor:
+async def redactor(services: Services, client: GitHubClient, workspace: str) -> pr_body.Redactor:
+    """What must not leave this installation, for text about this workspace."""
     secrets = [client.token]
     for record in await services.storage.list_providers():
         secrets += [record.api_key or "", record.base_url or ""]

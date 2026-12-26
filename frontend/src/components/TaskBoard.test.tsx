@@ -42,6 +42,30 @@ describe("TaskBoard", () => {
     expect(released()).toHaveLength(1);
   });
 
+  it("shows where the checks of a pull request stand", async () => {
+    const ci = {
+      url: "https://github.com/octo/app/pull/7",
+      status: "handed_over",
+      outcome: "failed",
+      checks: [{ name: "backend", outcome: "failed", url: "https://github.com/octo/app/runs/5" }],
+      detail: "CI still fails after 2 fix attempts: backend.",
+      attempts: 2,
+      fix_run_id: null,
+    };
+    const done = { ...held, status: "done", claimed_by: null, pr_url: ci.url, ci };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      return new Response(JSON.stringify([done]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    render(<TaskBoard />);
+
+    expect(await screen.findByText("Checks need you")).toBeInTheDocument();
+    expect(screen.getByText(ci.detail)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "backend" })).toBeInTheDocument();
+  });
+
   it("sends a pull request only after showing exactly what it says", async () => {
     const done = { ...held, status: "done", claimed_by: null };
     const preview = {

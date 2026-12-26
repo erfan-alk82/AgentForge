@@ -241,6 +241,7 @@ CREATE TABLE IF NOT EXISTS projects (
     lint_command TEXT NOT NULL DEFAULT '',
     pr_granularity TEXT NOT NULL DEFAULT 'task',
     command_rules TEXT NOT NULL DEFAULT '[]',
+    ci_fix_attempts INTEGER NOT NULL DEFAULT 0,
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -288,6 +289,28 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at TEXT NOT NULL,
     project_id TEXT NOT NULL DEFAULT 'default',
     created_by TEXT
+);
+CREATE TABLE IF NOT EXISTS ci_watches (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    head_sha TEXT NOT NULL,
+    status TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    checks TEXT NOT NULL DEFAULT '[]',
+    detail TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    fix_run_id TEXT,
+    since TEXT NOT NULL,
+    next_check_at TEXT NOT NULL,
+    interval_s INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS routing_records (
     run_id TEXT NOT NULL,
@@ -380,6 +403,7 @@ DATA_TABLES = (
     "project_events",
     "specs",
     "tasks",
+    "ci_watches",
     "routing_records",
     "audit_log",
 )
@@ -449,6 +473,7 @@ COLUMN_MIGRATIONS = (
     ("projects", "test_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "lint_command", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "pr_granularity", "TEXT NOT NULL DEFAULT 'task'"),
+    ("projects", "ci_fix_attempts", "INTEGER NOT NULL DEFAULT 0"),
     ("tasks", "kind", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "command_rules", "TEXT NOT NULL DEFAULT '[]'"),
     ("audit_log", "run_id", "TEXT NOT NULL DEFAULT ''"),

@@ -8,6 +8,7 @@ import { useResource } from "../hooks/useResource";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { PullRequestDrawer } from "./PullRequestDrawer";
+import { CiState } from "./CiState";
 import { LoadError } from "./States";
 
 const COLUMNS: { title: string; of: (task: ProjectTask) => boolean }[] = [
@@ -97,6 +98,7 @@ export function TaskBoard() {
                       )}
                       {task.claimed_by && <span>held by {task.claimed_by}</span>}
                     </p>
+                    {task.ci && <CiState ci={task.ci} />}
                   </div>
                   <div className="provider-row__actions">
                     {task.run_id && (
