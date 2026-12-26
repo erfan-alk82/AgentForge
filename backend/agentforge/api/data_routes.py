@@ -1,12 +1,19 @@
-"""HTTP routes for export, import and retention (#27). Owners only (projects.required_role)."""
+"""HTTP routes for export, import, retention, erasing and backups (#27).
+
+`/api/v1/data` is for a project's owners and `/api/v1/backups` for admins
+(projects.required_role); erasing the whole installation also needs an admin (erase.py).
+"""
 
 from __future__ import annotations
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 
+from agentforge.backups import BackupSchedule, BackupState
 from agentforge.data_transfer import MAX_BYTES, ImportResult
+from agentforge.erase import ErasePreview, Scope
 from agentforge.errors import AppError
 from agentforge.models import PruneCounts
 from agentforge.retention import RetentionRules
@@ -61,3 +68,42 @@ async def preview_retention(body: RetentionRules, services: ServicesDep) -> Prun
 @router.put("/api/v1/data/retention", response_model=PruneCounts)
 async def set_retention(body: RetentionRules, services: ServicesDep) -> PruneCounts:
     return await services.retention.save(body)
+
+
+class EraseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope: Scope
+    # The project's or installation's name, as typed.
+    confirm: str = Field(max_length=200)
+
+
+class EraseOut(BaseModel):
+    counts: dict[str, int]
+
+
+@router.get("/api/v1/data/erase", response_model=ErasePreview)
+async def preview_erase(services: ServicesDep, scope: Scope = "project") -> ErasePreview:
+    return await services.erase.preview(scope)
+
+
+@router.post("/api/v1/data/erase", response_model=EraseOut)
+async def erase_data(body: EraseIn, services: ServicesDep) -> EraseOut:
+    # A task can still be saving its memory after it reads as finished.
+    busy = body.scope == "installation" and services.runs.active_count > 0
+    return EraseOut(counts=await services.erase.erase(body.scope, body.confirm, busy=busy))
+
+
+@router.get("/api/v1/backups", response_model=BackupState)
+async def backup_state(services: ServicesDep) -> BackupState:
+    return await services.backups.state()
+
+
+@router.put("/api/v1/backups", response_model=BackupState)
+async def set_backup_schedule(body: BackupSchedule, services: ServicesDep) -> BackupState:
+    return await services.backups.save(body)
+
+
+@router.post("/api/v1/backups", response_model=BackupState)
+async def back_up_now(services: ServicesDep) -> BackupState:
+    return await services.backups.back_up()

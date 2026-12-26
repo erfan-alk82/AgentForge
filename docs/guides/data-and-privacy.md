@@ -37,6 +37,39 @@ A cloud provider receives data sent in inference requests. AgentForge must show 
 
 Backups may contain sensitive prompts, outputs, and metadata. Protect them like other private user data. Do not upload backups to public issue trackers.
 
+**Settings → Backups** (admins) backs up the SQLite database now or on a schedule, which is off until you set it. Files go to `backups/` in the data folder. Only the newest ones made there are kept, as many as you choose; backups made before upgrades or with `agentforge backup` are left alone. The page shows when the last one worked and why one failed. With PostgreSQL AgentForge makes no backups: use `pg_dump` or your database host.
+
+A backup holds API keys and tokens encrypted. **The encryption key is not in it**, and without it they can't be read after a restore. Keep a copy of whichever you use: `AGENTFORGE_SECRET_KEY`, the `secret.key` file in the data folder, or the entry in your system's key store.
+
+To restore, stop AgentForge and run:
+
+```powershell
+agentforge restore data/backups/scheduled-20260101-000000-000000.db
+```
+
+Use the file you want, in your own data folder. The database it replaces is saved first.
+
+## Delete everything
+
+**Settings → Delete everything** shows what will be deleted, then asks you to type a name. It can't be undone, and it is refused while tasks are running.
+
+| | A project (its owner) | The installation (an admin) |
+| --- | --- | --- |
+| Tasks, chats, workflows, memory, specifications, tracker | that project's | all |
+| Workspace entries and project settings | that project's | all |
+| Providers and keys, agents, skills, MCP servers, other projects, GitHub tokens, all settings | kept | deleted |
+| To confirm, type | the project's name | `AgentForge` |
+
+What always stays:
+
+- User accounts and sign-ins.
+- The audit log. It is append-only and records who did what, including the command or file of an agent's actions, and the erase itself.
+- Backups made earlier. Delete them from the backups folder yourself.
+- Your workspace folders and repositories, with their files, branches and projectmem data, and copies on device runners.
+- The encryption key and other files in the data folder.
+
+Export first if you may want the data back. An export covers one project; for the whole installation, make a backup.
+
 ## Telemetry
 
 No analytics or telemetry should be enabled by default in the initial local-first release. If optional telemetry is introduced, it must be documented, minimized, and opt-in.

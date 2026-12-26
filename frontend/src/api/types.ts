@@ -957,3 +957,32 @@ export type PullRequestPreview = {
   number: number | null;
   url: string | null;
 };
+
+export interface BackupSchedule {
+  every_hours: number | null;
+  keep: number;
+}
+
+export interface BackupState {
+  supported: boolean;
+  reason: string;
+  folder: string;
+  schedule: BackupSchedule;
+  last: {
+    at: string | null;
+    ok: boolean | null;
+    file: string | null;
+    error: string | null;
+    last_success_at: string | null;
+  };
+}
+
+export type EraseScope = "project" | "installation";
+
+export interface ErasePreview {
+  scope: EraseScope;
+  confirm: string;
+  counts: Record<string, number>;
+  running: number;
+  remains: string[];
+}
