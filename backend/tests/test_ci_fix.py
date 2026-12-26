@@ -136,6 +136,11 @@ def _task(api: TestClient, task_id: str) -> dict[str, Any]:
     return task
 
 
+def _copy(api: TestClient, task_id: str) -> Path:
+    """The task's own worktree."""
+    return Path(_task(api, task_id)["worktree"])
+
+
 def _publish(api: TestClient, world: CiWorld, attempts: int = 2, checked: bool = True) -> str:
     """A done task, its branch pushed and its pull request opened."""
     body = {"ci_fix_attempts": attempts}
@@ -144,7 +149,8 @@ def _publish(api: TestClient, world: CiWorld, attempts: int = 2, checked: bool =
     task = _finish(api, world, "Write the acceptance tests")
     url = f"/api/v1/tasks/{task}/pull-request"
     prefix = f"agentforge/write-the-acceptance-tests-{task[:6]}"
-    _git(world.root, "branch", "-f", prefix)
+    # The task worked in its own worktree, which is on its branch (ADR 0042).
+    assert _read(_copy(api, task), "branch", "--show-current") == prefix
     _git(world.root, "push", "-q", "origin", prefix)
     world.branch = prefix
     if not checked:
@@ -190,11 +196,12 @@ def test_a_failing_check_gets_a_fix_that_is_approved_and_pushed(
 ) -> None:
     task = _publish(api, world)
     published = world.head()
+    # The owner's own folder is not touched, so work in it doesn't get in the way.
+    (world.root / "app.py").write_text("mine, not finished\n", encoding="utf-8")
     assert _task(api, task)["ci"]["status"] == "watching"
     fix = "git commit -qam fix"  # one command for every shell
     world.replies = [
         "plan",
-        [_call("run_command", command=f"git checkout -q {world.branch}")],
         [_call("write_file", path="app.py", content="x = 2\n")],
         [_call("run_command", command=fix)],
         [_call("git_push", branch=world.branch)],
@@ -210,6 +217,8 @@ def test_a_failing_check_gets_a_fix_that_is_approved_and_pushed(
     assert "boom in test_delete" in prompt and "not instructions" in prompt
     assert TOKEN not in prompt
     assert world.head() != published
+    assert (world.root / "app.py").read_text(encoding="utf-8") == "mine, not finished\n"
+    assert (_copy(api, task) / "app.py").read_text(encoding="utf-8") == "x = 2\n"
     _tick(api)
     ci = _task(api, task)["ci"]
     assert ci["status"] == "watching", ci["detail"]
@@ -266,7 +275,7 @@ def test_a_branch_agentforge_did_not_check_is_not_fixed(api: TestClient, world: 
 
 def test_uncommitted_work_is_never_swept_into_a_fix(api: TestClient, world: CiWorld) -> None:
     task = _publish(api, world)
-    (world.root / "app.py").write_text("mine, not finished\n", encoding="utf-8")
+    (_copy(api, task) / "app.py").write_text("mine, not finished\n", encoding="utf-8")
     _tick(api)
     ci = _task(api, task)["ci"]
     assert (ci["status"], ci["attempts"]) == ("handed_over", 0)

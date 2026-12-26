@@ -105,3 +105,48 @@ describe("TaskBoard", () => {
     expect(JSON.parse(String(sent()[0][1]?.body)).digest).toBe(preview.digest);
   });
 });
+
+describe("TaskBoard working copies", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("deletes work that exists nowhere else only after a second confirmation", async () => {
+    const task = {
+      ...held,
+      status: "done",
+      claimed_by: null,
+      branch: "agentforge/reset-t1",
+      worktree: "/data/worktrees/reset-t1",
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const refused = url.endsWith("force=false");
+      const body = refused
+        ? { error: { code: "worktree_unpushed", message: "It has unpushed commits." } }
+        : url.includes("/worktree?")
+          ? task
+          : [task];
+      return new Response(JSON.stringify(body), {
+        status: refused ? 409 : 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    const forced = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("force=true"));
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    render(<TaskBoard />);
+    const button = await screen.findByRole("button", {
+      name: "Remove the working copy of Reset page",
+    });
+
+    await userEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("It has unpushed commits.");
+    expect(forced()).toHaveLength(0);
+
+    confirm.mockReturnValue(true);
+    await userEvent.click(button);
+    await vi.waitFor(() => expect(forced()).toHaveLength(1));
+  });
+});

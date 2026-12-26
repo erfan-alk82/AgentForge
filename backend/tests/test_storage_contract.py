@@ -33,6 +33,7 @@ from agentforge.models import (
     ChatRecord,
     CiCheck,
     CiWatch,
+    ProjectRecord,
     ProviderKind,
     ProviderRecord,
     RunRecord,
@@ -472,3 +473,25 @@ async def test_a_watched_commit_is_claimed_once(storage: StorageBackend) -> None
     await storage.save_ci_watch(claimed.model_copy(update={"status": "handed_over"}))
     assert await storage.list_ci_watches(active=True) == []
     assert len(await storage.list_ci_watches()) == 1
+
+
+@pytest.mark.anyio
+async def test_erasing_a_project_counts_then_deletes_and_records_it(
+    storage: StorageBackend,
+) -> None:
+    await storage.add_workspace(WorkspaceRecord(id="w", name="w", path="/ws", created_at=_at(0)))
+    fresh = ProjectRecord(id="default", name="Default", created_at=_at(0))
+    entry = AuditEntry(
+        at=_at(0), actor_id="u", actor="ann", project_id="default", method="POST", path="/x",
+        status=200, action="data.erase",
+    )  # fmt: skip
+
+    counts, running = await storage.erase_counts("default")
+    assert counts["workspaces"] == 1 and running == 0
+    assert await storage.list_workspaces()
+
+    deleted = await storage.erase_data("default", fresh=fresh, audit=entry)
+
+    assert deleted["workspaces"] == 1
+    assert await storage.list_workspaces() == []
+    assert [e.action for e in await storage.list_audit("default", 10)] == ["data.erase"]

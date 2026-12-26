@@ -552,6 +552,11 @@ class TaskRecord(BaseModel):
     tier_reason: str = ""
     # What kind of change it was planned as (routing.py), for routing telemetry.
     kind: str = ""
+    # What the plan says it may touch; empty means unknown (ADR 0042).
+    files: list[str] = Field(default_factory=list)
+    # Its git branch and worktree, while it has them.
+    branch: str = ""
+    worktree: str = ""
     runner_id: str | None = None
     run_id: str | None = None
     pr_url: str = ""

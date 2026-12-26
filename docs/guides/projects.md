@@ -17,6 +17,20 @@ workspaces, memory and default permissions.
 
 Who did what is at `GET /api/v1/audit` (owners see their project, administrators everything).
 
+## Tasks in parallel
+
+In a git repository each task works in its own copy (a git worktree) on its own branch, so tasks
+running together don't see each other's changes. **The work is on that branch, not in your
+folder, until you merge it.** The branch name is on the task board.
+
+A task waits while a running one may change the same files, as named in the plan. If the plan
+names none, it waits for all of them.
+
+The copy is removed when the next task starts after you merged the branch, or with **Remove
+copy**. Work that exists only there is deleted only after the owner confirms it. A copy holds
+only committed files: no `.env` or `node_modules` from your folder
+([ADR 0042](../decisions/0042-task-worktrees.md)).
+
 ## Pull requests
 
 With GitHub connected, a done task on the task board has a **Pull request** button. It shows

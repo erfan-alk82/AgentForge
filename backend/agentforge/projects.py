@@ -61,6 +61,9 @@ def required_role(method: str, path: str) -> str | None:
             return "admin"
         if path in _OPEN_READS:
             return None
+        # Backups hold the whole installation.
+        if path == "/api/v1/backups":
+            return "admin"
         # The audit log, and exports, which hold everything in the project, are for owners.
         owner_only = path == "/api/v1/audit" or path.startswith(("/api/v1/audit/", "/api/v1/data/"))
         return "owner" if owner_only else "viewer"

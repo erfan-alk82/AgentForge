@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentforge import pull_requests
+from agentforge import pull_requests, task_worktrees
 from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
@@ -131,15 +131,29 @@ async def update_task(task_id: str, body: TaskUpdate, services: ServicesDep) -> 
 @router.post("/api/v1/tasks/{task_id}/start", response_model=TaskOut)
 async def start_task(task_id: str, services: ServicesDep) -> TaskOut:
     """Give a ready task to a worker: a team run that follows the approved spec."""
-    current = await services.tracker.get(task_id)
-    holder = _holder(services, current.runner_id)
-    task = await services.tracker.claim(task_id, holder, start=True)
-    try:
-        started = await run_task(services, task, previous=current.run_id)
-    except BaseException:
-        await services.tracker.release(task.model_copy(update={"run_id": None}))
-        raise
+    async with task_worktrees.STARTING:
+        current = await services.tracker.get(task_id)
+        await task_worktrees.refuse_overlap(services, current)
+        holder = _holder(services, current.runner_id)
+        task = await services.tracker.claim(task_id, holder, start=True)
+        try:
+            started = await run_task(services, task, previous=current.run_id)
+        except BaseException:
+            # As stored: opening the worktree may have recorded it.
+            stored = await services.storage.get_task(task_id) or task
+            await services.tracker.release(stored.model_copy(update={"run_id": None}))
+            raise
     return await _out(services, started)
+
+
+@router.delete("/api/v1/tasks/{task_id}/worktree", response_model=TaskOut)
+async def remove_worktree(task_id: str, services: ServicesDep, force: bool = False) -> TaskOut:
+    """Discard a task's worktree. Losing uncommitted or unpushed work takes the owner's OK."""
+    task = await services.tracker.get(task_id)
+    if force:
+        await services.projects.require_role(caller(), project_for_new_rows(), "owner")
+    await task_worktrees.discard(services, task, force=force)
+    return await _out(services, await services.tracker.get(task_id))
 
 
 @router.post("/api/v1/tasks/{task_id}/claim", response_model=TaskOut)
@@ -221,6 +235,8 @@ async def run_task(
     )
     project = await services.storage.get_project(spec.project_id)
     granularity = project.pr_granularity if project else "task"
+    branch = pull_requests.branch_name(granularity, spec, task)
+    worktree = await task_worktrees.open_for(services, task, spec, branch)
     run = await start_run(
         body,
         services,
@@ -229,7 +245,8 @@ async def run_task(
         kind=task.kind,
         spec=spec,
         writes_tests=task.title == first == TEST_TASK_TITLE,
-        publish_branch=pull_requests.branch_name(granularity, spec, task),
+        publish_branch=branch,
+        worktree=worktree,
     )
     # Every attempt counts towards what the pull request says the task cost.
     key = pull_requests.task_runs_key(task.id)
@@ -239,4 +256,5 @@ async def run_task(
     complete = bool(saved and saved.get("complete")) or previous is None
     runs = [*earlier, run.id]
     await services.storage.set_setting(key, {"runs": runs, "complete": complete})
-    return await services.tracker.save(task, status="in_progress", run_id=run.id)
+    current = await services.storage.get_task(task.id) or task
+    return await services.tracker.save(current, status="in_progress", run_id=run.id)

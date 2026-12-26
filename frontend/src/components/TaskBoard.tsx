@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { ArrowRight, ExternalLink, GitPullRequest, Play, Unlock } from "lucide-react";
-import { api, errorMessage } from "../api/client";
+import {
+  ArrowRight,
+  ExternalLink,
+  GitPullRequest,
+  Play,
+  Trash2,
+  Unlock,
+} from "lucide-react";
+import { api, ApiError, errorMessage } from "../api/client";
 import type { ProjectTask } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
@@ -59,6 +66,36 @@ export function TaskBoard() {
     if (confirmed) await act(task.id, api.releaseTask, "Task released");
   };
 
+  // The server refuses to lose work; only then is the person asked to allow exactly that.
+  const removeCopy = async (task: ProjectTask) => {
+    const confirmed = await confirmAction({
+      message: `Remove the working copy of “${task.title}”? Committed and pushed work is kept.`,
+      confirmLabel: "Remove copy",
+    });
+    if (!confirmed) return;
+    await act(
+      task.id,
+      async (id) => {
+        try {
+          await api.removeWorktree(id, false);
+        } catch (err) {
+          const atRisk =
+            err instanceof ApiError &&
+            ["worktree_uncommitted", "worktree_unpushed"].includes(err.code);
+          if (!atRisk) throw err;
+          const discard = await confirmAction({
+            message: `${err.message} Delete it anyway? This work can't be recovered.`,
+            confirmLabel: "Delete the work",
+            tone: "danger",
+          });
+          if (!discard) throw err;
+          await api.removeWorktree(id, true);
+        }
+      },
+      "Working copy removed",
+    );
+  };
+
   return (
     <section className="tasks" aria-labelledby="tasks-title">
       <h2 className="panel__title tasks__title" id="tasks-title">
@@ -97,6 +134,7 @@ export function TaskBoard() {
                         </span>
                       )}
                       {task.claimed_by && <span>held by {task.claimed_by}</span>}
+                      {task.branch && <span className="mono">{task.branch}</span>}
                     </p>
                     {task.ci && <CiState ci={task.ci} />}
                   </div>
@@ -138,6 +176,17 @@ export function TaskBoard() {
                       >
                         View pull request <ExternalLink size={14} aria-hidden />
                       </a>
+                    )}
+                    {task.worktree && task.status !== "in_progress" && (
+                      <button
+                        className="btn btn--ghost"
+                        type="button"
+                        disabled={busy !== null}
+                        aria-label={`Remove the working copy of ${task.title}`}
+                        onClick={() => void removeCopy(task)}
+                      >
+                        <Trash2 size={14} aria-hidden /> Remove copy
+                      </button>
                     )}
                     {task.status === "done" && (
                       <button
