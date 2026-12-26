@@ -41,7 +41,8 @@ failed without executing a step (no runner) are "not run": they say nothing abou
 Only the commit AgentForge checked and published, or one a fix run pushed itself (its own
 `git_push` succeeded and the branch's commit is the pull request's head), is acted on. It is
 handed to the owner when: somebody else pushed; the published branch differs from what was
-checked; the local branch differs or the workspace has uncommitted changes; the push was
+checked; the local branch differs; the task's worktree (ADR 0042), or the workspace when the task
+has none, has uncommitted changes; the push was
 declined; the run was cancelled; the attempts are used up; no check appears within 30 minutes;
 or checks don't finish within a day. A closed or merged pull request ends it.
 
