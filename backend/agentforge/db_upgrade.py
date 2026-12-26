@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
@@ -23,6 +24,9 @@ SCHEMA_VERSION = 22
 BACKUP_DIR = "backups"
 KEEP_AUTOMATIC = 5
 AUTOMATIC_PREFIX = "before-upgrade-"
+# Backups made from Settings or their schedule. Only files named exactly so are ever removed.
+SCHEDULED_LABEL = "scheduled"
+_SCHEDULED_NAME = re.compile(rf"{SCHEDULED_LABEL}-\d{{8}}-\d{{6}}-\d{{6}}\.db")
 
 
 class DatabaseTooNewError(RuntimeError):
@@ -55,11 +59,28 @@ def finish(conn: sqlite3.Connection) -> None:
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
-def backup(db_path: Path) -> Path:
+def scheduled_backup(db_path: Path, keep: int) -> Path:
+    """Back up, then keep only the newest `keep` backups made this way."""
+    target = backup(db_path, SCHEDULED_LABEL)
+    ours = sorted(
+        (
+            path
+            for path in target.parent.iterdir()
+            if _SCHEDULED_NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()
+        ),
+        key=lambda path: path.name,
+        reverse=True,
+    )
+    for old in ours[keep:]:
+        old.unlink(missing_ok=True)
+    return target
+
+
+def backup(db_path: Path, label: str = "manual") -> Path:
     """Copy the database to the backups folder. Safe while AgentForge is running."""
     if not db_path.is_file():
         raise FileNotFoundError(f"There is no database at {db_path}.")
-    target = _backup_path(db_path, "manual")
+    target = _backup_path(db_path, label)
     with closing(sqlite3.connect(db_path)) as conn:
         _copy(conn, target)
     return target
@@ -114,9 +135,15 @@ def _backup_path(db_path: Path, label: str) -> Path:
 
 def _copy(conn: sqlite3.Connection, target: Path) -> None:
     # Backups contain API keys like the database itself: readable by the owner only.
-    os.close(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    with closing(sqlite3.connect(target)) as copy:
-        conn.backup(copy)
+    # Written beside the target and renamed, so a file with a backup's name is always whole.
+    partial = target.with_name(f"{target.name}.partial")
+    os.close(os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        with closing(sqlite3.connect(partial)) as copy:
+            conn.backup(copy)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def _prune(folder: Path) -> None:

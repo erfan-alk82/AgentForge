@@ -76,6 +76,10 @@ import type {
   Workspace,
   WorkspaceOverview,
   ImportResult,
+  BackupSchedule,
+  BackupState,
+  ErasePreview,
+  EraseScope,
   PruneCounts,
   RetentionRules,
   PrGranularity,
@@ -159,6 +163,8 @@ export const api = {
   startTask: (id: string) => request<ProjectTask>(`/api/v1/tasks/${id}/start`, json("POST", {})),
   releaseTask: (id: string) =>
     request<ProjectTask>(`/api/v1/tasks/${id}/release`, json("POST", {})),
+  removeWorktree: (id: string, force: boolean) =>
+    request<ProjectTask>(`/api/v1/tasks/${id}/worktree?force=${force}`, { method: "DELETE" }),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),
@@ -171,8 +177,10 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { tier_providers })),
   setProjectChecks: (projectId: string, commands: { test_command: string; lint_command: string }) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
-  setPrGranularity: (projectId: string, pr_granularity: PrGranularity) =>
-    request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { pr_granularity })),
+  setPullRequestSettings: (
+    projectId: string,
+    settings: { pr_granularity: PrGranularity; ci_fix_attempts: number },
+  ) => request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", settings)),
   previewPullRequest: (taskId: string, target: PullRequestTarget) =>
     request<PullRequestPreview>(
       `/api/v1/tasks/${taskId}/pull-request/preview`,
@@ -416,6 +424,17 @@ export const api = {
     request<PruneCounts>("/api/v1/data/retention/preview", json("POST", rules)),
   setRetention: (rules: RetentionRules) =>
     request<PruneCounts>("/api/v1/data/retention", json("PUT", rules)),
+
+  previewErase: (scope: EraseScope) => request<ErasePreview>(`/api/v1/data/erase?scope=${scope}`),
+  erase: (scope: EraseScope, confirm: string) =>
+    request<{ counts: Record<string, number> }>(
+      "/api/v1/data/erase",
+      json("POST", { scope, confirm }),
+    ),
+  getBackups: () => request<BackupState>("/api/v1/backups"),
+  setBackupSchedule: (schedule: BackupSchedule) =>
+    request<BackupState>("/api/v1/backups", json("PUT", schedule)),
+  backUpNow: () => request<BackupState>("/api/v1/backups", json("POST")),
 
   approvalInbox: () => request<InboxItem[]>("/api/v1/approvals/inbox"),
   decideApprovals: (ids: string[], decision: "approve" | "reject", reason?: string) =>

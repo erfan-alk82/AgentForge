@@ -1,6 +1,6 @@
-# ADR 0040: Export, import and retention
+# ADR 0040: Export, import, retention, backups and erasing
 
-- **Status:** Accepted (issue #27, first part)
+- **Status:** Accepted (issue #27)
 - **Date:** 2026-12-24
 
 ## Context
@@ -41,13 +41,37 @@ backup` copies a whole SQLite file, secrets included, and does nothing for Postg
   The append-only audit log is never deleted. Routing telemetry (ADR 0032) is kept
   too: it holds counts and costs, no text from the task.
 
-## Not done yet
+### Scheduled backups
 
-Scheduled backups and "delete everything".
+- Off by default. An admin sets how often and how many to keep, or backs up at once. The last
+  result and the last success are shown.
+- SQLite only, with the online copy upgrades already use, in a worker thread. It is written
+  beside its final name and renamed, so no half-written file looks like a backup.
+- Only files named `scheduled-<time>.db` are removed. Upgrade and command line backups, and
+  anything else in the folder, stay.
+- PostgreSQL: AgentForge does not run or ship `pg_dump`, whose version and credentials are the
+  operator's business. The UI and guide say so.
+- A backup holds secrets sealed with the encryption key, which is not in it.
+
+### Delete everything
+
+- Two scopes. A project, by its owner: its tasks, chats, workflows, memory, specifications,
+  tracker, workspace entries and settings; the project and its members stay, with default
+  settings. The installation, by an admin: also providers and keys, agents, skills, MCP
+  servers, other projects and all settings.
+- Accounts and sessions always stay, so nobody is locked out. So does the audit log: it is
+  append-only, and the erase is itself an entry in it.
+- Counts are shown first. The server checks the typed project name, or `AgentForge` for the
+  installation, and refuses while tasks run. One transaction: all or nothing.
+- Folders, repositories, device runners and backups are never touched.
+- `erase_plan.py` names every table for both scopes and a test keeps it complete.
+- On SQLite deleted rows are overwritten (`secure_delete`). This is not forensic erasure.
 
 ## Consequences
 
 - Restoring into another install leaves chats and tasks pointing at providers it doesn't
   have; new providers must be chosen.
 - A failed team task keeps its checkpoint, so retention keeps it until it is resumed.
-- Retention removes rows, not backups made earlier, and does not shrink the SQLite file.
+- Retention and erasing remove rows, not backups made earlier, and do not shrink the SQLite
+  file.
+- Erasing the installation also turns the backup schedule off.
