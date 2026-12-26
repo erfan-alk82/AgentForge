@@ -13,9 +13,11 @@ from agentforge.agent.run_manager import RunManager
 from agentforge.agent.scan import load_scanner
 from agentforge.agents_service import AgentService
 from agentforge.auth import AuthService
+from agentforge.backups import BackupService
 from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.data_transfer import DataTransferService
+from agentforge.erase import EraseService
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
@@ -64,6 +66,8 @@ class Services:
     tracker: TaskTracker
     data: DataTransferService
     retention: RetentionService
+    backups: BackupService
+    erase: EraseService
 
     @classmethod
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
@@ -134,6 +138,16 @@ class Services:
             tracker=TaskTracker(storage),
             data=DataTransferService(storage, agents, workflows, projects),
             retention=RetentionService(storage),
+            backups=BackupService(storage, settings),
+            erase=EraseService(
+                storage,
+                memory,
+                workspaces,
+                agents,
+                workflows,
+                mcp,
+                projectmem_auto=settings.projectmem_auto,
+            ),
         )
 
     async def startup(self) -> None:
@@ -152,10 +166,12 @@ class Services:
             await projectmem.ensure_default(self.mcp, self.storage)
         self.health.start()
         self.retention.start()
+        self.backups.start()
 
     async def shutdown(self) -> None:
         await self.health.stop()
         await self.retention.stop()
+        await self.backups.stop()
         await self.runs.shutdown()
         await self.http.aclose()
         self.storage.close()

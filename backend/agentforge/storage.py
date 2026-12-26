@@ -27,6 +27,8 @@ from agentforge.database import (
     upsert,
 )
 from agentforge.db_config import database_target
+from agentforge.erase_plan import erase_plan
+from agentforge.errors import ConflictError
 from agentforge.identity import (
     actor_name,
     current_project,
@@ -398,6 +400,34 @@ class SqlStorage:
     def _after_encryption(self) -> None:
         """PostgreSQL reclaims old row versions itself."""
 
+    # -- erase ---------------------------------------------------------------
+
+    async def erase_counts(self, project_id: str | None) -> tuple[dict[str, int], int]:
+        def work(tx: Transaction) -> tuple[dict[str, int], int]:
+            return _erase_rows(tx, project_id, dry_run=True), _running(tx, project_id)
+
+        return await self._transact(work)
+
+    async def erase_data(
+        self, project_id: str | None, *, fresh: ProjectRecord, audit: AuditEntry
+    ) -> dict[str, int]:
+        def work(tx: Transaction) -> dict[str, int]:
+            if self._postgres:
+                # No task may start between the check and the delete.
+                tx.execute("LOCK TABLE runs IN EXCLUSIVE MODE")
+            else:
+                tx.execute("PRAGMA secure_delete = ON")  # overwrite what is deleted
+            if _running(tx, project_id):
+                raise ConflictError(
+                    "erase_busy", "Wait for running tasks to finish, or cancel them."
+                )
+            counts = _erase_rows(tx, project_id, dry_run=False)
+            tx.execute(*upsert("projects", _project_values(fresh), ("id",), ("created_at",)))
+            tx.execute(*_insert("audit_log", _audit_values(audit)))
+            return counts
+
+        return await self._transact(work)
+
     # -- import and retention ------------------------------------------------
 
     async def import_data(self, bundle: ImportBundle) -> None:
@@ -451,26 +481,8 @@ class SqlStorage:
     # -- projects, members and audit ---------------------------------------
 
     async def save_project(self, project: ProjectRecord) -> None:
-        await self._upsert(
-            "projects",
-            {
-                "id": project.id,
-                "name": project.name,
-                "share_transcripts": int(project.share_transcripts),
-                "product_owner_agent_id": project.product_owner_agent_id,
-                "po_instructions": project.po_instructions,
-                "po_model_tier": project.po_model_tier,
-                "po_ask_level": project.po_ask_level,
-                "tier_providers": json.dumps(project.tier_providers),
-                "test_command": project.test_command,
-                "lint_command": project.lint_command,
-                "pr_granularity": project.pr_granularity,
-                "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
-                "created_at": project.created_at.isoformat(),
-            },
-            ("id",),
-            keep=("created_at",),
-        )
+        values = _project_values(project)
+        await self._upsert("projects", values, ("id",), keep=("created_at",))
 
     async def get_project(self, project_id: str) -> ProjectRecord | None:
         rows = await self._run("SELECT * FROM projects WHERE id=?", (project_id,))
@@ -509,12 +521,7 @@ class SqlStorage:
 
     async def add_audit(self, entry: AuditEntry) -> None:
         # Append only: nothing updates or deletes an entry.
-        values = entry.model_dump(exclude={"id"})
-        values["at"] = entry.at.isoformat()
-        await self._run(
-            f"INSERT INTO audit_log ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
-            tuple(values.values()),
-        )
+        await self._run(*_insert("audit_log", _audit_values(entry)))
 
     async def list_audit(
         self, project_id: str | None, limit: int, *, actions_only: bool = False
@@ -1400,6 +1407,48 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     """SQL limiting a statement to the request's project; nothing outside a request."""
     project = current_project()
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _project_values(project: ProjectRecord) -> dict[str, Any]:
+    return {
+        "id": project.id,
+        "name": project.name,
+        "share_transcripts": int(project.share_transcripts),
+        "product_owner_agent_id": project.product_owner_agent_id,
+        "po_instructions": project.po_instructions,
+        "po_model_tier": project.po_model_tier,
+        "po_ask_level": project.po_ask_level,
+        "tier_providers": json.dumps(project.tier_providers),
+        "test_command": project.test_command,
+        "lint_command": project.lint_command,
+        "pr_granularity": project.pr_granularity,
+        "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
+        "created_at": project.created_at.isoformat(),
+    }
+
+
+def _audit_values(entry: AuditEntry) -> dict[str, Any]:
+    values = entry.model_dump(exclude={"id"})
+    values["at"] = entry.at.isoformat()
+    return values
+
+
+def _running(tx: Transaction, project_id: str | None) -> int:
+    sql = "SELECT COUNT(*) AS n FROM runs WHERE status IN (?, ?)"
+    if project_id is None:
+        return tx.execute(sql, ACTIVE_STATUSES).rows[0]["n"]
+    return tx.execute(f"{sql} AND project_id=?", (*ACTIVE_STATUSES, project_id)).rows[0]["n"]
+
+
+def _erase_rows(tx: Transaction, project_id: str | None, *, dry_run: bool) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for table, where, params in erase_plan(project_id):
+        clause = f" WHERE {where}" if where else ""
+        found = tx.execute(f"SELECT COUNT(*) AS n FROM {table}{clause}", params)
+        counts[table] = found.rows[0]["n"]
+        if not dry_run:
+            tx.execute(f"DELETE FROM {table}{clause}", params)
+    return counts
 
 
 def _insert(table: str, values: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:

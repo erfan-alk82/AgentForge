@@ -55,6 +55,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Skills are scanned before they are saved (install, update, create, edit, rollback and packages). Serious findings, such as asking agents to skip approvals, are refused until you confirm that exact content; API clients now get 409 `skill_needs_confirmation` for them (#96, ADR 0029).
 - Opening a workspace suggests skills that fit its stack, read from manifests such as `package.json` and `pyproject.toml`, from your configured sources. Nothing is installed until you review and confirm it (#95, ADR 0035).
 - Settings can export a project to one JSON file without credentials, import such a file as copies (all or nothing), and delete old task timelines, tasks and chats after a number of days. Retention is off until you turn it on (part of #27, ADR 0040).
+- Admins can back up the SQLite database from Settings, at once or on a schedule, and owners can delete everything in a project (admins: in the installation) after seeing the counts and typing its name. Accounts, the audit log, backups and your folders stay (#27, ADR 0040).
 - Device runners: `agentforge runner` lets a task work in a checkout on your own computer while the server keeps models, keys and approvals (#72, ADR 0019).
 - Saved API keys and tokens are encrypted, and each user's keys are private until shared (#71, ADR 0018). Back up the key apart from the database.
 - Projects with owner, member and viewer roles, per-project data and permissions, and an audit log (#70, ADR 0017).

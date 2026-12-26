@@ -74,6 +74,15 @@ class StorageBackend(Protocol):
     async def workspace_folders(self) -> list[tuple[str, str]]: ...
     async def set_provider_sharing(self, provider_id: str, project_ids: list[str]) -> None: ...
     async def encrypt_secrets(self) -> int: ...
+    async def erase_counts(self, project_id: str | None) -> tuple[dict[str, int], int]:
+        """What erasing a project (None: everything) would delete by table, and how many
+        tasks are running there."""
+
+    async def erase_data(
+        self, project_id: str | None, *, fresh: ProjectRecord, audit: AuditEntry
+    ) -> dict[str, int]:
+        """Delete it all, reset `fresh`'s project and record the audit entry, or do nothing."""
+
     async def import_data(self, bundle: ImportBundle) -> None:
         """Add everything in the bundle to the current project, or nothing."""
 
