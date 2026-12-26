@@ -221,6 +221,7 @@ class SqlStorage:
     async def save_task(self, task: TaskRecord) -> None:
         values = task.model_dump(mode="json")
         values["depends_on"] = json.dumps(values["depends_on"])
+        values["files"] = json.dumps(values["files"])
         values["created_at"] = task.created_at.isoformat()
         values["updated_at"] = task.updated_at.isoformat()
         if task.lease_until is not None:
@@ -1615,6 +1616,7 @@ def _spec_record(row: Row) -> SpecRecord:
 def _task_record(row: Row) -> TaskRecord:
     values = dict(row)
     values["depends_on"] = json.loads(values["depends_on"])
+    values["files"] = json.loads(values["files"])
     return TaskRecord(**values)
 
 

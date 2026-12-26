@@ -915,6 +915,9 @@ export interface ProjectTask {
   run_id: string | null;
   claimed_by?: string | null;
   pr_url?: string | null;
+  /** The task's own git branch, and whether its working copy is still there. */
+  branch?: string;
+  worktree?: string;
   ready: boolean;
 }
 
