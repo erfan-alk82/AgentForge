@@ -197,7 +197,9 @@ CREATE TABLE IF NOT EXISTS memory_items (
     confidence @FLOAT@ NOT NULL,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    shared INTEGER NOT NULL DEFAULT 0,
+    author TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS memory_items_workspace ON memory_items (workspace, status);
 CREATE TABLE IF NOT EXISTS memory_edges (
@@ -459,6 +461,8 @@ COLUMN_MIGRATIONS = (
     ("audit_log", "approved_by", "TEXT NOT NULL DEFAULT ''"),
     ("audit_log", "outcome", "TEXT NOT NULL DEFAULT ''"),
     ("audit_log", "duration_ms", "INTEGER NOT NULL DEFAULT 0"),
+    ("memory_items", "shared", "INTEGER NOT NULL DEFAULT 0"),
+    ("memory_items", "author", "TEXT NOT NULL DEFAULT ''"),
 )
 
 _TYPES = {

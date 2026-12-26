@@ -215,7 +215,10 @@ export const api = {
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
     return request<MemoryList>(`/api/v1/memory?${params}`);
   },
-  getMemory: (id: string) => request<MemoryDetail>(`/api/v1/memory/${id}`),
+  getMemory: (id: string, workspace?: string) => {
+    const query = workspace ? `?${new URLSearchParams({ workspace })}` : "";
+    return request<MemoryDetail>(`/api/v1/memory/${id}${query}`);
+  },
   createMemory: (workspace: string, input: MemoryInput) =>
     request<MemoryItem>("/api/v1/memory", json("POST", { workspace, ...input })),
   updateMemory: (id: string, input: Partial<MemoryInput> & { status?: MemoryStatus }) =>

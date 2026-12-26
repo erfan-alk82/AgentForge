@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, Link2, RotateCcw, ShieldQuestion, Trash2, X } from "lucide-react";
+import { Check, Link2, RotateCcw, ShieldQuestion, Trash2, Users, X } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
@@ -52,7 +52,7 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
   const shownId = useRef(itemId);
 
   const load = async (target: string) => {
-    const next = await api.getMemory(target);
+    const next = await api.getMemory(target, workspace);
     if (shownId.current !== target) return; // another item was opened meanwhile
     setDetail(next);
     setDraft(toDraft(next.item));
@@ -67,7 +67,7 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
     if (!itemId) return;
     let isCurrent = true;
     api
-      .getMemory(itemId)
+      .getMemory(itemId, workspace)
       .then((next) => {
         if (!isCurrent) return;
         setDetail(next);
@@ -77,7 +77,7 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
     return () => {
       isCurrent = false;
     };
-  }, [itemId]);
+  }, [itemId, workspace]);
 
   const act = async (action: () => Promise<unknown>, close = false) => {
     if (!itemId) return;
@@ -116,7 +116,21 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
     }, true);
   };
 
+  const toggleShared = async () => {
+    if (!detail) return;
+    const { id: target, title, shared } = detail.item;
+    if (!shared) {
+      const confirmed = await confirmAction({
+        message: `Share “${title}” with the project? Agents working on it for anyone in the project will see it.`,
+        confirmLabel: "Share",
+      });
+      if (!confirmed) return;
+    }
+    void act(() => api.updateMemory(target, { shared: !shared }));
+  };
+
   const item = detail?.item;
+  const canShare = item && (item.shared || item.status === "active" || item.status === "disputed");
   const titleOf = (other: string) => items.find((i) => i.id === other)?.title ?? "An item not shown here";
   const linkable = items.filter((i) => i.id !== itemId && i.status !== "deleted");
 
@@ -157,6 +171,11 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
                 {label}
               </button>
             ))}
+            {canShare && (
+              <button type="button" className="btn" disabled={busy} onClick={() => void toggleShared()}>
+                <Users size={14} aria-hidden /> {item.shared ? "Stop sharing" : "Share with project"}
+              </button>
+            )}
             <button type="submit" className="btn btn--primary" disabled={busy}>
               Save changes
             </button>
@@ -173,6 +192,12 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
       {item?.status === "proposed" && (
         <p className="notice memory-notice">
           An agent proposed this. Agents won’t see it until you confirm it.
+        </p>
+      )}
+      {item?.shared && (
+        <p className="notice memory-notice">
+          Shared with the project: agents see it in every folder of this project. Changes here
+          change it for everyone.
         </p>
       )}
       {draft && <MemoryForm draft={draft} onChange={setDraft} showProblems={triedSave} />}

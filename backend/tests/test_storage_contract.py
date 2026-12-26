@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from agentforge.identity import ProjectScope, current_scope
 from agentforge.memory.models import (
     EdgeKind,
     MemoryEdge,
@@ -438,3 +439,53 @@ async def test_the_audit_log_keeps_entries_per_project(storage: StorageBackend) 
     assert seen == [("run_command", "ls", 5), ("", "", 0)]
     assert [e.project_id for e in actions] == ["a"]
     assert len(await storage.list_audit(None, 10, actions_only=True)) == 2
+
+
+@pytest.mark.anyio
+async def test_shared_memory_is_listed_in_other_folders_of_the_same_project_only(
+    storage: StorageBackend,
+) -> None:
+    ours = _memory_item("ours").model_copy(update={"shared": True, "author": "alice"})
+    private = _memory_item("private")
+    both = _memory_item("also").model_copy(update={"shared": True})
+    scope = current_scope.set(ProjectScope("p1", "member"))
+    try:
+        for item in (ours, private, both):
+            await storage.save_memory_item(item, actor="u", action="a", at=_at(0))
+        await storage.add_memory_edge(_memory_edge("team", "ours", "also"))
+        await storage.add_memory_edge(_memory_edge("mine", "ours", "private"))
+        listed = await storage.list_memory_items("/elsewhere")
+        links = await storage.list_memory_edges("/elsewhere")
+    finally:
+        current_scope.reset(scope)
+    scope = current_scope.set(ProjectScope("p2", "member"))
+    try:
+        other_project = await storage.list_memory_items("/elsewhere")
+        other_links = await storage.list_memory_edges("/elsewhere")
+    finally:
+        current_scope.reset(scope)
+
+    assert sorted(item.id for item in listed) == ["also", "ours"]
+    assert next(item for item in listed if item.id == "ours").author == "alice"
+    # A link to something that stayed private must not travel.
+    assert [edge.id for edge in links] == ["team"]
+    assert other_project == [] and other_links == []
+    # Outside a request, a folder that belongs to no project gets nothing shared.
+    assert await storage.list_memory_items("/elsewhere") == []
+
+
+@pytest.mark.anyio
+async def test_the_memory_stamp_moves_with_items_and_links(storage: StorageBackend) -> None:
+    stamps = [await storage.memory_stamp()]
+    await storage.save_memory_item(_memory_item("a"), actor="u", action="a", at=_at(0))
+    stamps.append(await storage.memory_stamp())
+    await storage.save_memory_item(_memory_item("b"), actor="u", action="a", at=_at(0))
+    stamps.append(await storage.memory_stamp())
+    await storage.add_memory_edge(_memory_edge("e", "a", "b"))
+    stamps.append(await storage.memory_stamp())
+    await storage.remove_memory_edge("e")
+    stamps.append(await storage.memory_stamp())
+    await storage.purge_memory_item("a", actor="u", at=_at(1))
+    stamps.append(await storage.memory_stamp())
+
+    assert all(before != after for before, after in zip(stamps, stamps[1:], strict=False))

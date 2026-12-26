@@ -87,7 +87,8 @@ TASK_OPEN, TASK_STARTED = "todo", "in_progress"
 PROJECT_EVENTS_KEPT = 5000
 
 MEMORY_ITEM_COLUMNS = (
-    "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at"
+    "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at,"
+    " shared, author"
 )
 
 # The few places where the two databases need different SQL.
@@ -1322,10 +1323,12 @@ class SqlStorage:
         self, workspace: str, *, include_deleted: bool = False
     ) -> list[MemoryItem]:
         mine, args = _mine()
-        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE workspace=?{mine}"
+        team, team_args = _shared_with(workspace)
+        where = f"(workspace=? OR ({team})){mine}"
+        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE {where}"
         if not include_deleted:
             sql += f" AND status != '{MemoryStatus.DELETED.value}'"
-        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace, *args))
+        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace, *team_args, *args))
         return [_memory_item(row) for row in rows]
 
     async def purge_memory_item(self, item_id: str, *, actor: str, at: datetime) -> None:
@@ -1388,11 +1391,26 @@ class SqlStorage:
 
     async def list_memory_edges(self, workspace: str) -> list[MemoryEdge]:
         mine, args = _mine_through_item()
+        team, team_args = _shared_with(workspace)
+        # Another folder's link is visible only when both of its ends are shared.
+        visible = f"SELECT id FROM memory_items WHERE {team}"
         rows = await self._run(
-            f"SELECT * FROM memory_edges WHERE workspace=?{mine} ORDER BY created_at",
-            (workspace, *args),
+            f"SELECT * FROM memory_edges WHERE (workspace=? OR (src IN ({visible})"
+            f" AND dst IN ({visible}))){mine} ORDER BY created_at",
+            (workspace, *team_args, *team_args, *args),
         )
         return [_memory_edge(row) for row in rows]
+
+    async def memory_stamp(self) -> str:
+        """Changes whenever memory does, also when another server wrote to the database."""
+        rows = await self._run(
+            "SELECT (SELECT COUNT(*) FROM memory_history) AS changes,"
+            " (SELECT COALESCE(MAX(id), 0) FROM memory_history) AS last_change,"
+            " (SELECT COUNT(*) FROM memory_edges) AS links,"
+            " (SELECT COALESCE(MAX(created_at), '') FROM memory_edges) AS last_link",
+            (),
+        )
+        return "|".join(str(value) for value in dict(rows[0]).values())
 
 
 def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
@@ -1633,6 +1651,18 @@ def _mine_through_run() -> tuple[str, tuple[str, ...]]:
     return (f" AND run_id IN (SELECT id FROM runs WHERE 1=1{mine})" if args else "", args)
 
 
+def _shared_with(workspace: str) -> tuple[str, tuple[str, ...]]:
+    """SQL for the items shared with the project that this folder works in."""
+    project = current_project()
+    if project is not None:
+        return "shared=1 AND project_id=?", (project,)
+    # Outside a request: the folder's own project, never every project's shared items.
+    return (
+        "shared=1 AND project_id IN (SELECT project_id FROM workspaces WHERE path=?)",
+        (workspace,),
+    )
+
+
 def _mine_through_item() -> tuple[str, tuple[str, ...]]:
     mine, args = _mine()
     return (f" AND src IN (SELECT id FROM memory_items WHERE 1=1{mine})" if args else "", args)
@@ -1732,7 +1762,7 @@ def _record_memory_change(
 def _memory_snapshot(item: MemoryItem | None) -> str | None:
     if item is None:
         return None
-    fields = {"kind", "title", "body", "paths", "confidence", "status"}
+    fields = {"kind", "title", "body", "paths", "confidence", "status", "shared"}
     return item.model_dump_json(include=fields)
 
 
@@ -1749,6 +1779,8 @@ def _memory_item_values(item: MemoryItem) -> dict[str, Any]:
         "status": item.status.value,
         "created_at": item.created_at.isoformat(),
         "updated_at": item.updated_at.isoformat(),
+        "shared": int(item.shared),
+        "author": item.author,
     }
 
 

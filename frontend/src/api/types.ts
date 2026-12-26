@@ -768,6 +768,10 @@ export interface MemoryItem {
   status: MemoryStatus;
   created_at: string;
   updated_at: string;
+  /** A person shared it: every folder of the project sees it. */
+  shared?: boolean;
+  /** Who was signed in when it was written; empty in local mode. */
+  author?: string;
 }
 
 export interface MemoryList {
@@ -808,6 +812,7 @@ export interface MemoryInput {
   body: string;
   paths: string[];
   confidence: number;
+  shared?: boolean;
 }
 
 export interface Recalled {
