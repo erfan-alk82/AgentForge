@@ -8,6 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 ### Changed
 
+- **A tracked task in a git repository now works in its own git worktree and branch**, so its changes are not in your folder until you merge that branch. Tasks that may change the same files, or whose files the plan doesn't name, wait for each other. A finished task's copy is removed once its work is merged, or from the task board; uncommitted or unpushed work is deleted only if the owner confirms. Database migration 20 (#86, ADR 0042).
 - A page that fails to draw no longer blanks the app, lost connections and event streams recover by themselves, stale data is marked, and long names wrap. A task can no longer be started twice with Ctrl+Enter, and removing a deny rule asks first.
 - Forms ask before discarding what you typed, errors appear at their field and take focus, tabs work with the arrow keys, and stopping a task or rejecting several actions asks first.
 - Documentation: a user guide, API, Rust and contributor guides, and tested example workflows

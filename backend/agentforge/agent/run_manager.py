@@ -69,6 +69,7 @@ from agentforge.quota import OnSwitch, switch_reason
 from agentforge.runners import REMOTE_TOOL_NAMES, RunnerHub, remote_tool
 from agentforge.skills_service import agent_skills_prompt, read_skill_tool, task_skills_brief
 from agentforge.storage_contract import StorageBackend
+from agentforge.task_worktrees import commit_work
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,7 @@ class RunManager:
         self._providers = providers
         self._settings = settings
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._roots: dict[str, Path] = {}  # where each active run works
         self._pending: dict[str, asyncio.Future[Decision]] = {}
         self._waiting: defaultdict[str, int] = defaultdict(int)  # open approvals per run
         self._closing = False
@@ -162,14 +164,28 @@ class RunManager:
         spec: SpecRecord | None = None,
         writes_tests: bool = False,
         publish_branch: str | None = None,
+        worktree: Path | None = None,
     ) -> RunRecord:
-        """Start a run in `root` (already validated) with the resolved agents."""
+        """Start a run in `root` (already validated) with the resolved agents.
+
+        A tracked task works in its `worktree` instead; the run still belongs to `root`,
+        which is what memory and history go by.
+        """
         assignments = lineup.assignments
         permissions = permissions or Permissions()
         run_id = uuid.uuid4().hex
         default_provider_id = provider_id or assignments[0].provider.id
+        # A continuation of a task's run stays in that task's worktree, while it is there.
+        work = worktree or await self._worktree_of(parent_run_id, root) or root
         crew = await self._crew(
-            assignments, run_id, root, permissions, task, default_provider_id, runner_id
+            assignments,
+            run_id,
+            work,
+            permissions,
+            task,
+            default_provider_id,
+            runner_id,
+            home=root,
         )
         if verify:
             crew = await self._with_checks(crew, runner_id)
@@ -177,14 +193,15 @@ class RunManager:
             gate: SpecGate | None = await SpecGate.open(
                 self._storage,
                 spec,
-                root,
+                work,
                 task,
                 writes_tests=writes_tests,
                 on_device=runner_id is not None,
                 branch=publish_branch,
+                in_worktree=work != root,
             )
         else:
-            gate = await self._gate_of(parent_run_id, root, task, runner_id)
+            gate = await self._gate_of(parent_run_id, work, task, runner_id)
         if gate is not None:
             crew = _with_guard(crew, gate)
             publishing = _publish_brief(gate) if crew.github else ""
@@ -226,7 +243,7 @@ class RunManager:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
             await self._storage.save_checkpoint_setup(run.id, setup)
-        self._launch(run, lineup, root, context, crew, recalled, kind=kind, gate=gate)
+        self._launch(run, lineup, work, context, crew, recalled, kind=kind, gate=gate)
         return run
 
     async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
@@ -248,11 +265,21 @@ class RunManager:
         if not await asyncio.to_thread(root.is_dir):
             raise ConflictError("workspace_missing", "The task's folder no longer exists.")
         setup, state = saved
+        work = await self._worktree_of(run.id, root)
+        if work is None and (await self._gate_state(run.id)).get("worktree"):
+            raise ConflictError("worktree_removed", "The task's worktree was removed.")
+        work = work or root
         crew = await self._crew(
-            lineup.assignments, run.id, root, run.permissions, run.task, run.provider_id
+            lineup.assignments,
+            run.id,
+            work,
+            run.permissions,
+            run.task,
+            run.provider_id,
+            home=root,
         )
         crew = await self._with_checks(crew, None)
-        gate = await self._gate_of(run.id, root, run.task, None)
+        gate = await self._gate_of(run.id, work, run.task, None)
         if gate is not None:
             crew = _with_guard(crew, gate)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
@@ -261,7 +288,7 @@ class RunManager:
         await self._storage.reopen_run(run.id)
         run = await self.get(run.id)
         context, kind = str(setup.get("context", "")), str(setup.get("kind", ""))
-        self._launch(run, lineup, root, context, crew, [], resume=state, kind=kind, gate=gate)
+        self._launch(run, lineup, work, context, crew, [], resume=state, kind=kind, gate=gate)
         return run
 
     async def _gate_of(
@@ -270,8 +297,7 @@ class RunManager:
         """The spec gate an earlier run started with, for its resume or continuation."""
         if run_id is None:
             return None
-        events = await self._storage.list_events(run_id)
-        saved = next((e.data.get("gate") for e in events if e.type == "run.started"), None)
+        saved = await self._gate_state(run_id)
         if not saved:
             return None
         spec = await self._storage.get_spec(saved["spec_id"])
@@ -287,7 +313,27 @@ class RunManager:
             writes_tests=bool(saved.get("writes_tests")),
             on_device=runner_id is not None,
             branch=saved.get("branch"),
+            in_worktree=saved.get("worktree") == str(root),
         )
+
+    async def _gate_state(self, run_id: str) -> dict[str, Any]:
+        events = await self._storage.list_events(run_id)
+        saved = next((e.data.get("gate") for e in events if e.type == "run.started"), None)
+        return saved or {}
+
+    async def _worktree_of(self, run_id: str | None, home: Path) -> Path | None:
+        """The worktree an earlier run of `home` worked in, if it still exists."""
+        if run_id is None:
+            return None
+        saved = (await self._gate_state(run_id)).get("worktree")
+        earlier = await self._storage.get_run(run_id)
+        if not saved or earlier is None or earlier.workspace != str(home):
+            return None
+        return Path(saved) if await asyncio.to_thread(Path(saved).is_dir) else None
+
+    def uses(self, folder: Path) -> bool:
+        """Whether an active run works in `folder` or inside it."""
+        return any(root == folder or folder in root.parents for root in self._roots.values())
 
     async def _spent_so_far(self, run: RunRecord) -> Usage:
         stored = Usage(run.input_tokens, run.output_tokens)
@@ -311,6 +357,8 @@ class RunManager:
         task: str,
         default_provider_id: str,
         runner_id: str | None = None,
+        *,
+        home: Path,
     ) -> _Crew:
         """Each agent with its model, tools and safeguards, plus what they share."""
         github = await self._github.client() if self._github else None
@@ -342,7 +390,7 @@ class RunManager:
                 extra,
                 spend,
                 run_id,
-                root,
+                home,  # memory goes by the workspace, not the worktree
                 toolkit,
                 recorder,
                 default_provider_id,
@@ -450,6 +498,7 @@ class RunManager:
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
+        self._roots[run.id] = root
         checks = next((m.checks for m in members.values() if m.checks), None)
         labels = [label for label, _ in checks.commands] if checks else []
         self._tasks[run.id] = asyncio.create_task(
@@ -816,6 +865,7 @@ class RunManager:
             await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
+            self._roots.pop(run.id, None)
             toolkit = self._toolkits.pop(run.id, None)
             if toolkit is not None:
                 await toolkit.close()
@@ -921,6 +971,8 @@ class RunManager:
                     raise VerificationError(f"{REJECTED}\n{issues}")
                 if message := await gate.finish():
                     await self._note(run.id, message)
+                if gate.worktree is not None and gate.branch:
+                    await self._note(run.id, await _keep(gate.worktree, gate.branch, run.task))
         except asyncio.CancelledError:
             if self._closing:
                 # Left active on purpose: the next start marks it interrupted (resumable).
@@ -1092,9 +1144,26 @@ def _with_guard(crew: _Crew, gate: SpecGate) -> _Crew:
     return replace(crew, members=members)
 
 
+async def _keep(worktree: Path, branch: str, task: str) -> str:
+    """Put a finished task's work on its branch, where later tasks and the owner see it."""
+    title = next((line[6:] for line in task.splitlines() if line.startswith("Task: ")), branch)
+    await commit_work(worktree, branch, title)
+    return (
+        f"This task worked in its own copy of the project. Its work is on the branch "
+        f"`{branch}`, not in your folder, until you merge it."
+    )
+
+
 def _publish_brief(gate: SpecGate) -> str:
     if not gate.branch:
         return ""
+    if gate.worktree is not None:
+        return (
+            f"You work in your own git worktree, already on the branch `{gate.branch}`. To "
+            "publish this work, commit it there and push that branch with git_push; don't "
+            "switch branches. Don't open a pull request: AgentForge opens it with the "
+            "recorded evidence, after the owner approves it."
+        )
     return (
         f"To publish this work, commit it on the branch `{gate.branch}` (create it if it is "
         "missing) and push that branch with git_push. Don't open a pull request: AgentForge "

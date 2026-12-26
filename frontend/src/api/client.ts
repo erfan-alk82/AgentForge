@@ -159,6 +159,8 @@ export const api = {
   startTask: (id: string) => request<ProjectTask>(`/api/v1/tasks/${id}/start`, json("POST", {})),
   releaseTask: (id: string) =>
     request<ProjectTask>(`/api/v1/tasks/${id}/release`, json("POST", {})),
+  removeWorktree: (id: string, force: boolean) =>
+    request<ProjectTask>(`/api/v1/tasks/${id}/worktree?force=${force}`, { method: "DELETE" }),
   runners: () => request<Runner[]>("/api/v1/runners"),
   shareProvider: (id: string, projectIds: string[]) =>
     request<Provider>(`/api/v1/providers/${id}/sharing`, json("PUT", { project_ids: projectIds })),
