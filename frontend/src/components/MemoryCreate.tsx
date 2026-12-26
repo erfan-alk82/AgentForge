@@ -16,9 +16,11 @@ export function MemoryCreate({ isOpen, workspace, onClose, onCreated }: Props) {
   const [triedSave, setTriedSave] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isShared, setShared] = useState(false);
 
   const close = () => {
     setDraft(EMPTY_DRAFT);
+    setShared(false);
     setTriedSave(false);
     setError(null);
     onClose();
@@ -30,7 +32,7 @@ export function MemoryCreate({ isOpen, workspace, onClose, onCreated }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await api.createMemory(workspace, toInput(draft));
+      await api.createMemory(workspace, { ...toInput(draft), shared: isShared });
       await onCreated();
       close();
     } catch (err) {
@@ -64,6 +66,13 @@ export function MemoryCreate({ isOpen, workspace, onClose, onCreated }: Props) {
         </p>
       )}
       <MemoryForm draft={draft} onChange={setDraft} showProblems={triedSave} />
+      <label className="check">
+        <input type="checkbox" checked={isShared} onChange={(e) => setShared(e.target.checked)} />
+        <span className="check__label">Share with the project</span>
+        <span className="check__hint">
+          Agents see it in every folder of this project, also on your teammates’ devices.
+        </span>
+      </label>
     </Drawer>
   );
 }

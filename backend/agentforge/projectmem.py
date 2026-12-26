@@ -24,6 +24,7 @@ from agentforge.agent.roles import Review
 from agentforge.agent.tool_base import WarningLookup
 from agentforge.errors import AppError
 from agentforge.mcp_service import McpServerInput, McpService, McpToolkit, tool_name
+from agentforge.memory.text import mask_secrets
 from agentforge.models import McpServerRecord, McpToolMode
 from agentforge.providers import ToolCall
 from agentforge.storage_contract import StorageBackend
@@ -279,6 +280,8 @@ class OutcomeRecorder:
         mode = _mode(server, tool)
         if mode == "off":
             return None
+        # The log may be committed and read by teammates (ADR 0044).
+        args = {k: mask_secrets(v) if isinstance(v, str) else v for k, v in args.items()}
         call = ToolCall(
             id=f"record-{uuid.uuid4().hex}", name=tool_name(server.name, tool), arguments=args
         )

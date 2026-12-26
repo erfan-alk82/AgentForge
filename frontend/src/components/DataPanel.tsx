@@ -5,6 +5,7 @@ import type { ImportResult, PruneCounts, RetentionRules } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
+import { download } from "../lib/download";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
 /** Export, import and retention for the current project. Shown to its owner. */
@@ -20,15 +21,6 @@ export function DataPanel() {
       <RetentionSection key={`retention-${current.id}`} />
     </>
   );
-}
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function summary(result: ImportResult): string {

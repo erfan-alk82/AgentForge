@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from agentforge.identity import session_user
 from agentforge.memory.models import (
     EdgeKind,
     MemoryChange,
@@ -44,6 +45,7 @@ class MemoryCreate(BaseModel):
     paths: list[str] = Field(default_factory=list, max_length=MAX_PATHS)
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
     status: MemoryStatus | None = None
+    shared: bool = False
 
 
 class MemoryUpdate(BaseModel):
@@ -53,6 +55,8 @@ class MemoryUpdate(BaseModel):
     paths: list[str] | None = Field(default=None, max_length=MAX_PATHS)
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     status: MemoryStatus | None = None
+    # True shares a confirmed item with every folder of the project; False takes it back.
+    shared: bool | None = None
 
 
 class MemoryList(BaseModel):
@@ -80,6 +84,12 @@ class RecallRequest(BaseModel):
     text: Annotated[str, StringConstraints(max_length=4_000)]
     paths: list[str] = Field(default_factory=list, max_length=MAX_PATHS)
     budget_tokens: int = Field(default=DEFAULT_RECALL_TOKENS, ge=100, le=8_000)
+
+
+def _actor() -> str:
+    """Who to name in an item's history: the signed-in person, else just "user"."""
+    user = session_user()
+    return user.name if user else "user"
 
 
 async def _workspace(services: Services, raw: str) -> str:
@@ -145,15 +155,20 @@ async def create_memory(body: MemoryCreate, services: ServicesDep) -> MemoryItem
         paths=body.paths,
         confidence=body.confidence,
         status=body.status,
+        shared=body.shared,
     )
     return await services.memory.create(await _workspace(services, body.workspace), draft, USER)
 
 
 @router.get("/api/v1/memory/{item_id}", response_model=MemoryDetail)
-async def get_memory(item_id: ItemId, services: ServicesDep) -> MemoryDetail:
+async def get_memory(
+    item_id: ItemId, services: ServicesDep, workspace: WorkspacePath | None = None
+) -> MemoryDetail:
     memory = services.memory
     item = await memory.get(item_id)
-    links = [e for e in await memory.edges(item.workspace) if item_id in (e.src, e.dst)]
+    # A shared item's links differ by folder: show the ones of the folder being looked at.
+    folder = await _workspace(services, workspace) if workspace else item.workspace
+    links = [e for e in await memory.edges(folder) if item_id in (e.src, e.dst)]
     return MemoryDetail(item=item, history=await memory.history(item_id), links=links)
 
 
@@ -161,17 +176,18 @@ async def get_memory(item_id: ItemId, services: ServicesDep) -> MemoryDetail:
 async def update_memory(item_id: ItemId, body: MemoryUpdate, services: ServicesDep) -> MemoryItem:
     return await services.memory.update(
         item_id,
-        actor="user",
+        actor=_actor(),
         title=body.title,
         body=body.body,
         kind=body.kind,
         paths=body.paths,
         confidence=body.confidence,
         status=body.status,
+        shared=body.shared,
     )
 
 
 @router.delete("/api/v1/memory/{item_id}", status_code=204)
 async def delete_memory(item_id: ItemId, services: ServicesDep, purge: bool = False) -> Response:
-    await services.memory.delete(item_id, actor="user", purge=purge)
+    await services.memory.delete(item_id, actor=_actor(), purge=purge)
     return Response(status_code=204)

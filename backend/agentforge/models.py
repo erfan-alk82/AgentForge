@@ -427,6 +427,8 @@ class ProjectRecord(BaseModel):
     lint_command: str = ""
     # One pull request for each task of a spec, or one for the whole spec (ADR 0037).
     pr_granularity: PrGranularity = "task"
+    # How often a failing check of a published pull request is fixed; 0: off (ADR 0043).
+    ci_fix_attempts: int = 0
     command_rules: list[CommandRule] = Field(default_factory=list)
 
 
@@ -550,6 +552,11 @@ class TaskRecord(BaseModel):
     tier_reason: str = ""
     # What kind of change it was planned as (routing.py), for routing telemetry.
     kind: str = ""
+    # What the plan says it may touch; empty means unknown (ADR 0042).
+    files: list[str] = Field(default_factory=list)
+    # Its git branch and worktree, while it has them.
+    branch: str = ""
+    worktree: str = ""
     runner_id: str | None = None
     run_id: str | None = None
     pr_url: str = ""
@@ -560,6 +567,44 @@ class TaskRecord(BaseModel):
     updated_at: datetime
     project_id: str = "default"
     created_by: str | None = None
+
+
+class CiCheck(BaseModel):
+    name: str
+    outcome: str
+    url: str = ""
+
+
+class CiSummary(BaseModel):
+    """Where the checks of a task's pull request stand (ADR 0043)."""
+
+    url: str
+    status: Literal["watching", "fixing", "passed", "handed_over", "closed"] = "watching"
+    # pr_checks.Outcome of the watched commit.
+    outcome: str = "pending"
+    checks: list[CiCheck] = Field(default_factory=list)
+    detail: str = ""
+    attempts: int = 0
+    fix_run_id: str | None = None
+
+
+class CiWatch(CiSummary):
+    id: str
+    project_id: str
+    # Who published: a fix runs as them, with their GitHub token.
+    user_id: str
+    task_id: str
+    repo: str
+    number: int
+    branch: str
+    # The only commit that is acted on.
+    head_sha: str
+    # When that commit was first watched.
+    since: datetime
+    next_check_at: datetime
+    interval_s: int
+    created_at: datetime
+    updated_at: datetime
 
 
 class PruneCounts(BaseModel):

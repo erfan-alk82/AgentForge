@@ -27,6 +27,8 @@ from agentforge.database import (
     upsert,
 )
 from agentforge.db_config import database_target
+from agentforge.erase_plan import erase_plan
+from agentforge.errors import ConflictError
 from agentforge.identity import (
     actor_name,
     current_project,
@@ -48,6 +50,7 @@ from agentforge.models import (
     AuditEntry,
     ChatMessageRecord,
     ChatRecord,
+    CiWatch,
     ImportBundle,
     McpServerRecord,
     MemberRecord,
@@ -87,7 +90,8 @@ TASK_OPEN, TASK_STARTED = "todo", "in_progress"
 PROJECT_EVENTS_KEPT = 5000
 
 MEMORY_ITEM_COLUMNS = (
-    "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at"
+    "id, workspace, kind, title, body, paths, source, confidence, status, created_at, updated_at,"
+    " shared, author"
 )
 
 # The few places where the two databases need different SQL.
@@ -216,11 +220,48 @@ class SqlStorage:
         )
         return [_spec_record(row) for row in rows]
 
+    # -- CI watches --------------------------------------------------------
+
+    async def save_ci_watch(self, watch: CiWatch) -> None:
+        values = watch.model_dump(mode="json")
+        values["checks"] = json.dumps(values["checks"])
+        for name in ("since", "next_check_at", "created_at", "updated_at"):
+            values[name] = getattr(watch, name).isoformat()
+        await self._upsert("ci_watches", values, ("id",), keep=("project_id", "created_at"))
+        await self._announce("task.changed", watch.task_id, watch.project_id)
+
+    async def get_ci_watch(self, watch_id: str) -> CiWatch | None:
+        mine, args = _mine()
+        rows = await self._run("SELECT * FROM ci_watches WHERE id=?" + mine, (watch_id, *args))
+        return _ci_watch(rows[0]) if rows else None
+
+    async def list_ci_watches(self, *, active: bool = False) -> list[CiWatch]:
+        mine, args = _mine()
+        only = " AND status IN ('watching', 'fixing')" if active else ""
+        rows = await self._run(
+            f"SELECT * FROM ci_watches WHERE 1=1{only}{mine} ORDER BY created_at, id", args
+        )
+        return [_ci_watch(row) for row in rows]
+
+    async def claim_ci_watch(self, watch_id: str, head_sha: str) -> bool:
+        """Take a watched commit to fix it, counting the attempt. Only one caller wins."""
+        mine, args = _mine()
+
+        def work(tx: Transaction) -> int:
+            return tx.execute(
+                "UPDATE ci_watches SET status='fixing', attempts=attempts+1, fix_run_id=NULL"
+                " WHERE id=? AND head_sha=? AND status='watching'" + mine,
+                (watch_id, head_sha, *args),
+            ).rowcount
+
+        return await self._transact(work) == 1
+
     # -- tasks -------------------------------------------------------------
 
     async def save_task(self, task: TaskRecord) -> None:
         values = task.model_dump(mode="json")
         values["depends_on"] = json.dumps(values["depends_on"])
+        values["files"] = json.dumps(values["files"])
         values["created_at"] = task.created_at.isoformat()
         values["updated_at"] = task.updated_at.isoformat()
         if task.lease_until is not None:
@@ -397,6 +438,34 @@ class SqlStorage:
     def _after_encryption(self) -> None:
         """PostgreSQL reclaims old row versions itself."""
 
+    # -- erase ---------------------------------------------------------------
+
+    async def erase_counts(self, project_id: str | None) -> tuple[dict[str, int], int]:
+        def work(tx: Transaction) -> tuple[dict[str, int], int]:
+            return _erase_rows(tx, project_id, dry_run=True), _running(tx, project_id)
+
+        return await self._transact(work)
+
+    async def erase_data(
+        self, project_id: str | None, *, fresh: ProjectRecord, audit: AuditEntry
+    ) -> dict[str, int]:
+        def work(tx: Transaction) -> dict[str, int]:
+            if self._postgres:
+                # No task may start between the check and the delete.
+                tx.execute("LOCK TABLE runs IN EXCLUSIVE MODE")
+            else:
+                tx.execute("PRAGMA secure_delete = ON")  # overwrite what is deleted
+            if _running(tx, project_id):
+                raise ConflictError(
+                    "erase_busy", "Wait for running tasks to finish, or cancel them."
+                )
+            counts = _erase_rows(tx, project_id, dry_run=False)
+            tx.execute(*upsert("projects", _project_values(fresh), ("id",), ("created_at",)))
+            tx.execute(*_insert("audit_log", _audit_values(audit)))
+            return counts
+
+        return await self._transact(work)
+
     # -- import and retention ------------------------------------------------
 
     async def import_data(self, bundle: ImportBundle) -> None:
@@ -450,26 +519,8 @@ class SqlStorage:
     # -- projects, members and audit ---------------------------------------
 
     async def save_project(self, project: ProjectRecord) -> None:
-        await self._upsert(
-            "projects",
-            {
-                "id": project.id,
-                "name": project.name,
-                "share_transcripts": int(project.share_transcripts),
-                "product_owner_agent_id": project.product_owner_agent_id,
-                "po_instructions": project.po_instructions,
-                "po_model_tier": project.po_model_tier,
-                "po_ask_level": project.po_ask_level,
-                "tier_providers": json.dumps(project.tier_providers),
-                "test_command": project.test_command,
-                "lint_command": project.lint_command,
-                "pr_granularity": project.pr_granularity,
-                "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
-                "created_at": project.created_at.isoformat(),
-            },
-            ("id",),
-            keep=("created_at",),
-        )
+        values = _project_values(project)
+        await self._upsert("projects", values, ("id",), keep=("created_at",))
 
     async def get_project(self, project_id: str) -> ProjectRecord | None:
         rows = await self._run("SELECT * FROM projects WHERE id=?", (project_id,))
@@ -508,12 +559,7 @@ class SqlStorage:
 
     async def add_audit(self, entry: AuditEntry) -> None:
         # Append only: nothing updates or deletes an entry.
-        values = entry.model_dump(exclude={"id"})
-        values["at"] = entry.at.isoformat()
-        await self._run(
-            f"INSERT INTO audit_log ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
-            tuple(values.values()),
-        )
+        await self._run(*_insert("audit_log", _audit_values(entry)))
 
     async def list_audit(
         self, project_id: str | None, limit: int, *, actions_only: bool = False
@@ -1322,10 +1368,12 @@ class SqlStorage:
         self, workspace: str, *, include_deleted: bool = False
     ) -> list[MemoryItem]:
         mine, args = _mine()
-        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE workspace=?{mine}"
+        team, team_args = _shared_with(workspace)
+        where = f"(workspace=? OR ({team})){mine}"
+        sql = f"SELECT {MEMORY_ITEM_COLUMNS} FROM memory_items WHERE {where}"
         if not include_deleted:
             sql += f" AND status != '{MemoryStatus.DELETED.value}'"
-        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace, *args))
+        rows = await self._run(sql + " ORDER BY updated_at DESC", (workspace, *team_args, *args))
         return [_memory_item(row) for row in rows]
 
     async def purge_memory_item(self, item_id: str, *, actor: str, at: datetime) -> None:
@@ -1388,17 +1436,75 @@ class SqlStorage:
 
     async def list_memory_edges(self, workspace: str) -> list[MemoryEdge]:
         mine, args = _mine_through_item()
+        team, team_args = _shared_with(workspace)
+        # Another folder's link is visible only when both of its ends are shared.
+        visible = f"SELECT id FROM memory_items WHERE {team}"
         rows = await self._run(
-            f"SELECT * FROM memory_edges WHERE workspace=?{mine} ORDER BY created_at",
-            (workspace, *args),
+            f"SELECT * FROM memory_edges WHERE (workspace=? OR (src IN ({visible})"
+            f" AND dst IN ({visible}))){mine} ORDER BY created_at",
+            (workspace, *team_args, *team_args, *args),
         )
         return [_memory_edge(row) for row in rows]
+
+    async def memory_stamp(self) -> str:
+        """Changes whenever memory does, also when another server wrote to the database."""
+        rows = await self._run(
+            "SELECT (SELECT COUNT(*) FROM memory_history) AS changes,"
+            " (SELECT COALESCE(MAX(id), 0) FROM memory_history) AS last_change,"
+            " (SELECT COUNT(*) FROM memory_edges) AS links,"
+            " (SELECT COALESCE(MAX(created_at), '') FROM memory_edges) AS last_link",
+            (),
+        )
+        return "|".join(str(value) for value in dict(rows[0]).values())
 
 
 def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     """SQL limiting a statement to the request's project; nothing outside a request."""
     project = current_project()
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
+
+
+def _project_values(project: ProjectRecord) -> dict[str, Any]:
+    return {
+        "id": project.id,
+        "name": project.name,
+        "share_transcripts": int(project.share_transcripts),
+        "product_owner_agent_id": project.product_owner_agent_id,
+        "po_instructions": project.po_instructions,
+        "po_model_tier": project.po_model_tier,
+        "po_ask_level": project.po_ask_level,
+        "tier_providers": json.dumps(project.tier_providers),
+        "test_command": project.test_command,
+        "lint_command": project.lint_command,
+        "pr_granularity": project.pr_granularity,
+        "ci_fix_attempts": project.ci_fix_attempts,
+        "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
+        "created_at": project.created_at.isoformat(),
+    }
+
+
+def _audit_values(entry: AuditEntry) -> dict[str, Any]:
+    values = entry.model_dump(exclude={"id"})
+    values["at"] = entry.at.isoformat()
+    return values
+
+
+def _running(tx: Transaction, project_id: str | None) -> int:
+    sql = "SELECT COUNT(*) AS n FROM runs WHERE status IN (?, ?)"
+    if project_id is None:
+        return tx.execute(sql, ACTIVE_STATUSES).rows[0]["n"]
+    return tx.execute(f"{sql} AND project_id=?", (*ACTIVE_STATUSES, project_id)).rows[0]["n"]
+
+
+def _erase_rows(tx: Transaction, project_id: str | None, *, dry_run: bool) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for table, where, params in erase_plan(project_id):
+        clause = f" WHERE {where}" if where else ""
+        found = tx.execute(f"SELECT COUNT(*) AS n FROM {table}{clause}", params)
+        counts[table] = found.rows[0]["n"]
+        if not dry_run:
+            tx.execute(f"DELETE FROM {table}{clause}", params)
+    return counts
 
 
 def _insert(table: str, values: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:
@@ -1612,9 +1718,16 @@ def _spec_record(row: Row) -> SpecRecord:
     return SpecRecord(**values)
 
 
+def _ci_watch(row: Row) -> CiWatch:
+    values = dict(row)
+    values["checks"] = json.loads(values["checks"])
+    return CiWatch(**values)
+
+
 def _task_record(row: Row) -> TaskRecord:
     values = dict(row)
     values["depends_on"] = json.loads(values["depends_on"])
+    values["files"] = json.loads(values["files"])
     return TaskRecord(**values)
 
 
@@ -1631,6 +1744,18 @@ def _my_chats() -> tuple[str, tuple[str, ...]]:
 def _mine_through_run() -> tuple[str, tuple[str, ...]]:
     mine, args = _mine()
     return (f" AND run_id IN (SELECT id FROM runs WHERE 1=1{mine})" if args else "", args)
+
+
+def _shared_with(workspace: str) -> tuple[str, tuple[str, ...]]:
+    """SQL for the items shared with the project that this folder works in."""
+    project = current_project()
+    if project is not None:
+        return "shared=1 AND project_id=?", (project,)
+    # Outside a request: the folder's own project, never every project's shared items.
+    return (
+        "shared=1 AND project_id IN (SELECT project_id FROM workspaces WHERE path=?)",
+        (workspace,),
+    )
 
 
 def _mine_through_item() -> tuple[str, tuple[str, ...]]:
@@ -1732,7 +1857,7 @@ def _record_memory_change(
 def _memory_snapshot(item: MemoryItem | None) -> str | None:
     if item is None:
         return None
-    fields = {"kind", "title", "body", "paths", "confidence", "status"}
+    fields = {"kind", "title", "body", "paths", "confidence", "status", "shared"}
     return item.model_dump_json(include=fields)
 
 
@@ -1749,6 +1874,8 @@ def _memory_item_values(item: MemoryItem) -> dict[str, Any]:
         "status": item.status.value,
         "created_at": item.created_at.isoformat(),
         "updated_at": item.updated_at.isoformat(),
+        "shared": int(item.shared),
+        "author": item.author,
     }
 
 
