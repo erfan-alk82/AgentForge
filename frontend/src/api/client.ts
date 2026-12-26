@@ -76,6 +76,10 @@ import type {
   Workspace,
   WorkspaceOverview,
   ImportResult,
+  BackupSchedule,
+  BackupState,
+  ErasePreview,
+  EraseScope,
   PruneCounts,
   RetentionRules,
   PrGranularity,
@@ -413,6 +417,17 @@ export const api = {
     request<PruneCounts>("/api/v1/data/retention/preview", json("POST", rules)),
   setRetention: (rules: RetentionRules) =>
     request<PruneCounts>("/api/v1/data/retention", json("PUT", rules)),
+
+  previewErase: (scope: EraseScope) => request<ErasePreview>(`/api/v1/data/erase?scope=${scope}`),
+  erase: (scope: EraseScope, confirm: string) =>
+    request<{ counts: Record<string, number> }>(
+      "/api/v1/data/erase",
+      json("POST", { scope, confirm }),
+    ),
+  getBackups: () => request<BackupState>("/api/v1/backups"),
+  setBackupSchedule: (schedule: BackupSchedule) =>
+    request<BackupState>("/api/v1/backups", json("PUT", schedule)),
+  backUpNow: () => request<BackupState>("/api/v1/backups", json("POST")),
 
   approvalInbox: () => request<InboxItem[]>("/api/v1/approvals/inbox"),
   decideApprovals: (ids: string[], decision: "approve" | "reject", reason?: string) =>
