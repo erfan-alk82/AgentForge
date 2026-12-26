@@ -49,12 +49,16 @@ async def commit_file(root: Path, relative: str, content: str, message: str) -> 
     await git(root, "add", "--", relative)
     if not await git(root, "status", "--porcelain", "--", relative):
         return  # unchanged, so there is nothing to commit
-    identity: tuple[str, ...] = ()
+    await git(root, *await identity(root), "commit", "-q", "-m", message, "--", relative)
+
+
+async def identity(root: Path) -> tuple[str, ...]:
+    """Arguments naming AgentForge as the author where git has nobody configured."""
     try:
         await git(root, "config", "user.email")
     except AppError:
-        identity = ("-c", "user.name=AgentForge", "-c", "user.email=agentforge@localhost")
-    await git(root, *identity, "commit", "-q", "-m", message, "--", relative)
+        return ("-c", "user.name=AgentForge", "-c", "user.email=agentforge@localhost")
+    return ()
 
 
 def _write_inside(root: Path, relative: str, content: str) -> None:

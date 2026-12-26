@@ -840,6 +840,8 @@ export type Project = {
   /** Changes are done only when these pass. */
   test_command?: string;
   pr_granularity?: PrGranularity;
+  /** How often a failing check of a published pull request is fixed; 0: off. */
+  ci_fix_attempts?: number;
   lint_command?: string;
   command_rules?: CommandRule[];
 };
@@ -915,8 +917,23 @@ export interface ProjectTask {
   run_id: string | null;
   claimed_by?: string | null;
   pr_url?: string | null;
+  /** The checks of its pull request, when they are watched. */
+  ci?: CiSummary | null;
+  /** The task's own git branch, and whether its working copy is still there. */
+  branch?: string;
+  worktree?: string;
   ready: boolean;
 }
+
+export type CiSummary = {
+  url: string;
+  status: "watching" | "fixing" | "passed" | "handed_over" | "closed";
+  outcome: string;
+  checks: { name: string; outcome: string; url: string }[];
+  detail: string;
+  attempts: number;
+  fix_run_id: string | null;
+};
 
 export interface RetentionRules {
   run_events_days: number | null;
@@ -957,3 +974,32 @@ export type PullRequestPreview = {
   number: number | null;
   url: string | null;
 };
+
+export interface BackupSchedule {
+  every_hours: number | null;
+  keep: number;
+}
+
+export interface BackupState {
+  supported: boolean;
+  reason: string;
+  folder: string;
+  schedule: BackupSchedule;
+  last: {
+    at: string | null;
+    ok: boolean | null;
+    file: string | null;
+    error: string | null;
+    last_success_at: string | null;
+  };
+}
+
+export type EraseScope = "project" | "installation";
+
+export interface ErasePreview {
+  scope: EraseScope;
+  confirm: string;
+  counts: Record<string, number>;
+  running: number;
+  remains: string[];
+}

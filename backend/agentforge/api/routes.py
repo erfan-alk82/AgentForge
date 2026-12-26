@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -147,6 +148,7 @@ async def start_run(
     spec: SpecRecord | None = None,
     writes_tests: bool = False,
     publish_branch: str | None = None,
+    worktree: Path | None = None,
 ) -> RunOut:
     """Start a task. A tracked task asks a model tier of its executors, and says why.
 
@@ -219,6 +221,7 @@ async def start_run(
         spec=spec,
         writes_tests=writes_tests,
         publish_branch=publish_branch,
+        worktree=worktree,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)

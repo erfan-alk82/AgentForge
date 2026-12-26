@@ -98,6 +98,11 @@ class MemoryService:
         """The workspace key memory is filed under: its resolved path."""
         return str(Path(workspace).resolve())
 
+    def forget_cached(self) -> None:
+        """Drop what was indexed, after memory was deleted behind this service's back."""
+        self._indexes.clear()
+        self._titles.clear()
+
     # -- reading -----------------------------------------------------------
 
     async def list(
