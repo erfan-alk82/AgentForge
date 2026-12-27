@@ -103,7 +103,10 @@ class SpecGate:
         writes_tests: bool = False,
         on_device: bool = False,
         branch: str | None = None,
+        in_worktree: bool = False,
     ) -> None:
+        # The task's own worktree, when `root` is one (ADR 0042).
+        self.worktree = root if in_worktree else None
         # Set for a task of the tracker: AgentForge opens its pull request (ADR 0037).
         self.branch = branch
         self._storage = storage
@@ -127,12 +130,21 @@ class SpecGate:
         writes_tests: bool = False,
         on_device: bool = False,
         branch: str | None = None,
+        in_worktree: bool = False,
     ) -> SpecGate:
         base = head = None
         if not on_device:
             base, head = await _snapshot(root), await _commit(root)
         gate = cls(
-            storage, spec, root, task, base=base, head=head, on_device=on_device, branch=branch
+            storage,
+            spec,
+            root,
+            task,
+            base=base,
+            head=head,
+            on_device=on_device,
+            branch=branch,
+            in_worktree=in_worktree,
         )
         # Once recorded, the tests are fixed: running the task again doesn't reopen them.
         gate._writes_tests = writes_tests and not await gate._recorded()
@@ -146,11 +158,24 @@ class SpecGate:
             "head": self._head,
             "writes_tests": self._writes_tests,
             "branch": self.branch,
+            "worktree": str(self.worktree) if self.worktree else None,
         }
 
     async def tree(self) -> str | None:
         """The workspace as a git tree now, to compare with what is later pushed."""
         return None if self._on_device else await _snapshot(self._root)
+
+    async def commit(self) -> str | None:
+        """The commit of the task's branch now, or of HEAD when it has no branch."""
+        if self._on_device:
+            return None
+        if self.branch:
+            try:
+                ref = f"refs/heads/{self.branch}"
+                return await git(self._root, "rev-parse", "--verify", "-q", ref)
+            except AppError:
+                return None
+        return await _commit(self._root)
 
     async def notice(self) -> str:
         """What is and isn't checked in this run, for the timeline."""

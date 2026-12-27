@@ -33,6 +33,7 @@ from agentforge.api import (
     workspace_routes,
 )
 from agentforge.api.auth_middleware import AuthMiddleware
+from agentforge.ci_fix import CiFixer
 from agentforge.config import Settings
 from agentforge.errors import AppError
 from agentforge.services import Services
@@ -50,9 +51,12 @@ def create_app(
         services = Services.create(settings, http_client)
         await services.startup()
         app.state.services = services
+        app.state.ci = CiFixer(services)
+        app.state.ci.start()
         try:
             yield
         finally:
+            await app.state.ci.stop()
             await services.shutdown()
 
     app = FastAPI(title="AgentForge", version=__version__, lifespan=lifespan)

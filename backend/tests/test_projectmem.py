@@ -374,6 +374,15 @@ async def test_a_rejection_note_is_recorded_for_the_file(memory_root: Path) -> N
 
 
 @pytest.mark.anyio
+async def test_credentials_are_masked_before_they_reach_the_shared_log(memory_root: Path) -> None:
+    recorder, toolkit, _ = _recorder(memory_root, ALL_AUTO)
+    call = ToolCall(id="c", name="edit_file", arguments={"path": "src/a.py"})
+    await recorder.rejected(call, "do not hardcode API_KEY=abc123def456")
+    [(_, args)] = toolkit.calls
+    assert "abc123def456" not in args["summary"]
+
+
+@pytest.mark.anyio
 async def test_write_tools_on_ask_wait_for_approval(memory_root: Path) -> None:
     modes = dict.fromkeys(projectmem.WRITE_TOOLS, "ask")
     recorder, toolkit, asked = _recorder(memory_root, modes)

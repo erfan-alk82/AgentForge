@@ -58,6 +58,8 @@ TABLE_POLICY: dict[str, str] = {
     "project_members": KEPT,
     "specs": KEPT,
     "tasks": KEPT,
+    # One row per published pull request: what became of its checks.
+    "ci_watches": KEPT,
 }
 
 Days = int | None

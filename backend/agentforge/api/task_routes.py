@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentforge import pull_requests
+from agentforge import pull_requests, task_worktrees
 from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
 from agentforge.identity import actor_name, project_for_new_rows
-from agentforge.models import AgentRole, ModelTier, RunMode, TaskRecord
+from agentforge.models import AgentRole, CiSummary, ModelTier, RunMode, TaskRecord
 from agentforge.services import Services, get_services
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 ServicesDep = Annotated[Services, Depends(get_services)]
 LOCAL_HOLDER = "local"
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -44,6 +46,8 @@ class ClaimIn(BaseModel):
 
 class TaskOut(TaskRecord):
     ready: bool
+    # The checks of its pull request, when they are watched.
+    ci: CiSummary | None = None
 
 
 Repo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=141)]
@@ -85,15 +89,22 @@ class PullOut(BaseModel):
 
 async def _out(services: Services, task: TaskRecord) -> TaskOut:
     ready = await services.tracker.ready_ids(await services.tracker.list())
-    return TaskOut(**task.model_dump(), ready=task.id in ready)
+    ci = (await _watched(services)).get(task.pr_url)
+    return TaskOut(**task.model_dump(), ready=task.id in ready, ci=ci)
+
+
+async def _watched(services: Services) -> dict[str, CiSummary]:
+    found = await services.storage.list_ci_watches()
+    return {watch.url: CiSummary(**watch.model_dump()) for watch in found}
 
 
 @router.get("/api/v1/tasks", response_model=list[TaskOut])
 async def list_tasks(services: ServicesDep, ready: bool = False) -> list[TaskOut]:
     tasks = await services.tracker.list()
     offered = await services.tracker.ready_ids(tasks)
+    watched = await _watched(services)
     return [
-        TaskOut(**task.model_dump(), ready=task.id in offered)
+        TaskOut(**task.model_dump(), ready=task.id in offered, ci=watched.get(task.pr_url))
         for task in tasks
         if not ready or task.id in offered
     ]
@@ -120,15 +131,29 @@ async def update_task(task_id: str, body: TaskUpdate, services: ServicesDep) -> 
 @router.post("/api/v1/tasks/{task_id}/start", response_model=TaskOut)
 async def start_task(task_id: str, services: ServicesDep) -> TaskOut:
     """Give a ready task to a worker: a team run that follows the approved spec."""
-    current = await services.tracker.get(task_id)
-    holder = _holder(services, current.runner_id)
-    task = await services.tracker.claim(task_id, holder, start=True)
-    try:
-        started = await run_task(services, task, previous=current.run_id)
-    except BaseException:
-        await services.tracker.release(task.model_copy(update={"run_id": None}))
-        raise
+    async with task_worktrees.STARTING:
+        current = await services.tracker.get(task_id)
+        await task_worktrees.refuse_overlap(services, current)
+        holder = _holder(services, current.runner_id)
+        task = await services.tracker.claim(task_id, holder, start=True)
+        try:
+            started = await run_task(services, task, previous=current.run_id)
+        except BaseException:
+            # As stored: opening the worktree may have recorded it.
+            stored = await services.storage.get_task(task_id) or task
+            await services.tracker.release(stored.model_copy(update={"run_id": None}))
+            raise
     return await _out(services, started)
+
+
+@router.delete("/api/v1/tasks/{task_id}/worktree", response_model=TaskOut)
+async def remove_worktree(task_id: str, services: ServicesDep, force: bool = False) -> TaskOut:
+    """Discard a task's worktree. Losing uncommitted or unpushed work takes the owner's OK."""
+    task = await services.tracker.get(task_id)
+    if force:
+        await services.projects.require_role(caller(), project_for_new_rows(), "owner")
+    await task_worktrees.discard(services, task, force=force)
+    return await _out(services, await services.tracker.get(task_id))
 
 
 @router.post("/api/v1/tasks/{task_id}/claim", response_model=TaskOut)
@@ -163,9 +188,15 @@ async def preview_pull_request(
 
 
 @router.post("/api/v1/tasks/{task_id}/pull-request", response_model=PullOut)
-async def publish_pull_request(task_id: str, body: PullPublishIn, services: ServicesDep) -> PullOut:
+async def publish_pull_request(
+    task_id: str, body: PullPublishIn, services: ServicesDep, request: Request
+) -> PullOut:
     """The person's approval: open or update the pull request they previewed."""
     found, number, url = await pull_requests.publish(services, task_id, **body.model_dump())
+    try:
+        await request.app.state.ci.watch(task_id, found, number, url)
+    except Exception:  # the pull request is open either way
+        logger.exception("Could not start watching the checks of %s", url)
     return PullOut(number=number, url=url, updated=found.number is not None)
 
 
@@ -204,6 +235,8 @@ async def run_task(
     )
     project = await services.storage.get_project(spec.project_id)
     granularity = project.pr_granularity if project else "task"
+    branch = pull_requests.branch_name(granularity, spec, task)
+    worktree = await task_worktrees.open_for(services, task, spec, branch)
     run = await start_run(
         body,
         services,
@@ -212,7 +245,8 @@ async def run_task(
         kind=task.kind,
         spec=spec,
         writes_tests=task.title == first == TEST_TASK_TITLE,
-        publish_branch=pull_requests.branch_name(granularity, spec, task),
+        publish_branch=branch,
+        worktree=worktree,
     )
     # Every attempt counts towards what the pull request says the task cost.
     key = pull_requests.task_runs_key(task.id)
@@ -222,4 +256,5 @@ async def run_task(
     complete = bool(saved and saved.get("complete")) or previous is None
     runs = [*earlier, run.id]
     await services.storage.set_setting(key, {"runs": runs, "complete": complete})
-    return await services.tracker.save(task, status="in_progress", run_id=run.id)
+    current = await services.storage.get_task(task.id) or task
+    return await services.tracker.save(current, status="in_progress", run_id=run.id)

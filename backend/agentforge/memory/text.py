@@ -94,3 +94,25 @@ def paths_in(text: str) -> list[str]:
         if path not in found:
             found.append(path)
     return found[:10]
+
+
+_SECRET_NAME = r"[\w-]*(?:api[_-]?key|secret|token|passw(?:or)?d|passwd|credential)[\w-]*[\"']?"
+_SECRETS = (
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
+    re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{12,}"),
+    re.compile(rf"(?i){_SECRET_NAME}\s*=\s*[\"']?[^\s\"',;]+"),
+    # After a colon only a value with a digit: "token: rotate daily" is a sentence.
+    re.compile(rf"(?i){_SECRET_NAME}\s*:\s*[\"']?(?=[^\s\"',;]*\d)[^\s\"',;]{{6,}}"),
+    re.compile(r"\b(sk|rk|pk)-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})"),
+    re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
+    re.compile(r"(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"),
+)
+
+
+def mask_secrets(text: str) -> str:
+    """Mask what looks like a credential in prose. A safety net, not a guarantee."""
+    for pattern in _SECRETS:
+        text = pattern.sub("***", text)
+    return text

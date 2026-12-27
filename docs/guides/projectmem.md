@@ -54,7 +54,11 @@ is never recorded as a fix. A failed write is shown in the task and does not fai
 ## Notes
 
 - The server runs unsandboxed with your rights, like any MCP server.
-- AgentForge never commits `.projectmem/`. Whether to commit the summaries is up to you
-  and the repository's `.gitignore`.
+- **Sharing with your team:** the log travels with the repository. Commit `.projectmem/`
+  (check that `.gitignore` does not exclude it) and read the diff first, as for any other
+  file: AgentForge masks what looks like a credential in what it records itself, but not in
+  what agents or `pjm` write. AgentForge never commits it for you and does not sync it
+  ([ADR 0044](../decisions/0044-team-memory.md)). Teammates' entries reach agents as tool
+  output, which is data, not instructions.
 - A resumed task may open a new projectmem issue instead of reusing the one from
   before the restart.

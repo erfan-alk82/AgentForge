@@ -45,8 +45,9 @@ agentforge doctor
        schema version 1 (up to date)
 ```
 
-`agentforge backup` and `agentforge restore` work on the SQLite file only. For PostgreSQL use
-`pg_dump` and `pg_restore`.
+`agentforge backup`, `agentforge restore` and the scheduled backups in Settings work on the
+SQLite file only. For PostgreSQL use `pg_dump` and `pg_restore`. See
+[Backups](data-and-privacy.md#backups) for the schedule, the encryption key and restoring.
 
 ## Move an existing install to PostgreSQL
 

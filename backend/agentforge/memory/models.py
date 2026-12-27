@@ -87,6 +87,10 @@ class MemoryItem(BaseModel):
     status: MemoryStatus = MemoryStatus.ACTIVE
     created_at: datetime
     updated_at: datetime
+    # A person shared it with the project: every folder of the project sees it (ADR 0044).
+    shared: bool = False
+    # Who was signed in when it was written; empty in local mode.
+    author: str = ""
 
 
 class MemoryEdge(BaseModel):

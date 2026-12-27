@@ -92,7 +92,9 @@ class TaskTracker:
             after = [ids[n - 1] for n in planned.depends_on if 0 < n <= len(ids)]
             kind, why = classify(planned.files, repository)
             routed = (kind, KIND_TIERS[kind], why)
-            added = await self._add(spec.id, planned.title, planned.detail, after, routed)
+            added = await self._add(
+                spec.id, planned.title, planned.detail, after, routed, planned.files
+            )
             ids.append(added.id)
 
     async def save(self, task: TaskRecord, **changes: object) -> TaskRecord:
@@ -124,6 +126,7 @@ class TaskTracker:
         detail: str,
         depends_on: list[str],
         routed: tuple[str, ModelTier, str] = ("", "default", ""),
+        files: list[str] | None = None,
     ) -> TaskRecord:
         now = utcnow()
         task = TaskRecord(
@@ -135,6 +138,7 @@ class TaskTracker:
             kind=routed[0],
             tier=routed[1],
             tier_reason=routed[2],
+            files=list(files or []),
             created_at=now,
             updated_at=now,
             project_id=project_for_new_rows(),

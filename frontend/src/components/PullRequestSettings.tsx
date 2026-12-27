@@ -12,6 +12,8 @@ const CHOICES: { value: PrGranularity; label: string; hint: string }[] = [
   },
 ];
 
+const ATTEMPTS = [0, 1, 2, 3];
+
 /** How the project's finished work reaches GitHub. */
 export function PullRequestSettings({
   project,
@@ -22,6 +24,10 @@ export function PullRequestSettings({
 }) {
   const stored = project.pr_granularity ?? "task";
   const [value, setValue] = useState<PrGranularity>(stored);
+  const storedAttempts = project.ci_fix_attempts ?? 0;
+  const [attempts, setAttempts] = useState(storedAttempts);
+  // A number set through the API stays visible as its own choice.
+  const choices = [...new Set([...ATTEMPTS, storedAttempts])];
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +36,10 @@ export function PullRequestSettings({
     setError(null);
     setStatus("saving");
     try {
-      await api.setPrGranularity(project.id, value);
+      await api.setPullRequestSettings(project.id, {
+        pr_granularity: value,
+        ci_fix_attempts: attempts,
+      });
       setStatus("saved");
       await onSaved();
     } catch (err) {
@@ -78,12 +87,45 @@ export function PullRequestSettings({
             {CHOICES.find((choice) => choice.value === value)?.hint}
           </span>
         </fieldset>
+        <fieldset className="segmented" aria-describedby="ci-hint">
+          <legend className="field__label">Fix failing checks</legend>
+          <div className="segmented__options">
+            {choices.map((choice) => (
+              <label
+                key={choice}
+                className="segmented__option"
+                data-checked={choice === attempts}
+              >
+                <input
+                  type="radio"
+                  name="ci-fix-attempts"
+                  value={choice}
+                  checked={choice === attempts}
+                  onChange={() => {
+                    setAttempts(choice);
+                    setStatus("idle");
+                  }}
+                />
+                {choice === 0 ? "Off" : choice === 1 ? "1 try" : `${choice} tries`}
+              </label>
+            ))}
+          </div>
+          <span className="field__hint" id="ci-hint">
+            {attempts === 0
+              ? "AgentForge does not watch the checks."
+              : "A worker gets the failing output. Pushing its fix still needs approval."}
+          </span>
+        </fieldset>
         {error && (
           <p className="field__error" role="alert">
             {error}
           </p>
         )}
-        <SaveRow status={status} isDirty={value !== stored} label="Save grouping" />
+        <SaveRow
+          status={status}
+          isDirty={value !== stored || attempts !== storedAttempts}
+          label="Save pull requests"
+        />
       </form>
     </section>
   );

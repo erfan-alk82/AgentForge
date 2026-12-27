@@ -3,7 +3,8 @@
 Each workspace has a memory: decisions, mistakes and their fixes, important
 files, goals and experience from earlier tasks. Agents read it before they
 start, look things up while they work, and record what they learn. You see
-and control all of it on the **Memory** page.
+and control all of it on the **Memory** page. Items you share reach every
+folder of the project, also on other devices.
 
 ## What an item is
 
@@ -65,6 +66,29 @@ Every change is kept in the item's history (who, when, before and after).
 Memory is shown to agents as data, never as instructions: the brief says so,
 and an item can't change what agents are allowed to do.
 
+## Sharing with your team
+
+An item belongs to the folder it was written in until **a person shares it with the
+project**: **Share with project** on an item, or the checkbox when you add one. Agents
+never share, and nothing that existed before is shared by an upgrade.
+
+A shared item:
+
+- appears in every folder that belongs to the same project, including folders with other
+  paths on other devices that use the same database ([database guide](database.md)) or the
+  same server. A project with several different repositories shares it with all of them.
+- is used in briefs and `recall` there, and asks for approval before a covered file
+  changes, like the folder's own items. The brief names who wrote it.
+- must be confirmed first: proposals cannot be shared.
+- can be edited, disputed, deleted or taken back (**Stop sharing**) by any project member;
+  the change applies to everyone.
+
+If you confirm an item that replaces a shared one but do not share it, the team keeps the
+old decision. Sharing the replacement retires it.
+
+People outside the project cannot read it. Text that looks like a password, token or key is
+masked before it is saved. That is a safety net: read what you write and share.
+
 ## The Memory page
 
 - **Waiting for you** lists proposals. Confirm makes an item active; if it
@@ -91,8 +115,8 @@ chooses (`auto`, `python`, `rust`). See the
 
 ## Storage and deletion
 
-Memory is stored in the local SQLite database (`memory_items`,
-`memory_edges`, `memory_history`), per workspace folder. Deleting an item
+Memory is stored in AgentForge's database, SQLite or PostgreSQL (`memory_items`,
+`memory_edges`, `memory_history`), per project and workspace folder. Deleting an item
 hides it from agents and keeps its history. The API's
 `DELETE /api/v1/memory/{id}?purge=true` removes it for good: the item, its
 links and its past versions; only a "removed" marker without content stays.
@@ -103,8 +127,8 @@ links and its past versions; only a "removed" marker without content stays.
 |---|---|---|
 | GET | `/api/v1/memory?workspace=…&kind=&status=&q=&min_confidence=` | List items |
 | POST | `/api/v1/memory` | Create (active unless `status` is given) |
-| GET | `/api/v1/memory/{id}` | Item, history and links |
-| PATCH | `/api/v1/memory/{id}` | Edit or change status (`proposed` → `active` confirms) |
+| GET | `/api/v1/memory/{id}[?workspace=…]` | Item, history and the links seen from that folder |
+| PATCH | `/api/v1/memory/{id}` | Edit, change status (`proposed` → `active` confirms) or `shared` |
 | DELETE | `/api/v1/memory/{id}[?purge=true]` | Delete, or remove for good |
 | GET / POST | `/api/v1/memory/links` | List / create links |
 | DELETE | `/api/v1/memory/links/{id}` | Remove a link |

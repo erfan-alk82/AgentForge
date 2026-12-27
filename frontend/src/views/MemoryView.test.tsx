@@ -128,11 +128,16 @@ describe("MemoryView", () => {
 
     await userEvent.type(screen.getByLabelText("Title"), "Never edit generated files");
     await userEvent.type(screen.getByLabelText("Files and folders"), "src/gen/");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Share with the project/ }));
     await userEvent.click(screen.getByRole("button", { name: "Save memory" }));
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith(
         WS.path,
-        expect.objectContaining({ title: "Never edit generated files", paths: ["src/gen/"] }),
+        expect.objectContaining({
+          title: "Never edit generated files",
+          paths: ["src/gen/"],
+          shared: true,
+        }),
       ),
     );
   });

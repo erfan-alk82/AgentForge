@@ -101,6 +101,7 @@ export function MemoryView({ workspaces }: Props) {
           <p className="page__lede">
             What agents know about a workspace: decisions, mistakes and their fixes, important
             files. Every item keeps its source, and agents read it as data, never as instructions.
+            Share an item to give it to the whole project.
           </p>
         </div>
         {workspace && (
@@ -306,6 +307,8 @@ function MemoryRow({ item, onOpen }: { item: MemoryItem; onOpen: () => void }) {
         {item.body && <span className="memory-row__body">{item.body}</span>}
         <span className="memory-row__meta">
           <span>{sourceLabel(item.source)}</span>
+          {item.author && <span>by {item.author}</span>}
+          {item.shared && <span className="tag">Shared</span>}
           <span title={`${Math.round(item.confidence * 100)}% confidence`}>
             {confidenceLabel(item.confidence)}
           </span>
