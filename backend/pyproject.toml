@@ -7,7 +7,7 @@ license = { text = "Apache-2.0" }
 dependencies = [
     # AES-GCM for secrets in the database (ADR 0018). Already installed with projectmem.
     "cryptography>=46",
-    "fastapi>=0.168.1",
+    "fastapi>=0.168.4",
     "uvicorn>=0.58.0",
     "httpx>=0.27",
     "psutil>=6",
@@ -22,13 +22,13 @@ agentforge = "agentforge.__main__:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
 ]
 # Optional native accelerators. Needs a Rust toolchain: `uv sync --group rust`.
 rust = ["agentforge-core"]
 # Optional: many more model providers through LiteLLM. `uv sync --group litellm`.
 # Pinned exactly: a large dependency that changes often; review before upgrading.
-litellm = ["litellm==1.113.5"]
+litellm = ["litellm==1.115.0"]
 
 [tool.uv]
 default-groups = ["dev"]
