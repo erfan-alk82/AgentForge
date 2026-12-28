@@ -134,6 +134,22 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_MEMORY_EXTRACT`                        | `1`                     | After a task, suggest memories for you to confirm (`0` turns it off)   |
 | `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub                                              |
 
+### Check your setup
+
+```powershell
+uv run agentforge doctor
+```
+
+Run it in `backend`. See [the doctor guide](docs/guides/doctor.md).
+
+### Use it from a terminal
+
+```powershell
+uv run agentforge run "Summarize the README" --local
+```
+
+See [the command line guide](docs/guides/cli.md).
+
 ### Optional: more providers through LiteLLM
 
 AgentForge talks to OpenAI-compatible APIs and Anthropic natively. For other services (Gemini, Vertex AI, Bedrock, Azure, Cohere, Mistral, …) install the optional [LiteLLM](https://github.com/BerriAI/litellm) adapter:

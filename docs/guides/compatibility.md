@@ -9,7 +9,7 @@ What you can rely on between releases, and how it changes.
 | HTTP API under `/api/v1` | `docs/api/openapi-v1.json`, the last released API |
 | Run events | Readers skip unknown types and fields; old runs keep opening |
 | Environment variables | [Configuration](configuration.md) |
-| Command names and exit statuses | `agentforge --help` |
+| Command names and exit statuses | [Command line](cli.md) |
 | Database | Migrations only add; a newer database is refused, never altered |
 | Rust extension | `agentforge/native.py` (`API_VERSION`); the Python engines remain |
 
