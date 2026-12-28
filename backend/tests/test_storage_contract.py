@@ -550,6 +550,7 @@ async def test_erasing_a_project_counts_then_deletes_and_records_it(
     assert [e.action for e in await storage.list_audit("default", 10)] == ["data.erase"]
 
 
+@pytest.mark.anyio
 async def test_a_deployment_is_recorded_once_and_one_runs_at_a_time(
     storage: StorageBackend,
 ) -> None:

@@ -10,7 +10,9 @@ import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 export function DeploymentPanel({ project }: { project: Project }) {
   const config = useResource(() => api.deployConfig(project.id));
   const records = useResource(() => api.deployments(project.id), 5000);
-  const reload = () => Promise.all([config.reload(), records.reload()]);
+  const reload = async () => {
+    await Promise.all([config.reload(), records.reload()]);
+  };
 
   return (
     <section className="split" aria-labelledby="deploy-title">

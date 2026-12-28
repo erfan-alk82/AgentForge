@@ -287,8 +287,7 @@ class SqlStorage:
     async def list_deployments(self, project_id: str, limit: int = 100) -> list[Deployment]:
         """Newest first."""
         rows = await self._run(
-            "SELECT * FROM deployments WHERE project_id=?"
-            " ORDER BY created_at DESC, id LIMIT ?",
+            "SELECT * FROM deployments WHERE project_id=? ORDER BY created_at DESC, id LIMIT ?",
             (project_id, limit),
         )
         return [_deployment(row) for row in rows]
@@ -309,8 +308,7 @@ class SqlStorage:
 
     async def fail_running_deployments(self, why: str) -> None:
         await self._run(
-            "UPDATE deployments SET status='failed', output=?, updated_at=?"
-            " WHERE status='running'",
+            "UPDATE deployments SET status='failed', output=?, updated_at=? WHERE status='running'",
             (why, utcnow().isoformat()),
         )
 

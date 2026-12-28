@@ -244,9 +244,7 @@ class CiFixer:
         except Exception:
             logger.exception("Could not record the deployment of %s", watch.url)
 
-    async def _waiting_for_merge(
-        self, watch: CiWatch, detail: str, now: datetime
-    ) -> None:
+    async def _waiting_for_merge(self, watch: CiWatch, detail: str, now: datetime) -> None:
         """A project that deploys keeps looking, to see a merge made by hand."""
         if await self._deploys(watch.project_id) and now - watch.since <= GIVE_UP:
             watch = watch.model_copy(update={"status": "watching"})
@@ -281,9 +279,7 @@ class CiFixer:
         await self._audit_merge(watch, "attempted")
         try:
             # `sha` makes GitHub refuse if anything was pushed since the checks were read.
-            merged = await client.request(
-                "PUT", f"{path}/merge", json={"sha": watch.head_sha}
-            )
+            merged = await client.request("PUT", f"{path}/merge", json={"sha": watch.head_sha})
         except GitHubError as exc:
             await self._audit_merge(watch, "refused")
             if exc.retry_after is not None:
