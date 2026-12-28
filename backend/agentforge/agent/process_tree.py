@@ -39,11 +39,19 @@ class ProcessTree:
         self._job: int | None = None
         self._killed = False
 
-    def run(self, argv: list[str], cwd: Path, timeout_s: float) -> tuple[int | None, bytes, bytes]:
+    def run(
+        self,
+        argv: list[str],
+        cwd: Path,
+        timeout_s: float,
+        *,
+        env: dict[str, str] | None = None,
+        input_bytes: bytes | None = None,
+    ) -> tuple[int | None, bytes, bytes]:
         """(exit code, stdout, stderr); the exit code is None when the command timed out."""
-        process = self._start(argv, cwd)
+        process = self._start(argv, cwd, env, input_bytes is not None)
         try:
-            stdout, stderr = process.communicate(timeout=timeout_s)
+            stdout, stderr = process.communicate(input=input_bytes, timeout=timeout_s)
             return process.returncode, stdout, stderr
         except subprocess.TimeoutExpired:
             self.kill()
@@ -59,10 +67,13 @@ class ProcessTree:
             self._killed = True
             self._kill()
 
-    def _start(self, argv: list[str], cwd: Path) -> subprocess.Popen[bytes]:
+    def _start(
+        self, argv: list[str], cwd: Path, env: dict[str, str] | None, piped: bool
+    ) -> subprocess.Popen[bytes]:
         options: dict[str, Any] = {
             "cwd": cwd,
-            "stdin": subprocess.DEVNULL,
+            "stdin": subprocess.PIPE if piped else subprocess.DEVNULL,
+            "env": env,
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
         }

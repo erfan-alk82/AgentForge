@@ -4795,6 +4795,11 @@
       "maxItems": 10,
       "type": "array"
      },
+     "worker": {
+      "default": "native",
+      "maxLength": 40,
+      "type": "string"
+     },
      "workflow_id": {
       "anyOf": [
        {
@@ -6343,6 +6348,33 @@
      "label",
      "pricing_url",
      "prices_as_of"
+    ],
+    "type": "object"
+   },
+   "WorkerOut": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     },
+     "installed": {
+      "type": "boolean"
+     },
+     "label": {
+      "type": "string"
+     },
+     "requires": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "enabled",
+     "installed",
+     "requires"
     ],
     "type": "object"
    },
@@ -11418,6 +11450,25 @@
         "schema": {
          "items": {
           "$ref": "#/components/schemas/ToolOut"
+         },
+         "type": "array"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/workers": {
+   "get": {
+    "operationId": "list_workers_api_v1_workers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/WorkerOut"
          },
          "type": "array"
         }

@@ -20,6 +20,8 @@ Avoid storing secrets in files committed to source control. Copy `.env.example` 
 | `AGENTFORGE_PORT` | `8000` | API port. |
 | `AGENTFORGE_ALLOWED_ORIGINS` | `http://localhost:5173, http://127.0.0.1:5173` | Comma-separated browser origins allowed to call the API. |
 | `AGENTFORGE_ALLOWED_HOSTS` | `localhost, 127.0.0.1` | Comma-separated allowed host names. |
+| `AGENTFORGE_EXTERNAL_WORKERS` | empty | Comma-separated external coding-agent CLIs tasks may use: `claude-code`, `codex`. See [Workers](workers.md). |
+| `AGENTFORGE_WORKER_TIMEOUT_S` | `1800` | Time limit for one start of an external worker. |
 | `AGENTFORGE_AUTH` | `local` | API authentication: `local`, `users` or `off`. See [Authentication](authentication.md). |
 | `AGENTFORGE_AUTH_TOKEN` | empty | A fixed local token instead of a new one each start. Keep it secret. |
 | `AGENTFORGE_AUTH_SHARED_DIR` | empty | Folder shared with the web server in Docker, where the local token is written. |

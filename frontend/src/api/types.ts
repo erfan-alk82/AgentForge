@@ -282,7 +282,17 @@ export interface Runner {
   online: boolean;
 }
 
+export interface Worker {
+  id: string;
+  label: string;
+  enabled: boolean;
+  installed: boolean;
+  requires: string;
+}
+
 export interface RunInput {
+  /** An external CLI for a single task. Omitted: the built-in loop. */
+  worker?: string;
   runner_id?: string;
   task: string;
   provider_id: string;

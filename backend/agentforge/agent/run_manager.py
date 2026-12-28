@@ -30,6 +30,7 @@ from agentforge.agent.search import load_engine
 from agentforge.agent.telemetry import Metered, RunTelemetry
 from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
+from agentforge.agent.workers import ExternalWorker, WorkerSpec
 from agentforge.agent.workspace import Workspace
 from agentforge.agents_service import AgentService, Assignment, Lineup
 from agentforge.budgets import RunSpend
@@ -165,6 +166,7 @@ class RunManager:
         writes_tests: bool = False,
         publish_branch: str | None = None,
         worktree: Path | None = None,
+        external: WorkerSpec | None = None,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents.
 
@@ -243,7 +245,9 @@ class RunManager:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
             await self._storage.save_checkpoint_setup(run.id, setup)
-        self._launch(run, lineup, work, context, crew, recalled, kind=kind, gate=gate)
+        self._launch(
+            run, lineup, work, context, crew, recalled, kind=kind, gate=gate, external=external
+        )
         return run
 
     async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
@@ -444,6 +448,7 @@ class RunManager:
         resume: dict[str, Any] | None = None,
         kind: str = "",
         gate: SpecGate | None = None,
+        external: WorkerSpec | None = None,
     ) -> None:
         assignments, members, github = lineup.assignments, crew.members, crew.github
         if crew.toolkit is not None:
@@ -459,7 +464,21 @@ class RunManager:
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
         worker: AgentLoop | GraphWorkflow
-        if run.mode is RunMode.TEAM:
+        if external is not None:
+            member = members["agent"]
+            worker = ExternalWorker(
+                external,
+                workspace_,
+                timeout_s=self._settings.worker_timeout_s,
+                context=context,
+                emit=emit,
+                request_approval=approve,
+                permissions=member.permissions,
+                checks=member.checks,
+                oversight=self._oversight(run),
+                guard=member.guard,
+            )
+        elif run.mode is RunMode.TEAM:
             worker = GraphWorkflow(
                 _stages(assignments, members),
                 lineup.edges,
@@ -508,7 +527,8 @@ class RunManager:
                 recalled,
                 harvester,
                 resume=resume,
-                telemetry=crew.telemetry,
+                # Routing figures are about models, which an external CLI does not report.
+                telemetry=None if external else crew.telemetry,
                 kind=kind,
                 gate=gate,
                 checks=labels,

@@ -30,6 +30,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- Pluggable workers: a task can be done by an external coding-agent CLI that the server operator enabled. Starting it always asks, its result must pass the same checks, and it is not sandboxed (#87, ADR 0048).
 - A supported platform matrix. CI now also covers Python 3.11 and 3.13, Linux arm64, macOS and Node 24, and checks Rust parity on each platform. Node 20, past its end of life, is no longer listed (#23).
 - Deploy after a merge: an optional command or webhook per project, approved by an owner unless the project deploys automatically, with a record of what was deployed and a rollback. Database migration 24 (#92, ADR 0047).
 - A merge policy per project. The default stays manual. With **low-risk** chosen by the owner, a small published change with green checks is merged and written to the audit log; protected paths always wait for you. Database migration 23 (#91, ADR 0046).

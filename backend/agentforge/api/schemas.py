@@ -212,6 +212,11 @@ class RunCreate(BaseModel):
         default=RunMode.SINGLE, description="single agent, or a planner/executor/reviewer team"
     )
     workspace_id: str | None = Field(default=None, max_length=64)
+    worker: str = Field(
+        default="native",
+        max_length=40,
+        description="Who does a single task: native, or an external CLI listed by /workers.",
+    )
     agent_id: str | None = Field(
         default=None, max_length=64, description="Single mode: agent profile to use."
     )
@@ -471,6 +476,15 @@ class ProviderHealthOut(BaseModel):
     latency_ms: int | None
     consecutive_failures: int
     circuit_open: bool
+
+
+class WorkerOut(BaseModel):
+    id: str
+    label: str
+    # Named in AGENTFORGE_EXTERNAL_WORKERS, and found on the server's PATH.
+    enabled: bool
+    installed: bool
+    requires: str
 
 
 class TeamOut(BaseModel):

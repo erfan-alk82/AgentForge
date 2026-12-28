@@ -160,6 +160,9 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   const selectedFlow = pick(flowList, workflowId, flowList.find((w) => w.is_default)?.id);
   const [runnerId, setRunnerId] = useState("");
   const flow = flowList.find((w) => w.id === selectedFlow);
+  const [worker, setWorker] = useState("");
+  const workers = useResource(api.listWorkers);
+  const usableWorkers = (workers.data ?? []).filter((w) => w.enabled && w.installed);
 
   const start = async () => {
     // Ctrl+Enter gets here without the button, which is what is disabled while starting.
@@ -192,6 +195,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         uploads: uploads.map(({ name, content_base64 }) => ({ name, content_base64 })),
         permissions,
         ...(runnerId ? { runner_id: runnerId } : {}),
+        ...(mode === "single" && worker ? { worker } : {}),
       });
       // The form is done: start the next task from a clean slate.
       for (const field of KEPT_FIELDS) forget(kept(field));
@@ -403,6 +407,27 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                   </div>
                 )}
               </div>
+              {mode === "single" && usableWorkers.length > 0 && (
+                <div className="field">
+                  <label className="field__label" htmlFor={`${id}-worker`}>
+                    Worker
+                  </label>
+                  <Select
+                    id={`${id}-worker`}
+                    value={worker}
+                    options={[
+                      { value: "", label: "Built-in agent" },
+                      ...usableWorkers.map((w) => ({ value: w.id, label: w.label })),
+                    ]}
+                    onChange={setWorker}
+                    aria-describedby={`${id}-worker-hint`}
+                  />
+                  <span className="field__hint" id={`${id}-worker-hint`}>
+                    {usableWorkers.find((w) => w.id === worker)?.requires ??
+                      "An external CLI asks before it starts and isn't sandboxed."}
+                  </span>
+                </div>
+              )}
               <div className="field">
                 <label className="field__label" htmlFor={`${id}-provider`}>
                   Model
