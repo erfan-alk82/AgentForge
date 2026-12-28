@@ -11,14 +11,14 @@
   <img src="https://img.shields.io/badge/Python-AI%20Service-blue?logo=python" alt="Python AI Service">
   <img src="https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black" alt="React">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/Status-Under%20Development-yellow" alt="Under Development">
+  <img src="https://img.shields.io/badge/Status-Stable-brightgreen" alt="Stable">
 </p>
 
 ---
 
 AgentForge is designed to coordinate multiple AI agents, model providers, tools, and workflows through one extensible system. It prioritizes local execution while allowing optional cloud providers.
 
-> **Project status:** v0.1 preview, under active development. [What works today](#what-works-today-v01-preview) is listed below; roadmap items are planned unless marked done. Do not treat it as production-ready yet.
+> **Project status:** v1.0, the first stable release. The HTTP API, configuration, command line and your data follow a [compatibility policy](docs/guides/compatibility.md). [What works today](#what-works-today) is listed below, [supported platforms](docs/guides/supported-platforms.md) says what is tested, and [roadmap](ROADMAP.md) items are planned unless marked done.
 
 ## Goals
 
@@ -53,7 +53,7 @@ The Rust component is deliberately a **library first**, not a separate network s
 
 Planned (not yet present): `configs/`, `prompts/`, `workflows/`, `infra/`.
 
-## What works today (v0.1 preview)
+## What works today
 
 - Connect an AI provider from the UI: any OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, …) or Anthropic. Keys are stored in the local SQLite database and never returned to the browser.
 - Give the agent a task and a workspace folder. It can list, read and search files on its own; **every file write, file edit and shell command waits for your approval** in the UI.

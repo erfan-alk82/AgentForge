@@ -4,7 +4,12 @@ AgentForge can connect language models to tools, files, browsers, and code execu
 
 ## Supported versions
 
-During pre-release development, security fixes are applied to the latest code on the default branch. Once stable releases exist, supported versions will be listed here.
+| Version | Security fixes |
+| --- | --- |
+| Latest 1.x release | Yes |
+| Before 1.0 | No, upgrade to 1.x |
+
+Fixes are made on the default branch and published in the next 1.x release.
 
 ## Reporting a vulnerability
 
