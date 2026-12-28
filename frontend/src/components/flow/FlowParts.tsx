@@ -14,6 +14,7 @@ import { Check, Loader2, Pencil, X } from "lucide-react";
 import type { Agent, Provider, WorkflowEdge, WorkflowNode } from "../../api/types";
 import { ROLE_LABEL } from "../../lib/plan";
 import { NODE_WIDTH } from "../../lib/workflow";
+import { modelLabel } from "../../lib/format";
 
 export type NodeActivity = "waiting" | "working" | "done";
 
@@ -163,7 +164,7 @@ export function toFlowNodes({
         agentName: agent?.name ?? "Missing agent",
         role: agent?.role ?? null,
         job: node.job,
-        model: provider ? `${provider.name} · ${provider.model}` : "Task's model",
+        model: provider ? modelLabel(provider.name, provider.model) : "Task's model",
         activity: activity?.[node.id],
         onEdit,
       },

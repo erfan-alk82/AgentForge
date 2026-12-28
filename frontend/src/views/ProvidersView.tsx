@@ -9,6 +9,7 @@ import { CapabilitySummary } from "../components/Capabilities";
 import { ProviderForm } from "../components/ProviderForm";
 import { useResource, type Resource } from "../hooks/useResource";
 import { limitsSummary } from "../lib/limits";
+import { modelLabel } from "../lib/format";
 
 const HEALTH_POLL_MS = 30_000;
 const HEALTH_LABEL: Record<ProviderHealth["status"], string> = {
@@ -187,7 +188,9 @@ function ProviderRow({ provider, fallback, health, onEdit, onDeleted, onShared }
         </div>
         {health?.message && <p className="field__hint">{health.message}</p>}
         <div className="provider-row__meta">
-          <span className="mono">{provider.model}</span>
+          {modelLabel(provider.name, provider.model) !== provider.name && (
+            <span className="mono">{provider.model}</span>
+          )}
           <span>{provider.base_url}</span>
           <span>
             <KeyRound size={12} aria-hidden />{" "}
