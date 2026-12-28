@@ -29,6 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- `agentforge doctor` now checks Python, the data folder, workspace roots, each provider (with latency), the GitHub connection, the Rust engine and container mode, not only the database. `--json` for scripts; `--model-call` for a real model request. It exits non-zero when a check fails (#6).
 - Team memory: share a confirmed memory with the project and agents use it in every folder of that project, also on other devices using the same database. Nothing is shared automatically. The projectmem log is shared by committing it. Database migration 22 (#94, ADR 0044).
 - A project's test and lint commands must pass before a change is done or published (#83, ADR 0026).
 - The product owner routes each task to a model tier by the files it touches, and says why (#82, ADR 0025).
