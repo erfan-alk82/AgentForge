@@ -188,9 +188,7 @@ def container_check(settings: Settings) -> Check:
 
 def sandbox_check() -> Check:
     cleanup = process_tree.method()
-    return Check(
-        "Command sandbox", "info", f"none. Commands run as your user ({cleanup} cleanup)."
-    )
+    return Check("Command sandbox", "info", f"none. Commands run as your user ({cleanup} cleanup).")
 
 
 async def _stored_checks(
