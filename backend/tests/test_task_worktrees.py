@@ -214,9 +214,7 @@ def _until(check: Any, awaited: str) -> Any:
 def _waiting(api: TestClient, run_id: str) -> str:
     """The id of the approval a run is waiting for."""
     pending = lambda: [  # noqa: E731
-        a["id"]
-        for a in api.get("/api/v1/approvals?status=pending").json()
-        if a["run_id"] == run_id
+        a["id"] for a in api.get("/api/v1/approvals?status=pending").json() if a["run_id"] == run_id
     ]
     return _until(pending, f"an approval from {run_id}")[0]
 
