@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import agentforge_core  # type: ignore[import-not-found]
-
 from agentforge.agent.errors import WorkspaceError
 from agentforge.agent.search import (
     EngineName,
@@ -18,6 +16,9 @@ from agentforge.agent.search import (
     SearchResult,
     validate_query,
 )
+from agentforge.native import load_core
+
+agentforge_core = load_core()
 
 
 class RustSearchEngine:
