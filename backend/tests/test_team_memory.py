@@ -159,6 +159,7 @@ def test_masking_leaves_ordinary_sentences_alone() -> None:
     assert mask_secrets("password: hunter2abc") == "***"
 
 
+@pytest.mark.sqlite_only  # turns the SQLite file back into an older version by hand
 @pytest.mark.anyio
 async def test_upgrading_keeps_existing_memory_private(tmp_path: Path) -> None:
     folder = tmp_path / "repo"

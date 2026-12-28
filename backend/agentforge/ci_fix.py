@@ -261,8 +261,7 @@ class CiFixer:
         for check in failed:
             output = await pr_checks.failure_output(client, watch.repo, check)
             blocks.append(
-                f"Check: {pr_body.inline(check.name, redact, 100)}\n"
-                f"{pr_body.block(output, redact)}"
+                f"Check: {pr_body.inline(check.name, redact, 100)}\n{pr_body.block(output, redact)}"
             )
         text = _fix_task(watch, limit, "\n\n".join(blocks), in_worktree=folder is not None)
         # Claimed and counted before the run exists: a restart in between never starts two.
@@ -324,9 +323,7 @@ class CiFixer:
             return await self._hand_over(watch, "The fix was cancelled.")
         events = await self._services.storage.list_events(run.id)
         pushes = [
-            e.data
-            for e in events
-            if e.type == "tool.result" and e.data.get("tool") == "git_push"
+            e.data for e in events if e.type == "tool.result" and e.data.get("tool") == "git_push"
         ]
         if any(push.get("rejected") for push in pushes):
             return await self._hand_over(watch, "The push of the fix was declined.")
