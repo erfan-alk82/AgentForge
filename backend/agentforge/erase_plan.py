@@ -15,7 +15,13 @@ _OF_RUNS = "run_id IN (SELECT id FROM runs WHERE project_id=?)"
 _OF_CHATS = "chat_id IN (SELECT id FROM chats WHERE project_id=?)"
 _ITEMS = "(SELECT id FROM memory_items WHERE project_id=?)"
 # Settings a project keeps under its own key, and those filed under one of its records.
-_PROJECT_SETTINGS = ("permissions", "default_workflow", "default_workspace", "retention")
+_PROJECT_SETTINGS = (
+    "permissions",
+    "default_workflow",
+    "default_workspace",
+    "retention",
+    "deploy",
+)
 _RECORD_SETTINGS = (
     ("skill_suggestions_dismissed", "workspaces"),
     ("task_runs", "tasks"),
@@ -43,6 +49,7 @@ PROJECT_ERASES: tuple[tuple[str, str], ...] = (
     ("memory_edges", f"src IN {_ITEMS} OR dst IN {_ITEMS}"),
     ("memory_items", _OWN),
     ("ci_watches", _OWN),
+    ("deployments", _OWN),
     ("tasks", _OWN),
     ("specs", _OWN),
     ("workflows", _OWN),

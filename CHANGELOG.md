@@ -29,6 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- Deploy after a merge: an optional command or webhook per project, approved by an owner unless the project deploys automatically, with a record of what was deployed and a rollback. Database migration 24 (#92, ADR 0047).
 - A merge policy per project. The default stays manual. With **low-risk** chosen by the owner, a small published change with green checks is merged and written to the audit log; protected paths always wait for you. Database migration 23 (#91, ADR 0046).
 - Team memory: share a confirmed memory with the project and agents use it in every folder of that project, also on other devices using the same database. Nothing is shared automatically. The projectmem log is shared by committing it. Database migration 22 (#94, ADR 0044).
 - A project's test and lint commands must pass before a change is done or published (#83, ADR 0026).

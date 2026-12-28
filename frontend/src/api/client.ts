@@ -82,6 +82,8 @@ import type {
   EraseScope,
   PruneCounts,
   RetentionRules,
+  DeployConfig,
+  Deployment,
   MergePolicy,
   PrGranularity,
   PullRequestPreview,
@@ -178,6 +180,24 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", { tier_providers })),
   setProjectChecks: (projectId: string, commands: { test_command: string; lint_command: string }) =>
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
+  deployConfig: (projectId: string) =>
+    request<DeployConfig>(`/api/v1/projects/${projectId}/deploy`),
+  setDeployConfig: (
+    projectId: string,
+    config: Partial<Omit<DeployConfig, "has_webhook">> & { webhook?: string },
+  ) => request<DeployConfig>(`/api/v1/projects/${projectId}/deploy`, json("PUT", config)),
+  deployments: (projectId: string) =>
+    request<Deployment[]>(`/api/v1/projects/${projectId}/deployments`),
+  requestRollback: (projectId: string) =>
+    request<Deployment>(`/api/v1/projects/${projectId}/deployments/rollback`, { method: "POST" }),
+  approveDeployment: (projectId: string, id: string) =>
+    request<Deployment>(`/api/v1/projects/${projectId}/deployments/${id}/approve`, {
+      method: "POST",
+    }),
+  rejectDeployment: (projectId: string, id: string) =>
+    request<Deployment>(`/api/v1/projects/${projectId}/deployments/${id}/reject`, {
+      method: "POST",
+    }),
   setPullRequestSettings: (
     projectId: string,
     settings: {

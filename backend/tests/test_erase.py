@@ -84,6 +84,9 @@ def _rows(project: str) -> list[tuple[str, dict[str, Any]]]:
         ("routing_records", {"run_id": n, "tier": "t", "provider_id": n, "worker": 0,
                              "provider_name": "p", "model": "m", "passed": 1, "checked": 1,
                              "run_completed": 1, "created_at": NOW, **owned}),
+        ("deployments", {"id": n, "kind": "deploy", "status": "pending", "repo": "o/r",
+                         "sha": "abc1234", "workspace": "/w", "config_digest": "d",
+                         **stamps, **owned}),
         ("audit_log", {"at": NOW, "actor_id": "a", "actor": "a", "method": "POST", "path": "/x",
                        "status": 200, **owned}),
     ]

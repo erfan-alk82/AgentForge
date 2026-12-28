@@ -86,7 +86,7 @@ class CiFixer:
         """Start watching what the caller just published, if their project allows it."""
         task = await self._services.tracker.get(task_id)
         project = await self._services.storage.get_project(task.project_id)
-        if project is None or not _watched(project):
+        if project is None or not await self._watched(project):
             return
         principal = current_principal.get() or LOCAL_PRINCIPAL
         repo = published.repo
@@ -176,7 +176,7 @@ class CiFixer:
         task = await self._services.storage.get_task(watch.task_id)
         if task is None:
             return await self._hand_over(watch, "Its task no longer exists.")
-        if project is None or not _watched(project):
+        if project is None or not await self._watched(project):
             return await self._hand_over(watch, "Watching was turned off for this project.")
         if watch.status == "fixing":
             return await self._follow(watch, task, now)
@@ -216,6 +216,43 @@ class CiFixer:
             )
         await self._later(watch, now, detail=detail, reset=changed)
 
+    async def _watched(self, project: ProjectRecord) -> bool:
+        return (
+            bool(project.ci_fix_attempts)
+            or project.merge_policy != "manual"
+            or await self._deploys(project.id)
+        )
+
+    async def _deploys(self, project_id: str) -> bool:
+        config = await self._services.deployments.config(project_id)
+        return bool(config.deploy_command or config.webhook)
+
+    async def _merged(self, watch: CiWatch, sha: str) -> None:
+        """Tell deployments. A problem there never changes what happened to the pull request."""
+        try:
+            task = await self._services.storage.get_task(watch.task_id)
+            if task is None:
+                return
+            spec = await self._services.specs.get(task.spec_id)
+            await self._services.deployments.on_merged(
+                watch.project_id,
+                repo=watch.repo,
+                number=watch.number,
+                sha=sha,
+                workspace=spec.workspace,
+            )
+        except Exception:
+            logger.exception("Could not record the deployment of %s", watch.url)
+
+    async def _waiting_for_merge(
+        self, watch: CiWatch, detail: str, now: datetime
+    ) -> None:
+        """A project that deploys keeps looking, to see a merge made by hand."""
+        if await self._deploys(watch.project_id) and now - watch.since <= GIVE_UP:
+            watch = watch.model_copy(update={"status": "watching"})
+            return await self._later(watch, now, detail=detail)
+        await self._save(watch, status="passed", detail=detail)
+
     async def _passed(
         self,
         watch: CiWatch,
@@ -226,7 +263,7 @@ class CiFixer:
     ) -> None:
         """Checks are green: merge if the project's policy allows this change, else say why."""
         if project.merge_policy == "manual":
-            return await self._save(watch, status="passed", detail="All checks passed.")
+            return await self._waiting_for_merge(watch, "All checks passed.", now)
         # GitHub works this out in the background; ask again shortly.
         if pull.get("mergeable") is None and now - watch.since < PUSH_LAG:
             return await self._later(watch, now)
@@ -239,12 +276,14 @@ class CiFixer:
             reasons.append("It was changed to get the checks to pass.")
         if reasons:
             detail = f"All checks passed. It waits for you: {' '.join(reasons[:3])}"
-            return await self._save(watch, status="passed", detail=detail[:500])
+            return await self._waiting_for_merge(watch, detail[:500], now)
         # The record comes first: a merge never happens without one.
         await self._audit_merge(watch, "attempted")
         try:
             # `sha` makes GitHub refuse if anything was pushed since the checks were read.
-            await client.request("PUT", f"{path}/merge", json={"sha": watch.head_sha})
+            merged = await client.request(
+                "PUT", f"{path}/merge", json={"sha": watch.head_sha}
+            )
         except GitHubError as exc:
             await self._audit_merge(watch, "refused")
             if exc.retry_after is not None:
@@ -253,6 +292,7 @@ class CiFixer:
             return await self._save(watch, status="passed", detail=detail[:500])
         await self._audit_merge(watch, "merged")
         await self._save(watch, status="closed", detail="Merged automatically (low-risk policy).")
+        await self._merged(watch, str((merged or {}).get("sha") or ""))
 
     async def _audit_merge(self, watch: CiWatch, outcome: str) -> None:
         principal = current_principal.get() or LOCAL_PRINCIPAL
@@ -442,6 +482,8 @@ class CiFixer:
     async def _close(self, watch: CiWatch, pull: dict) -> None:
         how = "merged" if pull.get("merged") else "closed"
         await self._save(watch, status="closed", detail=f"The pull request was {how}.")
+        if how == "merged":
+            await self._merged(watch, str(pull.get("merge_commit_sha") or ""))
 
     async def _hand_over(self, watch: CiWatch, why: str) -> None:
         await self._save(watch, status="handed_over", detail=why)
@@ -461,10 +503,6 @@ class CiFixer:
     async def _save(self, watch: CiWatch, **changes: object) -> None:
         changed = watch.model_copy(update={**changes, "updated_at": utcnow()})
         await self._services.storage.save_ci_watch(changed)
-
-
-def _watched(project: ProjectRecord) -> bool:
-    return bool(project.ci_fix_attempts) or project.merge_policy != "manual"
 
 
 def _still_failing(watch: CiWatch) -> str:

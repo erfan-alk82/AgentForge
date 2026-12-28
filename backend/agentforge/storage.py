@@ -51,6 +51,7 @@ from agentforge.models import (
     ChatMessageRecord,
     ChatRecord,
     CiWatch,
+    Deployment,
     ImportBundle,
     McpServerRecord,
     MemberRecord,
@@ -255,6 +256,63 @@ class SqlStorage:
             ).rowcount
 
         return await self._transact(work) == 1
+
+    # -- deployments -------------------------------------------------------
+
+    async def add_deployment(self, deployment: Deployment) -> bool:
+        """Record it once: False when this id is already there."""
+        values = _deployment_values(deployment)
+        sql, params = _insert("deployments", values)
+
+        def work(tx: Transaction) -> bool:
+            found = tx.execute("SELECT id FROM deployments WHERE id=?", (deployment.id,)).rows
+            if found:
+                return False
+            tx.execute(sql, params)
+            return True
+
+        return await self._transact(work)
+
+    async def save_deployment(self, deployment: Deployment) -> None:
+        values = _deployment_values(deployment)
+        await self._upsert("deployments", values, ("id",), keep=("project_id", "created_at"))
+
+    async def get_deployment(self, deployment_id: str) -> Deployment | None:
+        mine, args = _mine()
+        rows = await self._run(
+            "SELECT * FROM deployments WHERE id=?" + mine, (deployment_id, *args)
+        )
+        return _deployment(rows[0]) if rows else None
+
+    async def list_deployments(self, project_id: str, limit: int = 100) -> list[Deployment]:
+        """Newest first."""
+        rows = await self._run(
+            "SELECT * FROM deployments WHERE project_id=?"
+            " ORDER BY created_at DESC, id LIMIT ?",
+            (project_id, limit),
+        )
+        return [_deployment(row) for row in rows]
+
+    async def claim_deployment(self, deployment_id: str, approved_by: str) -> bool:
+        """Move a pending deployment to running, unless the project already runs one."""
+
+        def work(tx: Transaction) -> int:
+            return tx.execute(
+                "UPDATE deployments SET status='running', approved_by=?, updated_at=?"
+                " WHERE id=? AND status='pending' AND NOT EXISTS (SELECT 1 FROM deployments"
+                " AS other WHERE other.project_id=deployments.project_id"
+                " AND other.status='running')",
+                (approved_by, utcnow().isoformat(), deployment_id),
+            ).rowcount
+
+        return await self._transact(work) == 1
+
+    async def fail_running_deployments(self, why: str) -> None:
+        await self._run(
+            "UPDATE deployments SET status='failed', output=?, updated_at=?"
+            " WHERE status='running'",
+            (why, utcnow().isoformat()),
+        )
 
     # -- tasks -------------------------------------------------------------
 
@@ -1464,6 +1522,18 @@ def _mine(column: str = "project_id") -> tuple[str, tuple[str, ...]]:
     return ("", ()) if project is None else (f" AND {column}=?", (project,))
 
 
+def _deployment_values(deployment: Deployment) -> dict[str, Any]:
+    values = deployment.model_dump(mode="json")
+    values["webhook"] = int(deployment.webhook)
+    values["created_at"] = deployment.created_at.isoformat()
+    values["updated_at"] = deployment.updated_at.isoformat()
+    return values
+
+
+def _deployment(row: Row) -> Deployment:
+    return Deployment(**dict(row))
+
+
 def _project_values(project: ProjectRecord) -> dict[str, Any]:
     return {
         "id": project.id,
@@ -1771,7 +1841,7 @@ def _usable(row: Row) -> bool:
 
 
 def _is_secret_setting(key: str) -> bool:
-    return key == "github" or key.startswith("github:")
+    return key in ("github", "deploy") or key.startswith(("github:", "deploy:"))
 
 
 def _approval(row: Row) -> ApprovalRecord:

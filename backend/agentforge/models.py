@@ -437,6 +437,40 @@ class ProjectRecord(BaseModel):
     protected_paths: list[str] = Field(default_factory=list)
 
 
+DeploymentKind = Literal["deploy", "rollback"]
+DeploymentStatus = Literal["pending", "running", "succeeded", "failed", "rejected"]
+
+
+class DeployConfig(BaseModel):
+    """How a project deploys (ADR 0047). Kept encrypted: a webhook address can hold a token."""
+
+    deploy_command: str = ""
+    rollback_command: str = ""
+    webhook: str = Field(default="", repr=False)
+    # Deploy after a merge without asking.
+    auto: bool = False
+
+
+class Deployment(BaseModel):
+    id: str
+    project_id: str
+    kind: DeploymentKind
+    status: DeploymentStatus = "pending"
+    repo: str
+    sha: str
+    previous_sha: str = ""
+    workspace: str
+    # What was (or will be) run, and whether the webhook was part of it.
+    command: str = ""
+    webhook: bool = False
+    config_digest: str = ""
+    output: str = ""
+    requested_by: str = ""
+    approved_by: str = ""
+    created_at: datetime
+    updated_at: datetime
+
+
 class MemberRecord(BaseModel):
     project_id: str
     user_id: str

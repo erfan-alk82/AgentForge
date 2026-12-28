@@ -831,6 +831,29 @@ export type ProjectRole = "viewer" | "member" | "owner";
 
 export type MergePolicy = "manual" | "low_risk";
 
+export type DeployConfig = {
+  deploy_command: string;
+  rollback_command: string;
+  /** The address itself is write-only. */
+  has_webhook: boolean;
+  auto: boolean;
+};
+
+export type Deployment = {
+  id: string;
+  kind: "deploy" | "rollback";
+  status: "pending" | "running" | "succeeded" | "failed" | "rejected";
+  repo: string;
+  sha: string;
+  previous_sha: string;
+  command: string;
+  webhook: boolean;
+  output: string;
+  requested_by: string;
+  approved_by: string;
+  created_at: string;
+};
+
 export type Project = {
   id: string;
   name: string;

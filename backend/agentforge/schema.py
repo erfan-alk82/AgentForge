@@ -373,6 +373,24 @@ CREATE TABLE IF NOT EXISTS audit_log (
     outcome TEXT NOT NULL DEFAULT '',
     duration_ms INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS deployments (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    previous_sha TEXT NOT NULL DEFAULT '',
+    workspace TEXT NOT NULL,
+    command TEXT NOT NULL DEFAULT '',
+    webhook INTEGER NOT NULL DEFAULT 0,
+    config_digest TEXT NOT NULL,
+    output TEXT NOT NULL DEFAULT '',
+    requested_by TEXT NOT NULL DEFAULT '',
+    approved_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -412,6 +430,7 @@ DATA_TABLES = (
     "tasks",
     "ci_watches",
     "routing_records",
+    "deployments",
     "audit_log",
 )
 # Tables whose id counts up by itself: after copying rows with their ids, the counter must
