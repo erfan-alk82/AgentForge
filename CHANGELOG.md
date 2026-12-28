@@ -2,9 +2,13 @@
 
 All notable changes to AgentForge will be documented here.
 
-This project follows [Semantic Versioning](https://semver.org/) once public releases begin.
+This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-28
+
+The first stable release. The compatibility policy in `docs/guides/compatibility.md` applies from here.
 
 ### Changed
 

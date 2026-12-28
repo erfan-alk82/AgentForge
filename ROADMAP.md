@@ -16,9 +16,9 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 - [x] FastAPI health endpoint.
 - [x] Ollama provider adapter.
 - [x] One basic agent with a typed request/response contract.
-- [ ] CLI command to check configuration and provider health. [#6](https://github.com/erfan-alk82/AgentForge/issues/6)
+- [x] CLI command to check configuration and provider health. [#6](https://github.com/erfan-alk82/AgentForge/issues/6)
 - [x] Unit tests and GitHub Actions CI.
-- [ ] Windows setup guide. [#7](https://github.com/erfan-alk82/AgentForge/issues/7)
+- [x] Windows setup guide. [#7](https://github.com/erfan-alk82/AgentForge/issues/7)
 
 ## v0.2.0 — Multi-agent workflows
 
@@ -55,10 +55,10 @@ This roadmap describes direction, not a guarantee of delivery dates. Items are p
 
 - [x] Workspace-scoped filesystem tool.
 - [x] Human approval service.
-- [ ] Audited command execution with explicit policy. [#17](https://github.com/erfan-alk82/AgentForge/issues/17)
+- [x] Audited command execution with explicit policy. [#17](https://github.com/erfan-alk82/AgentForge/issues/17)
 - [x] SQLite-backed run metadata and memory (now the memory graph engine). [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
 - [x] MCP integration behind explicit permissions (stdio servers). [#18](https://github.com/erfan-alk82/AgentForge/issues/18)
-- [ ] Tool execution isolation design and threat model. [#19](https://github.com/erfan-alk82/AgentForge/issues/19)
+- [x] Tool execution isolation design and threat model. [#19](https://github.com/erfan-alk82/AgentForge/issues/19)
 
 ## v0.5.0 — React dashboard
 
@@ -84,18 +84,18 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 ## v1.0.0 — Stable public release
 
 - [x] Installation and upgrade path. [#22](https://github.com/erfan-alk82/AgentForge/issues/22)
-- [ ] Supported platform matrix. [#23](https://github.com/erfan-alk82/AgentForge/issues/23)
-- [ ] Stable configuration and API contracts. [#24](https://github.com/erfan-alk82/AgentForge/issues/24)
+- [x] Supported platform matrix. [#23](https://github.com/erfan-alk82/AgentForge/issues/23)
+- [x] Stable configuration and API contracts. [#24](https://github.com/erfan-alk82/AgentForge/issues/24)
 - [x] Security review of tool execution. [#25](https://github.com/erfan-alk82/AgentForge/issues/25)
-- [ ] Documentation and examples. [#26](https://github.com/erfan-alk82/AgentForge/issues/26)
-- [ ] Backup/export and data-retention controls. [#27](https://github.com/erfan-alk82/AgentForge/issues/27)
+- [x] Documentation and examples. [#26](https://github.com/erfan-alk82/AgentForge/issues/26)
+- [x] Backup/export and data-retention controls. [#27](https://github.com/erfan-alk82/AgentForge/issues/27)
 - [x] Release process and compatibility policy. [#28](https://github.com/erfan-alk82/AgentForge/issues/28)
 
 ## Planned epics
 
 - [x] Memory graph engine: shared, sourced knowledge for agents. [#3](https://github.com/erfan-alk82/AgentForge/issues/3)
 - [x] Skills marketplace with many sources, not only ECC. [#30](https://github.com/erfan-alk82/AgentForge/issues/30)
-- [ ] Full CLI for AgentForge. [#4](https://github.com/erfan-alk82/AgentForge/issues/4)
+- [x] Full CLI for AgentForge. [#4](https://github.com/erfan-alk82/AgentForge/issues/4)
 - [ ] Desktop app for AgentForge. [#5](https://github.com/erfan-alk82/AgentForge/issues/5)
 
 Each issue includes a "Rust consideration": whether that part is worth doing in the optional Rust core for speed.
