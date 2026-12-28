@@ -142,6 +142,14 @@ uv run agentforge doctor
 
 Run it in `backend`. See [the doctor guide](docs/guides/doctor.md).
 
+### Use it from a terminal
+
+```powershell
+uv run agentforge run "Summarize the README" --local
+```
+
+See [the command line guide](docs/guides/cli.md).
+
 ### Optional: more providers through LiteLLM
 
 AgentForge talks to OpenAI-compatible APIs and Anthropic natively. For other services (Gemini, Vertex AI, Bedrock, Azure, Cohere, Mistral, …) install the optional [LiteLLM](https://github.com/BerriAI/litellm) adapter:
