@@ -70,18 +70,30 @@ def test_a_new_setup_is_not_changed(settings: Settings) -> None:
     assert not settings.db_path.exists()
 
 
-def test_provider_that_answers_is_ok(settings: Settings) -> None:
-    _add_provider(settings)
+@pytest.fixture(params=[pytest.param("sqlite", marks=pytest.mark.sqlite_only), "postgres"])
+def stored(request: pytest.FixtureRequest, settings: Settings) -> Settings:
+    """Settings that name the database the providers are really in, as a server's do.
 
-    check = _named(_run(settings, 200), "Provider Example")
+    The doctor reads the schema version from that database, so the suite-wide switch to
+    PostgreSQL, which leaves `database_url` empty, would make it look at a missing file.
+    """
+    if request.param == "sqlite":
+        return settings
+    return replace(settings, database_url=request.getfixturevalue("pg_schema_url"))
+
+
+def test_provider_that_answers_is_ok(stored: Settings) -> None:
+    _add_provider(stored)
+
+    check = _named(_run(stored, 200), "Provider Example")
 
     assert check.state == "ok" and "ms" in check.summary
 
 
-def test_a_rejected_key_fails_and_is_not_printed(settings: Settings) -> None:
-    _add_provider(settings)
+def test_a_rejected_key_fails_and_is_not_printed(stored: Settings) -> None:
+    _add_provider(stored)
 
-    checks = _run(settings, 401)
+    checks = _run(stored, 401)
 
     assert _named(checks, "Provider Example").state == "fail"
     assert not doctor.passed(checks)
