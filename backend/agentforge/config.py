@@ -57,6 +57,9 @@ class Settings:
     auth_shared_dir: str = ""
     # How long a sign-in lasts.
     session_hours: int = 168
+    # External coding-agent CLIs tasks may use (ADR 0048); empty: only the native loop.
+    external_workers: tuple[str, ...] = ()
+    worker_timeout_s: float = 1800.0
     # The key that encrypts saved secrets; empty uses the OS store or a key file (ADR 0018).
     secret_key: str = field(default="", repr=False)
 
@@ -109,6 +112,10 @@ class Settings:
             auth_mode=env.get("AGENTFORGE_AUTH", defaults.auth_mode).strip().lower(),
             auth_token=env.get("AGENTFORGE_AUTH_TOKEN", "").strip(),
             secret_key=env.get("AGENTFORGE_SECRET_KEY", "").strip(),
+            external_workers=_csv(env.get("AGENTFORGE_EXTERNAL_WORKERS", "")),
+            worker_timeout_s=float(
+                env.get("AGENTFORGE_WORKER_TIMEOUT_S", defaults.worker_timeout_s)
+            ),
             auth_shared_dir=env.get("AGENTFORGE_AUTH_SHARED_DIR", "").strip(),
             session_hours=max(1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),

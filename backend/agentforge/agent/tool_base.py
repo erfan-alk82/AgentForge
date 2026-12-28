@@ -33,6 +33,8 @@ class Tool:
     integration: str | None = None
     # MCP tools only: the user set this tool to run without asking.
     auto_approve: bool = False
+    # A person is asked every time, whatever the permissions and rules say.
+    always_ask: bool = False
     # MCP tools only: the user marked this tool read-only, so planners and reviewers get it.
     read_only: bool = False
     # Carried out on a device runner, whose shell and folders the server cannot see.

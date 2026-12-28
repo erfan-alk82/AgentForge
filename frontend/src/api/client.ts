@@ -85,6 +85,7 @@ import type {
   PrGranularity,
   PullRequestPreview,
   PullRequestTarget,
+  Worker,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -240,6 +241,7 @@ export const api = {
 
   listRuns: () => request<Run[]>("/api/v1/runs"),
   getRun: (id: string) => request<Run>(`/api/v1/runs/${id}`),
+  listWorkers: () => request<Worker[]>("/api/v1/workers"),
   createRun: (input: RunInput) => request<Run>("/api/v1/runs", json("POST", input)),
   cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
   resumeRun: (id: string) => request<Run>(`/api/v1/runs/${id}/resume`, json("POST")),

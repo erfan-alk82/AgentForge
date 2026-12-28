@@ -20,6 +20,8 @@ Avoid storing secrets in files committed to source control. Copy `.env.example` 
 | `AGENTFORGE_PORT` | `8000` | API port. |
 | `AGENTFORGE_ALLOWED_ORIGINS` | `http://localhost:5173, http://127.0.0.1:5173` | Comma-separated browser origins allowed to call the API. |
 | `AGENTFORGE_ALLOWED_HOSTS` | `localhost, 127.0.0.1` | Comma-separated allowed host names. |
+| `AGENTFORGE_EXTERNAL_WORKERS` | empty | Comma-separated external coding-agent CLIs tasks may use: `claude-code`, `codex`. See [Workers](workers.md). |
+| `AGENTFORGE_WORKER_TIMEOUT_S` | `1800` | Time limit for one start of an external worker. |
 | `AGENTFORGE_IN_CONTAINER` | empty | Set to `1` inside the Docker image; adjusts hints for reaching host model servers. |
 | `AGENTFORGE_DATA_DIR` | `data` | Folder for the SQLite file (`agentforge.db`), backups and uploads. |
 | `AGENTFORGE_DEFAULT_WORKSPACE` | `<data>/workspace` | Folder used when a task names none. |

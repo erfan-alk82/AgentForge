@@ -12,6 +12,7 @@ from agentforge import __version__, product_owner
 from agentforge.agent import process_tree
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
+from agentforge.agent.workers import NATIVE, SPECS, WorkerSpec, installed
 from agentforge.api.auth_routes import caller
 from agentforge.api.schemas import (
     AgentIn,
@@ -40,6 +41,7 @@ from agentforge.api.schemas import (
     StatusResponse,
     TeamOut,
     ToolOut,
+    WorkerOut,
     WorkspaceCreate,
     WorkspaceOut,
     WorkspaceRename,
@@ -168,6 +170,7 @@ async def start_run(
         lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
     lineup = await services.agents.retier(lineup, tier, body.provider_id, why)
     permissions = await _run_permissions(services, body.permissions)
+    external = _external_worker(services, body, permissions)
     mode = body.mode
     project = await services.storage.get_project(project_for_new_rows())
     if project is not None and project.product_owner_agent_id:
@@ -175,6 +178,8 @@ async def start_run(
         mode = RunMode.TEAM
         if project.po_ask_level == "ask_first":
             permissions = strictest(permissions, Permissions())
+    if external is not None and mode is RunMode.TEAM:
+        raise AppError("worker_single_only", "An external worker takes a single-agent task.")
     device = None
     if body.runner_id:
         if body.files or body.uploads:
@@ -222,10 +227,48 @@ async def start_run(
         writes_tests=writes_tests,
         publish_branch=publish_branch,
         worktree=worktree,
+        external=external,
     )
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
     return RunOut.from_record(run)
+
+
+def _external_worker(
+    services: Services, body: RunCreate, permissions: Permissions
+) -> WorkerSpec | None:
+    """The CLI a task asked for, when it may be used. None: the native loop."""
+    if body.worker == NATIVE:
+        return None
+    spec = SPECS.get(body.worker)
+    if spec is None or spec.id not in services.settings.external_workers:
+        raise AppError("worker_unavailable", "That worker is not enabled on this server.")
+    scope = current_scope.get()
+    if scope is not None and not scope.at_least("owner"):
+        raise AppError("forbidden", "Only a project owner uses external workers.", status_code=403)
+    if body.runner_id:
+        raise AppError("worker_on_device", "External workers don't run on device runners.")
+    if permissions.files == "off" or permissions.commands == "off":
+        raise AppError(
+            "worker_not_allowed",
+            "An external worker edits files and runs commands, which this task has turned off.",
+        )
+    return spec
+
+
+@router.get("/api/v1/workers", response_model=list[WorkerOut])
+async def list_workers(services: ServicesDep) -> list[WorkerOut]:
+    """External workers, and what each one needs."""
+    return [
+        WorkerOut(
+            id=spec.id,
+            label=spec.label,
+            enabled=spec.id in services.settings.external_workers,
+            installed=installed(spec),
+            requires=spec.requires,
+        )
+        for spec in SPECS.values()
+    ]
 
 
 @router.get("/api/v1/runs/{run_id}", response_model=RunOut)

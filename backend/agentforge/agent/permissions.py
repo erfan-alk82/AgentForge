@@ -171,6 +171,8 @@ def approval(
     rules: Sequence[CommandRule] = (),
 ) -> str:
     """Returns "ask" (a person), "auto", or "rule" when an allow rule spares the question."""
+    if tool.always_ask:
+        return "ask"
     kind = category(tool)
     if kind is None:
         return "auto"
