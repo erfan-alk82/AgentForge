@@ -94,7 +94,7 @@ Open http://localhost:8080. The agent can only see the `./workspace` folder (mou
 
 Every API route except the health check needs credentials. On your own machine the UI handles that for you; see [authentication](docs/guides/authentication.md) before other people or devices use the server.
 
-Prerequisites: Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 20+ and npm.
+Prerequisites: Python 3.11+ with [uv](https://docs.astral.sh/uv/), Node.js 22+ and npm.
 
 Start the API (listens on `127.0.0.1:8000`):
 
@@ -133,6 +133,8 @@ Configuration (environment variables, all optional):
 | `AGENTFORGE_MEMORY_ENGINE`                         | `auto`                  | Memory ranking: `auto` (Rust if installed), `python` or `rust`         |
 | `AGENTFORGE_MEMORY_EXTRACT`                        | `1`                     | After a task, suggest memories for you to confirm (`0` turns it off)   |
 | `AGENTFORGE_SKILLS_REPO` / `AGENTFORGE_SKILLS_REF` | `affaan-m/ECC` / `main` | Skill catalogue on GitHub                                              |
+
+See [supported platforms](docs/guides/supported-platforms.md).
 
 ### Check your setup
 

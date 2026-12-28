@@ -1,7 +1,7 @@
 import { Gauge } from "lucide-react";
 import type { Budgets, ProviderBudget } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
-import { formatTokens } from "../lib/format";
+import { formatTokens, modelLabel } from "../lib/format";
 import { dailyMeters, formatAmount, hasLimits, type Meter } from "../lib/limits";
 
 const WARN_SHARE = 0.75;
@@ -52,8 +52,8 @@ function BudgetRow({ provider }: { provider: ProviderBudget }) {
     <li className="budget">
       <div className="budget__head">
         <span className="budget__name">
-          <Gauge size={14} aria-hidden /> {provider.name}
-          <span className="field__hint"> · {provider.model}</span>
+          <Gauge size={14} aria-hidden />
+          <span>{modelLabel(provider.name, provider.model)}</span>
         </span>
         <span className="field__hint">
           {today.requests} {today.requests === 1 ? "call" : "calls"} ·{" "}

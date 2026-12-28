@@ -281,8 +281,9 @@
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
+/* Set back by its outline, not by fading: the text must stay readable. */
 .flow-node[data-activity="waiting"] {
-  opacity: 0.6;
+  border-style: dashed;
 }
 
 .flow-node__head {

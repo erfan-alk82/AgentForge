@@ -28,7 +28,7 @@ export function PlanPanel({ plan }: { plan: PlanView }) {
           <span className="agent-badge" data-agent={plan.activeAgent.role}>
             {ROLE_LABEL[plan.activeAgent.role]}
           </span>{" "}
-          {plan.activeAgent.title}
+          <span>{plan.activeAgent.title}</span>
         </p>
       )}
       {plan.isFallback && (

@@ -8,6 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 ### Changed
 
+- Long names, paths and model IDs wrap or shorten instead of pushing a page sideways, on every page and in dialogs, from phone to desktop. A connection named after its model shows that name once, capability chips and form sections line up, and files are picked with the app's own buttons.
 - **A tracked task in a git repository now works in its own git worktree and branch**, so its changes are not in your folder until you merge that branch. Tasks that may change the same files, or whose files the plan doesn't name, wait for each other. A finished task's copy is removed once its work is merged, or from the task board; uncommitted or unpushed work is deleted only if the owner confirms. Database migration 20 (#86, ADR 0042).
 - A page that fails to draw no longer blanks the app, lost connections and event streams recover by themselves, stale data is marked, and long names wrap. A task can no longer be started twice with Ctrl+Enter, and removing a deny rule asks first.
 - Forms ask before discarding what you typed, errors appear at their field and take focus, tabs work with the arrow keys, and stopping a task or rejecting several actions asks first.
@@ -29,6 +30,9 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 - Changes to `.git`, `.husky` and `.vscode` always ask for approval, even with file edits on Auto; git run by AgentForge no longer executes a repository's fsmonitor program, and authenticated git no longer runs repository hooks. See `docs/security/tool-execution-review.md` (#25).
 
 ### Added
+- A supported platform matrix. CI now also covers Python 3.11 and 3.13, Linux arm64, macOS and Node 24, and checks Rust parity on each platform. Node 20, past its end of life, is no longer listed (#23).
+- Deploy after a merge: an optional command or webhook per project, approved by an owner unless the project deploys automatically, with a record of what was deployed and a rollback. Database migration 24 (#92, ADR 0047).
+- A merge policy per project. The default stays manual. With **low-risk** chosen by the owner, a small published change with green checks is merged and written to the audit log; protected paths always wait for you. Database migration 23 (#91, ADR 0046).
 - A stable contract for the HTTP API, environment variables and the Rust extension, with a deprecation policy. A test fails when a change would break the released API (#24, ADR 0045).
 - A terminal client: `agentforge run`, `runs`, `chat`, `providers`, `agents`, `workflows`, `skills`, `workspaces` and `settings permissions`, against a running server or with `--local`, with `--json` and exit codes. `events.json` takes `after` (#4).
 - `agentforge doctor` now checks Python, the data folder, workspace roots, each provider (with latency), the GitHub connection, the Rust engine and container mode, not only the database. `--json` for scripts; `--model-call` for a real model request. It exits non-zero when a check fails (#6).

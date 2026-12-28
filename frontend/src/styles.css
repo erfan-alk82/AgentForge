@@ -160,6 +160,11 @@
   box-sizing: border-box;
 }
 
+/* Icons keep their size next to long text. */
+.lucide {
+  flex: none;
+}
+
 html,
 body,
 #root {
@@ -173,6 +178,8 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: 1.5;
+  /* People and models write long unbroken names, paths and links; they never widen the page. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -527,17 +534,17 @@ textarea {
 
 kbd {
   padding: 0 5px;
-  border: 1px solid currentColor;
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.6875rem;
-  opacity: 0.75;
 }
 
 /* ---- Forms -------------------------------------------------------------- */
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   min-width: 0;
 }
@@ -675,6 +682,7 @@ kbd {
 
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -724,6 +732,7 @@ kbd {
 
 .provider-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);
@@ -779,6 +788,11 @@ kbd {
   font-weight: 600;
 }
 
+/* The stack's own gap already separates the title. */
+.panel.stack > .panel__title {
+  margin-bottom: 0;
+}
+
 .section-title {
   margin: var(--space-6) 0 var(--space-3);
   font-size: var(--text-xs);
@@ -790,6 +804,7 @@ kbd {
 
 .run-head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin-bottom: var(--space-5);
 }

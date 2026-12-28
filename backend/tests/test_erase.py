@@ -193,6 +193,20 @@ def _rows(project: str) -> list[tuple[str, dict[str, Any]]]:
             },
         ),
         (
+            "deployments",
+            {
+                "id": n,
+                "kind": "deploy",
+                "status": "pending",
+                "repo": "o/r",
+                "sha": "abc1234",
+                "workspace": "/w",
+                "config_digest": "d",
+                **stamps,
+                **owned,
+            },
+        ),
+        (
             "audit_log",
             {
                 "at": NOW,

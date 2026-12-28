@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Project } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { DeploymentPanel } from "./DeploymentPanel";
 import { PullRequestSettings } from "./PullRequestSettings";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
@@ -20,6 +21,7 @@ export function ProjectChecksPanel() {
         project={current}
         onSaved={projects.reload}
       />
+      <DeploymentPanel key={`deploy-${current.id}`} project={current} />
     </>
   );
 }

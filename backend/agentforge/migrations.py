@@ -58,6 +58,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(20, "task worktrees", schema.baseline),
     Migration(21, "CI fix loop", schema.baseline),
     Migration(22, "team memory", schema.baseline),
+    Migration(23, "merge policy", schema.baseline),
+    Migration(24, "deployments", schema.baseline),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

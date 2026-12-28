@@ -1249,6 +1249,161 @@
     ],
     "type": "object"
    },
+   "DeployIn": {
+    "properties": {
+     "auto": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "deploy_command": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rollback_command": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "webhook": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "DeployOut": {
+    "properties": {
+     "auto": {
+      "type": "boolean"
+     },
+     "deploy_command": {
+      "type": "string"
+     },
+     "has_webhook": {
+      "type": "boolean"
+     },
+     "rollback_command": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "deploy_command",
+     "rollback_command",
+     "has_webhook",
+     "auto"
+    ],
+    "type": "object"
+   },
+   "Deployment": {
+    "properties": {
+     "approved_by": {
+      "default": "",
+      "type": "string"
+     },
+     "command": {
+      "default": "",
+      "type": "string"
+     },
+     "config_digest": {
+      "default": "",
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "deploy",
+       "rollback"
+      ],
+      "type": "string"
+     },
+     "output": {
+      "default": "",
+      "type": "string"
+     },
+     "previous_sha": {
+      "default": "",
+      "type": "string"
+     },
+     "project_id": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "requested_by": {
+      "default": "",
+      "type": "string"
+     },
+     "sha": {
+      "type": "string"
+     },
+     "status": {
+      "default": "pending",
+      "enum": [
+       "pending",
+       "running",
+       "succeeded",
+       "failed",
+       "rejected"
+      ],
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "webhook": {
+      "default": false,
+      "type": "boolean"
+     },
+     "workspace": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "project_id",
+     "kind",
+     "repo",
+     "sha",
+     "workspace",
+     "created_at",
+     "updated_at"
+    ],
+    "type": "object"
+   },
    "DirectoryEntryOut": {
     "properties": {
      "name": {
@@ -3320,6 +3475,13 @@
      "lint_command": {
       "type": "string"
      },
+     "merge_policy": {
+      "enum": [
+       "manual",
+       "low_risk"
+      ],
+      "type": "string"
+     },
      "name": {
       "type": "string"
      },
@@ -3361,6 +3523,12 @@
        }
       ]
      },
+     "protected_paths": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
      "role": {
       "enum": [
        "viewer",
@@ -3394,6 +3562,8 @@
      "pr_granularity",
      "ci_fix_attempts",
      "command_rules",
+     "merge_policy",
+     "protected_paths",
      "id",
      "name",
      "role",
@@ -3434,6 +3604,20 @@
       "anyOf": [
        {
         "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "merge_policy": {
+      "anyOf": [
+       {
+        "enum": [
+         "manual",
+         "low_risk"
+        ],
         "type": "string"
        },
        {
@@ -3514,6 +3698,22 @@
       "anyOf": [
        {
         "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "protected_paths": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 200,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
        },
        {
         "type": "null"
@@ -8668,6 +8868,243 @@
     }
    }
   },
+  "/api/v1/projects/{project_id}/deploy": {
+   "get": {
+    "operationId": "get_deploy_api_v1_projects__project_id__deploy_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "set_deploy_api_v1_projects__project_id__deploy_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeployIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/deployments": {
+   "get": {
+    "operationId": "list_deployments_api_v1_projects__project_id__deployments_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Deployment"
+         },
+         "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/deployments/rollback": {
+   "post": {
+    "operationId": "request_rollback_api_v1_projects__project_id__deployments_rollback_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/deployments/{deployment_id}/approve": {
+   "post": {
+    "operationId": "approve_api_v1_projects__project_id__deployments__deployment_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deployment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{project_id}/deployments/{deployment_id}/reject": {
+   "post": {
+    "operationId": "reject_api_v1_projects__project_id__deployments__deployment_id__reject_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "deployment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deployment"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{project_id}/members": {
    "get": {
     "operationId": "list_members_api_v1_projects__project_id__members_get",
@@ -9428,6 +9865,16 @@
       "required": true,
       "schema": {
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "type": "integer"
       }
      }
     ],

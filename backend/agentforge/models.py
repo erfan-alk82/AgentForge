@@ -396,6 +396,8 @@ AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
 
 
 PrGranularity = Literal["task", "spec"]
+# "manual": a person merges. "low_risk": small changes with green checks merge by themselves.
+MergePolicy = Literal["manual", "low_risk"]
 
 
 class CommandRule(BaseModel):
@@ -430,6 +432,43 @@ class ProjectRecord(BaseModel):
     # How often a failing check of a published pull request is fixed; 0: off (ADR 0043).
     ci_fix_attempts: int = 0
     command_rules: list[CommandRule] = Field(default_factory=list)
+    # Who may merge a published change (ADR 0046), and paths that always wait for a person.
+    merge_policy: MergePolicy = "manual"
+    protected_paths: list[str] = Field(default_factory=list)
+
+
+DeploymentKind = Literal["deploy", "rollback"]
+DeploymentStatus = Literal["pending", "running", "succeeded", "failed", "rejected"]
+
+
+class DeployConfig(BaseModel):
+    """How a project deploys (ADR 0047). Kept encrypted: a webhook address can hold a token."""
+
+    deploy_command: str = ""
+    rollback_command: str = ""
+    webhook: str = Field(default="", repr=False)
+    # Deploy after a merge without asking.
+    auto: bool = False
+
+
+class Deployment(BaseModel):
+    id: str
+    project_id: str
+    kind: DeploymentKind
+    status: DeploymentStatus = "pending"
+    repo: str
+    sha: str
+    previous_sha: str = ""
+    workspace: str
+    # What was (or will be) run, and whether the webhook was part of it.
+    command: str = ""
+    webhook: bool = False
+    config_digest: str = ""
+    output: str = ""
+    requested_by: str = ""
+    approved_by: str = ""
+    created_at: datetime
+    updated_at: datetime
 
 
 class MemberRecord(BaseModel):

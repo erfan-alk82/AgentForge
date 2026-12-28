@@ -6,7 +6,8 @@ skills they use, optional workflows that connect them, evaluation tests and a ch
 ## Install one
 
 **Agents & workflows → Packages.** Paste an `https://` URL or a GitHub path
-(`owner/repo@ref:path/to/file.agentpkg.json`), or open a file, then press **Review**.
+(`owner/repo@ref:path/to/file.agentpkg.json`) and press **Review**, or press
+**Open a file from this computer**.
 
 The review shows every agent's instructions and tools, the skills' full text and the
 signature status. Nothing is installed until you press **Install**, and only the exact

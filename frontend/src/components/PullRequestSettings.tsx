@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { PrGranularity, Project } from "../api/types";
+import type { MergePolicy, PrGranularity, Project } from "../api/types";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 
 const CHOICES: { value: PrGranularity; label: string; hint: string }[] = [
@@ -13,6 +13,21 @@ const CHOICES: { value: PrGranularity; label: string; hint: string }[] = [
 ];
 
 const ATTEMPTS = [0, 1, 2, 3];
+
+const MERGE: { value: MergePolicy; label: string; hint: string }[] = [
+  { value: "manual", label: "By hand", hint: "Nothing is merged without you." },
+  {
+    value: "low_risk",
+    label: "Low-risk automatically",
+    hint: "Small changes with passing checks are merged. Protected paths always wait.",
+  },
+];
+
+const toPaths = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 /** How the project's finished work reaches GitHub. */
 export function PullRequestSettings({
@@ -28,6 +43,10 @@ export function PullRequestSettings({
   const [attempts, setAttempts] = useState(storedAttempts);
   // A number set through the API stays visible as its own choice.
   const choices = [...new Set([...ATTEMPTS, storedAttempts])];
+  const storedPolicy = project.merge_policy ?? "manual";
+  const [policy, setPolicy] = useState<MergePolicy>(storedPolicy);
+  const storedPaths = (project.protected_paths ?? []).join("\n");
+  const [paths, setPaths] = useState(storedPaths);
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -39,6 +58,8 @@ export function PullRequestSettings({
       await api.setPullRequestSettings(project.id, {
         pr_granularity: value,
         ci_fix_attempts: attempts,
+        merge_policy: policy,
+        protected_paths: toPaths(paths),
       });
       setStatus("saved");
       await onSaved();
@@ -116,6 +137,47 @@ export function PullRequestSettings({
               : "A worker gets the failing output. Pushing its fix still needs approval."}
           </span>
         </fieldset>
+        <fieldset className="segmented" aria-describedby="merge-hint">
+          <legend className="field__label">Merge</legend>
+          <div className="segmented__options">
+            {MERGE.map((choice) => (
+              <label
+                key={choice.value}
+                className="segmented__option"
+                data-checked={choice.value === policy}
+              >
+                <input
+                  type="radio"
+                  name="merge-policy"
+                  value={choice.value}
+                  checked={choice.value === policy}
+                  onChange={() => {
+                    setPolicy(choice.value);
+                    setStatus("idle");
+                  }}
+                />
+                {choice.label}
+              </label>
+            ))}
+          </div>
+          <span className="field__hint" id="merge-hint">
+            {MERGE.find((choice) => choice.value === policy)?.hint}
+          </span>
+        </fieldset>
+        {policy !== "manual" && (
+          <label className="field">
+            <span className="field__label">Also protect these paths</span>
+            <textarea
+              rows={3}
+              value={paths}
+              placeholder="src/billing"
+              onChange={(event) => {
+                setPaths(event.target.value);
+                setStatus("idle");
+              }}
+            />
+          </label>
+        )}
         {error && (
           <p className="field__error" role="alert">
             {error}
@@ -123,7 +185,12 @@ export function PullRequestSettings({
         )}
         <SaveRow
           status={status}
-          isDirty={value !== stored || attempts !== storedAttempts}
+          isDirty={
+            value !== stored ||
+            attempts !== storedAttempts ||
+            policy !== storedPolicy ||
+            paths !== storedPaths
+          }
           label="Save pull requests"
         />
       </form>
