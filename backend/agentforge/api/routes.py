@@ -320,9 +320,12 @@ async def run_events(
 
 
 @router.get("/api/v1/runs/{run_id}/events.json", response_model=list[RunEventOut])
-async def run_events_json(run_id: str, services: ServicesDep) -> list[RunEventOut]:
+async def run_events_json(
+    run_id: str, services: ServicesDep, after: Annotated[int, Query(ge=0)] = 0
+) -> list[RunEventOut]:
+    """A run's events; `after` returns only those newer than that sequence number."""
     run = await services.runs.get(run_id)
-    events = await services.storage.list_events(run_id)
+    events = await services.storage.list_events(run_id, after)
     if not await services.projects.sees_transcript(run):
         events = [e for e in events if shared_event(e.type)]
     return [RunEventOut(**e.model_dump(exclude={"run_id"})) for e in events]

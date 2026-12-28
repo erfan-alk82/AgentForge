@@ -30,6 +30,8 @@ This project follows [Semantic Versioning](https://semver.org/) once public rele
 
 ### Added
 - Pluggable workers: a task can be done by an external coding-agent CLI that the server operator enabled. Starting it always asks, its result must pass the same checks, and it is not sandboxed (#87, ADR 0048).
+- A terminal client: `agentforge run`, `runs`, `chat`, `providers`, `agents`, `workflows`, `skills`, `workspaces` and `settings permissions`, against a running server or with `--local`, with `--json` and exit codes. `events.json` takes `after` (#4).
+- `agentforge doctor` now checks Python, the data folder, workspace roots, each provider (with latency), the GitHub connection, the Rust engine and container mode, not only the database. `--json` for scripts; `--model-call` for a real model request. It exits non-zero when a check fails (#6).
 - Team memory: share a confirmed memory with the project and agents use it in every folder of that project, also on other devices using the same database. Nothing is shared automatically. The projectmem log is shared by committing it. Database migration 22 (#94, ADR 0044).
 - A project's test and lint commands must pass before a change is done or published (#83, ADR 0026).
 - The product owner routes each task to a model tier by the files it touches, and says why (#82, ADR 0025).
