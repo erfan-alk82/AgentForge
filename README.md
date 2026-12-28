@@ -11,6 +11,7 @@
   <img src="https://img.shields.io/badge/Python-AI%20Service-blue?logo=python" alt="Python AI Service">
   <img src="https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black" alt="React">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
+  <img src="https://img.shields.io/github/v/tag/erfan-alk82/AgentForge?sort=semver&label=Version" alt="Latest version">
   <img src="https://img.shields.io/badge/Status-Stable-brightgreen" alt="Stable">
 </p>
 
