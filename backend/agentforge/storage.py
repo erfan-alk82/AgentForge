@@ -1479,6 +1479,8 @@ def _project_values(project: ProjectRecord) -> dict[str, Any]:
         "pr_granularity": project.pr_granularity,
         "ci_fix_attempts": project.ci_fix_attempts,
         "command_rules": json.dumps([r.model_dump() for r in project.command_rules]),
+        "merge_policy": project.merge_policy,
+        "protected_paths": json.dumps(project.protected_paths),
         "created_at": project.created_at.isoformat(),
     }
 
@@ -1818,6 +1820,7 @@ def _project_record(row: Row) -> ProjectRecord:
     data = dict(row)
     data["tier_providers"] = json.loads(data.get("tier_providers") or "{}")
     data["command_rules"] = json.loads(data.get("command_rules") or "[]")
+    data["protected_paths"] = json.loads(data.get("protected_paths") or "[]")
     return ProjectRecord(**data)
 
 

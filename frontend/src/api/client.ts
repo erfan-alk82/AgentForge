@@ -82,6 +82,7 @@ import type {
   EraseScope,
   PruneCounts,
   RetentionRules,
+  MergePolicy,
   PrGranularity,
   PullRequestPreview,
   PullRequestTarget,
@@ -179,7 +180,12 @@ export const api = {
     request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", commands)),
   setPullRequestSettings: (
     projectId: string,
-    settings: { pr_granularity: PrGranularity; ci_fix_attempts: number },
+    settings: {
+      pr_granularity: PrGranularity;
+      ci_fix_attempts: number;
+      merge_policy: MergePolicy;
+      protected_paths: string[];
+    },
   ) => request<Project>(`/api/v1/projects/${projectId}`, json("PATCH", settings)),
   previewPullRequest: (taskId: string, target: PullRequestTarget) =>
     request<PullRequestPreview>(

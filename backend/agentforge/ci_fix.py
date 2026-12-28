@@ -3,7 +3,8 @@
 Off unless the project allows attempts. A fix is an ordinary run for the approved spec, so
 approvals, command rules, protected tests, the spec gate and the checks all apply to it.
 Only the commit AgentForge published (or a fix run of its own pushed) is acted on; anything
-unexpected hands the pull request back to the owner. Nothing here merges.
+unexpected hands the pull request back to the owner. It merges only where the project's owner
+chose so, and then only a low-risk change (ADR 0046).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from agentforge import pr_body, pr_checks, pull_requests, task_worktrees
+from agentforge import merge_policy, pr_body, pr_checks, pull_requests, task_worktrees
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
 from agentforge.errors import AppError
@@ -26,7 +27,17 @@ from agentforge.identity import (
     current_principal,
     current_scope,
 )
-from agentforge.models import AgentRole, CiCheck, CiWatch, RunMode, RunRecord, TaskRecord, utcnow
+from agentforge.models import (
+    AgentRole,
+    AuditEntry,
+    CiCheck,
+    CiWatch,
+    ProjectRecord,
+    RunMode,
+    RunRecord,
+    TaskRecord,
+    utcnow,
+)
 from agentforge.services import Services
 
 logger = logging.getLogger(__name__)
@@ -75,7 +86,7 @@ class CiFixer:
         """Start watching what the caller just published, if their project allows it."""
         task = await self._services.tracker.get(task_id)
         project = await self._services.storage.get_project(task.project_id)
-        if project is None or not project.ci_fix_attempts:
+        if project is None or not _watched(project):
             return
         principal = current_principal.get() or LOCAL_PRINCIPAL
         repo = published.repo
@@ -165,8 +176,8 @@ class CiFixer:
         task = await self._services.storage.get_task(watch.task_id)
         if task is None:
             return await self._hand_over(watch, "Its task no longer exists.")
-        if project is None or not project.ci_fix_attempts:
-            return await self._hand_over(watch, "Fixing CI was turned off for this project.")
+        if project is None or not _watched(project):
+            return await self._hand_over(watch, "Watching was turned off for this project.")
         if watch.status == "fixing":
             return await self._follow(watch, task, now)
         client = await self._client()
@@ -184,10 +195,11 @@ class CiFixer:
         changed = checks != watch.checks
         watch = watch.model_copy(update={"checks": checks, "outcome": report.outcome})
         if report.outcome == "passed":
-            return await self._save(watch, status="passed", detail="All checks passed.")
+            return await self._passed(watch, project, client, pull, now)
         if report.outcome == "failed":
             if watch.attempts >= project.ci_fix_attempts:
-                return await self._hand_over(watch, _still_failing(watch))
+                why = _still_failing(watch) if project.ci_fix_attempts else "Checks failed."
+                return await self._hand_over(watch, why)
             async with task_worktrees.STARTING:  # nobody removes the task's worktree meanwhile
                 return await self._start_fix(
                     watch, task, client, report, project.ci_fix_attempts, now
@@ -203,6 +215,62 @@ class CiFixer:
                 "nothing is changed; re-run them on GitHub."
             )
         await self._later(watch, now, detail=detail, reset=changed)
+
+    async def _passed(
+        self,
+        watch: CiWatch,
+        project: ProjectRecord,
+        client: GitHubClient,
+        pull: dict,
+        now: datetime,
+    ) -> None:
+        """Checks are green: merge if the project's policy allows this change, else say why."""
+        if project.merge_policy == "manual":
+            return await self._save(watch, status="passed", detail="All checks passed.")
+        # GitHub works this out in the background; ask again shortly.
+        if pull.get("mergeable") is None and now - watch.since < PUSH_LAG:
+            return await self._later(watch, now)
+        path = f"/repos/{watch.repo}/pulls/{watch.number}"
+        files = await client.request(
+            "GET", f"{path}/files", params={"per_page": merge_policy.MAX_FILES + 1}
+        )
+        reasons = merge_policy.decide(project.merge_policy, project.protected_paths, pull, files)
+        if watch.attempts:
+            reasons.append("It was changed to get the checks to pass.")
+        if reasons:
+            detail = f"All checks passed. It waits for you: {' '.join(reasons[:3])}"
+            return await self._save(watch, status="passed", detail=detail[:500])
+        # The record comes first: a merge never happens without one.
+        await self._audit_merge(watch, "attempted")
+        try:
+            # `sha` makes GitHub refuse if anything was pushed since the checks were read.
+            await client.request("PUT", f"{path}/merge", json={"sha": watch.head_sha})
+        except GitHubError as exc:
+            await self._audit_merge(watch, "refused")
+            if exc.retry_after is not None:
+                raise
+            detail = f"All checks passed, but GitHub refused the merge: {exc}"
+            return await self._save(watch, status="passed", detail=detail[:500])
+        await self._audit_merge(watch, "merged")
+        await self._save(watch, status="closed", detail="Merged automatically (low-risk policy).")
+
+    async def _audit_merge(self, watch: CiWatch, outcome: str) -> None:
+        principal = current_principal.get() or LOCAL_PRINCIPAL
+        await self._services.storage.add_audit(
+            AuditEntry(
+                at=utcnow(),
+                actor_id=principal.user_id,
+                actor=principal.name,
+                project_id=watch.project_id,
+                method="PUT",
+                path=f"github:/repos/{watch.repo}/pulls/{watch.number}/merge",
+                status=200 if outcome != "refused" else 409,
+                action="auto_merge",
+                detail=f"{watch.repo}#{watch.number} at {watch.head_sha}",
+                decision="project policy: low_risk",
+                outcome=outcome,
+            )
+        )
 
     async def _start_fix(
         self,
@@ -261,8 +329,7 @@ class CiFixer:
         for check in failed:
             output = await pr_checks.failure_output(client, watch.repo, check)
             blocks.append(
-                f"Check: {pr_body.inline(check.name, redact, 100)}\n"
-                f"{pr_body.block(output, redact)}"
+                f"Check: {pr_body.inline(check.name, redact, 100)}\n{pr_body.block(output, redact)}"
             )
         text = _fix_task(watch, limit, "\n\n".join(blocks), in_worktree=folder is not None)
         # Claimed and counted before the run exists: a restart in between never starts two.
@@ -324,9 +391,7 @@ class CiFixer:
             return await self._hand_over(watch, "The fix was cancelled.")
         events = await self._services.storage.list_events(run.id)
         pushes = [
-            e.data
-            for e in events
-            if e.type == "tool.result" and e.data.get("tool") == "git_push"
+            e.data for e in events if e.type == "tool.result" and e.data.get("tool") == "git_push"
         ]
         if any(push.get("rejected") for push in pushes):
             return await self._hand_over(watch, "The push of the fix was declined.")
@@ -396,6 +461,10 @@ class CiFixer:
     async def _save(self, watch: CiWatch, **changes: object) -> None:
         changed = watch.model_copy(update={**changes, "updated_at": utcnow()})
         await self._services.storage.save_ci_watch(changed)
+
+
+def _watched(project: ProjectRecord) -> bool:
+    return bool(project.ci_fix_attempts) or project.merge_policy != "manual"
 
 
 def _still_failing(watch: CiWatch) -> str:

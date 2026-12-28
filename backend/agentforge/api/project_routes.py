@@ -19,6 +19,7 @@ from agentforge.models import (
     AuditEntry,
     CommandRule,
     MemberRecord,
+    MergePolicy,
     ModelTier,
     PrGranularity,
     ProjectRecord,
@@ -52,6 +53,11 @@ class ProjectUpdate(BaseModel):
     ci_fix_attempts: int | None = Field(default=None, ge=0, le=5)
     # The whole list of rules for shell commands (ADR 0034).
     command_rules: list[CommandRule] | None = Field(default=None, max_length=100)
+    merge_policy: MergePolicy | None = None
+    # Extra path patterns that always wait for a person; the built-in ones can't be removed.
+    protected_paths: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = Field(
+        default=None, max_length=50
+    )
 
 
 class ProjectOut(BaseModel):
@@ -66,6 +72,8 @@ class ProjectOut(BaseModel):
     pr_granularity: PrGranularity
     ci_fix_attempts: int
     command_rules: list[CommandRule]
+    merge_policy: MergePolicy
+    protected_paths: list[str]
     id: str
     name: str
     role: ProjectRole
@@ -123,6 +131,9 @@ async def update_project(project_id: str, body: ProjectUpdate, services: Service
         project = await services.projects.set_ci_fix_attempts(project_id, body.ci_fix_attempts)
     if body.command_rules is not None:
         project = await services.projects.set_command_rules(project_id, body.command_rules)
+    merge = body.model_dump(include={"merge_policy", "protected_paths"}, exclude_none=True)
+    if merge:
+        project = await services.projects.set_merge_policy(project_id, merge)
     return _project(project, "owner")
 
 

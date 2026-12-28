@@ -25,8 +25,7 @@ from agentforge.github_service import GitHubClient, GitHubError
 from agentforge.models import utcnow
 
 LOG = (
-    f"2026-01-01T00:00:00.0Z boom in test_delete {TOKEN}\n"
-    "2026-01-01T00:00:01.0Z ##[error]exit 1\n"
+    f"2026-01-01T00:00:00.0Z boom in test_delete {TOKEN}\n2026-01-01T00:00:01.0Z ##[error]exit 1\n"
 )
 
 
@@ -51,6 +50,8 @@ class CiWorld(World):
         self.steps: list[dict[str, str]] = [{"conclusion": "failure"}]
         self.state = "open"
         self.moved = ""
+        self.merges: list[dict[str, str]] = []
+        self.changed = "src/text.py"
         self.prompts: list[str] = []
 
     def head(self) -> str:
@@ -96,8 +97,17 @@ class CiWorld(World):
                 "html_url": "https://github.com/octo/app/pull/7",
                 "head": {"ref": self.branch, "sha": self.head()},
                 "base": {"ref": "main"},
+                "mergeable": True,
+                "changed_files": 1,
+                "additions": 2,
+                "deletions": 0,
             }
             return httpx.Response(200, json=pull)
+        if path == "/repos/octo/app/pulls/7/files":
+            return httpx.Response(200, json=[{"filename": self.changed, "status": "modified"}])
+        if path == "/repos/octo/app/pulls/7/merge" and request.method == "PUT":
+            self.merges.append(json.loads(request.content))
+            return httpx.Response(200, json={"merged": True})
         return super().github(request)
 
 
@@ -321,3 +331,25 @@ async def test_a_rate_limit_says_how_long_to_wait() -> None:
 def test_the_overall_outcome(outcomes: list[pr_checks.Outcome], expected: str) -> None:
     checks = tuple(pr_checks.Check("c", outcome) for outcome in outcomes)
     assert pr_checks.overall(checks) == expected
+
+
+@pytest.mark.parametrize(
+    ("policy", "changed", "merged"),
+    [
+        ("manual", "src/text.py", False),
+        ("low_risk", "src/text.py", True),
+        ("low_risk", ".github/workflows/ci.yml", False),
+    ],
+)
+def test_the_merge_policy_decides_who_merges(
+    api: TestClient, world: CiWorld, policy: str, changed: str, merged: bool
+) -> None:
+    world.conclusion, world.changed = "success", changed
+    assert api.patch("/api/v1/projects/default", json={"merge_policy": policy}).status_code == 200
+    _publish(api, world, attempts=1)
+
+    _tick(api)
+
+    assert world.merges == ([{"sha": world.head()}] if merged else [])
+    actions = api.get("/api/v1/audit", params={"actions_only": True}).json()
+    assert any(entry["action"] == "auto_merge" for entry in actions) is merged

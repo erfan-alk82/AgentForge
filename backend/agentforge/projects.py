@@ -186,6 +186,12 @@ class ProjectService:
         await self._storage.save_project(changed)
         return changed
 
+    async def set_merge_policy(self, project_id: str, changes: dict[str, object]) -> ProjectRecord:
+        project = await self._require(project_id)
+        changed = project.model_copy(update=changes)
+        await self._storage.save_project(changed)
+        return changed
+
     async def sees_transcript(self, run: RunRecord) -> bool:
         """Whether the caller reads the whole timeline of a task, or only its progress."""
         user = session_user()

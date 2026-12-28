@@ -829,6 +829,8 @@ export interface MemoryFilters {
 
 export type ProjectRole = "viewer" | "member" | "owner";
 
+export type MergePolicy = "manual" | "low_risk";
+
 export type Project = {
   id: string;
   name: string;
@@ -847,6 +849,9 @@ export type Project = {
   pr_granularity?: PrGranularity;
   /** How often a failing check of a published pull request is fixed; 0: off. */
   ci_fix_attempts?: number;
+  /** Who may merge a published change. */
+  merge_policy?: MergePolicy;
+  protected_paths?: string[];
   lint_command?: string;
   command_rules?: CommandRule[];
 };

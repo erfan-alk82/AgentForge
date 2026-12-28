@@ -396,6 +396,8 @@ AskLevel = Literal["ask_first", "ask_when_unclear", "autonomous"]
 
 
 PrGranularity = Literal["task", "spec"]
+# "manual": a person merges. "low_risk": small changes with green checks merge by themselves.
+MergePolicy = Literal["manual", "low_risk"]
 
 
 class CommandRule(BaseModel):
@@ -430,6 +432,9 @@ class ProjectRecord(BaseModel):
     # How often a failing check of a published pull request is fixed; 0: off (ADR 0043).
     ci_fix_attempts: int = 0
     command_rules: list[CommandRule] = Field(default_factory=list)
+    # Who may merge a published change (ADR 0046), and paths that always wait for a person.
+    merge_policy: MergePolicy = "manual"
+    protected_paths: list[str] = Field(default_factory=list)
 
 
 class MemberRecord(BaseModel):

@@ -244,6 +244,8 @@ CREATE TABLE IF NOT EXISTS projects (
     pr_granularity TEXT NOT NULL DEFAULT 'task',
     command_rules TEXT NOT NULL DEFAULT '[]',
     ci_fix_attempts INTEGER NOT NULL DEFAULT 0,
+    merge_policy TEXT NOT NULL DEFAULT 'manual',
+    protected_paths TEXT NOT NULL DEFAULT '[]',
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL
@@ -484,6 +486,8 @@ COLUMN_MIGRATIONS = (
     ("tasks", "branch", "TEXT NOT NULL DEFAULT ''"),
     ("tasks", "worktree", "TEXT NOT NULL DEFAULT ''"),
     ("projects", "command_rules", "TEXT NOT NULL DEFAULT '[]'"),
+    ("projects", "merge_policy", "TEXT NOT NULL DEFAULT 'manual'"),
+    ("projects", "protected_paths", "TEXT NOT NULL DEFAULT '[]'"),
     ("audit_log", "run_id", "TEXT NOT NULL DEFAULT ''"),
     ("audit_log", "agent", "TEXT NOT NULL DEFAULT ''"),
     ("audit_log", "action", "TEXT NOT NULL DEFAULT ''"),
