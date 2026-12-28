@@ -84,7 +84,7 @@ Rust is not a requirement for using AgentForge. It must not make installation ha
 ## v1.0.0 — Stable public release
 
 - [x] Installation and upgrade path. [#22](https://github.com/erfan-alk82/AgentForge/issues/22)
-- [ ] Supported platform matrix. [#23](https://github.com/erfan-alk82/AgentForge/issues/23)
+- [x] Supported platform matrix. [#23](https://github.com/erfan-alk82/AgentForge/issues/23)
 - [x] Stable configuration and API contracts. [#24](https://github.com/erfan-alk82/AgentForge/issues/24)
 - [x] Security review of tool execution. [#25](https://github.com/erfan-alk82/AgentForge/issues/25)
 - [x] Documentation and examples. [#26](https://github.com/erfan-alk82/AgentForge/issues/26)
