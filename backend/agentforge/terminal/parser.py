@@ -13,10 +13,10 @@ API_COMMANDS = ("run", "runs", "chat", "settings", *resources.RESOURCES)
 
 def _connection_options() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--server", default="", help="default: AGENTFORGE_SERVER, else this machine")
     common.add_argument(
-        "--local", action="store_true", help="start a server just for this command"
+        "--server", default="", help="default: AGENTFORGE_SERVER, else this machine"
     )
+    common.add_argument("--local", action="store_true", help="start a server just for this command")
     common.add_argument("--insecure", action="store_true", help="allow plain http to another host")
     common.add_argument("--project", default="", help="project id (header)")
     common.add_argument("--user", default="", help="sign in as this user; the password is asked")

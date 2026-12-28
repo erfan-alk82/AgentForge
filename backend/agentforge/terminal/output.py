@@ -35,4 +35,6 @@ def table(rows: list[dict[str, Any]], columns: tuple[str, ...]) -> None:
         for index, column in enumerate(columns)
     ]
     for row in [[column.upper() for column in columns], *cells]:
-        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip())
+        print(
+            "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        )
