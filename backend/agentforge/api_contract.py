@@ -49,7 +49,10 @@ def _kind(schema: dict[str, Any], node: dict[str, Any]) -> str:
 
 
 def _fields(
-    schema: dict[str, Any], node: dict[str, Any], prefix: str = "", seen: frozenset[str] = frozenset()
+    schema: dict[str, Any],
+    node: dict[str, Any],
+    prefix: str = "",
+    seen: frozenset[str] = frozenset(),
 ) -> dict[str, tuple[str, bool]]:
     """Every field reachable in a body: dotted name -> (type, required)."""
     ref = node.get("$ref", "")
@@ -93,7 +96,11 @@ def _operation_changes(
         previous = sent_before.get(name)
         parent = name.rpartition(".")[0]
         # A required field inside a new optional object asks nothing of old clients.
-        if required and (previous is None or not previous[1]) and (not parent or parent in sent_before):
+        if (
+            required
+            and (previous is None or not previous[1])
+            and (not parent or parent in sent_before)
+        ):
             problems.append(f"request field {name} became required")
         if previous and not set(previous[0].split("|")) <= set(kind.split("|")):
             problems.append(f"request field {name} no longer takes {previous[0]}")
@@ -129,8 +136,7 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
                 problems.append(f"{where}: removed")
                 continue
             problems += [
-                f"{where}: {problem}"
-                for problem in _operation_changes(old, new, before, after)
+                f"{where}: {problem}" for problem in _operation_changes(old, new, before, after)
             ]
     return sorted(problems)
 
