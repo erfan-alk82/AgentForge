@@ -22,6 +22,11 @@ Avoid storing secrets in files committed to source control. Copy `.env.example` 
 | `AGENTFORGE_ALLOWED_HOSTS` | `localhost, 127.0.0.1` | Comma-separated allowed host names. |
 | `AGENTFORGE_EXTERNAL_WORKERS` | empty | Comma-separated external coding-agent CLIs tasks may use: `claude-code`, `codex`. See [Workers](workers.md). |
 | `AGENTFORGE_WORKER_TIMEOUT_S` | `1800` | Time limit for one start of an external worker. |
+| `AGENTFORGE_AUTH` | `local` | API authentication: `local`, `users` or `off`. See [Authentication](authentication.md). |
+| `AGENTFORGE_AUTH_TOKEN` | empty | A fixed local token instead of a new one each start. Keep it secret. |
+| `AGENTFORGE_AUTH_SHARED_DIR` | empty | Folder shared with the web server in Docker, where the local token is written. |
+| `AGENTFORGE_SESSION_HOURS` | `168` | How long a sign-in lasts. |
+| `AGENTFORGE_SECRET_KEY` | empty | Key that encrypts saved secrets; empty uses the OS store or a key file. |
 | `AGENTFORGE_IN_CONTAINER` | empty | Set to `1` inside the Docker image; adjusts hints for reaching host model servers. |
 | `AGENTFORGE_DATA_DIR` | `data` | Folder for the SQLite file (`agentforge.db`), backups and uploads. |
 | `AGENTFORGE_DEFAULT_WORKSPACE` | `<data>/workspace` | Folder used when a task names none. |
@@ -42,6 +47,10 @@ Avoid storing secrets in files committed to source control. Copy `.env.example` 
 | `AGENTFORGE_SKILLS_REF` | `main` | Branch/ref of the skill catalogue repo. |
 | `AGENTFORGE_SKILLS_RAW_BASE` | `https://raw.githubusercontent.com` | Base URL for raw skill files. |
 | `AGENTFORGE_PACKAGES_INDEX_URL` | empty | Optional community index of agent packages (an https URL of a JSON file). |
+
+## Compatibility
+
+These names are a contract. See [Compatibility and deprecation](compatibility.md).
 
 ## Docker-only variables
 

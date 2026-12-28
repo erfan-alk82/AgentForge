@@ -192,7 +192,8 @@ export function SkillsView() {
                 <li key={skill.id} className="skill-row">
                   <div className="skill-row__main">
                     <div className="skill-row__name">
-                      <Sparkles size={14} aria-hidden /> {skill.name}
+                      <Sparkles size={14} aria-hidden />
+                      <span className="skill-row__title">{skill.name}</span>
                       <span className={skill.source === "custom" ? "tag" : "tag tag--accent"}>
                         {sourceName(skill.source)}
                       </span>

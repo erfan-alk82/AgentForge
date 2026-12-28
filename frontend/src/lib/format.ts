@@ -26,6 +26,12 @@ export function formatTokens(count: number): string {
   return `${(count / 1_000_000).toFixed(1)}M`;
 }
 
+/** A connection and its model as one label. Many people name a connection after its model. */
+export function modelLabel(name: string, model: string): string {
+  const parts = [name.trim(), model.trim()].filter(Boolean);
+  return parts[0]?.toLowerCase() === parts[1]?.toLowerCase() ? (parts[0] ?? "") : parts.join(" · ");
+}
+
 export function firstLine(text: string): string {
   return text.split("\n", 1)[0];
 }

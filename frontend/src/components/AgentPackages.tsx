@@ -26,6 +26,7 @@ import type {
   Provider,
 } from "../api/types";
 import { useResource } from "../hooks/useResource";
+import { FileButton } from "./ui/FileButton";
 
 type Props = {
   agents: readonly Agent[];
@@ -67,6 +68,12 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
     void run(async () => {
       setPreview(null);
       setPreview(await api.previewPackage(input));
+    });
+
+  const reviewFile = (file: File) =>
+    void run(async () => {
+      setPreview(null);
+      setPreview(await api.previewPackage({ document: await file.text() }));
     });
 
   const install = () =>
@@ -132,20 +139,12 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
               {busy ? "Working…" : "Review"}
             </button>
           </div>
-          <label className="field__hint" htmlFor={`${id}-file`}>
-            or open a file from this computer
-          </label>
-          <input
-            id={`${id}-file`}
-            type="file"
-            accept=".json,application/json"
-            disabled={busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void file.text().then((document) => review({ document }));
-            }}
-          />
+          <div className="package-source__file">
+            <span className="field__hint">or</span>
+            <FileButton accept=".json,application/json" disabled={busy} onPick={reviewFile}>
+              Open a file from this computer
+            </FileButton>
+          </div>
         </form>
 
         {hub.data && hub.data.length > 0 && (
@@ -187,20 +186,27 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
           <LoadError message={installed.error} onRetry={installed.reload} />
         )}
         {installed.data?.length === 0 && (
-          <p className="field__hint">
-            No packages yet. A package brings ready-made agents with their skills and tests.
-          </p>
+          <div className="empty">
+            <PackagePlus size={24} aria-hidden />
+            <h3 className="empty__title">No packages yet</h3>
+            <p>
+              A package brings ready-made agents with their skills and tests. Install one above to
+              see it here.
+            </p>
+          </div>
         )}
-        <ul className="provider-list">
-          {installed.data?.map((pkg) => (
-            <InstalledPackage
-              key={pkg.name}
-              info={pkg}
-              providers={providers}
-              onRemove={() => remove(pkg.name)}
-            />
-          ))}
-        </ul>
+        {installed.data && installed.data.length > 0 && (
+          <ul className="provider-list">
+            {installed.data.map((pkg) => (
+              <InstalledPackage
+                key={pkg.name}
+                info={pkg}
+                providers={providers}
+                onRemove={() => remove(pkg.name)}
+              />
+            ))}
+          </ul>
+        )}
       </section>
 
       <ExportPackage agents={agents} />
@@ -424,22 +430,24 @@ function ExportPackage({ agents }: { agents: readonly Agent[] }) {
           Lowercase letters, digits, - and _.
         </span>
       </div>
-      <fieldset className="check-list">
+      <fieldset className="form-section">
         <legend className="field__label">Agents to include, with their skills</legend>
-        {agents.map((agent) => (
-          <label key={agent.id} className="check">
-            <input
-              type="checkbox"
-              checked={chosen.includes(agent.id)}
-              onChange={() =>
-                setChosen((list) =>
-                  list.includes(agent.id) ? list.filter((x) => x !== agent.id) : [...list, agent.id],
-                )
-              }
-            />
-            <span className="check__label">{agent.name}</span>
-          </label>
-        ))}
+        <div className="check-list">
+          {agents.map((agent) => (
+            <label key={agent.id} className="check">
+              <input
+                type="checkbox"
+                checked={chosen.includes(agent.id)}
+                onChange={() =>
+                  setChosen((list) =>
+                    list.includes(agent.id) ? list.filter((x) => x !== agent.id) : [...list, agent.id],
+                  )
+                }
+              />
+              <span className="check__label">{agent.name}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
       <div>
         <button

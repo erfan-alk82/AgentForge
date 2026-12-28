@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from agentforge.agent.search import SKIP_DIRS, glob_to_regex
+from agentforge.native import load_core
 
 MAX_ENTRIES = 200_000
 TOP_EXTENSIONS = 12
@@ -197,7 +198,7 @@ def load_scanner(preference: str = "auto") -> Scanner:
     if preference == "python":
         return PythonScanner()
     try:
-        import agentforge_core  # type: ignore[import-not-found]
+        agentforge_core = load_core()
     except ImportError:
         if preference == "rust":
             raise

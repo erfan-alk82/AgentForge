@@ -6,9 +6,10 @@ installed; `load_index_engine` then falls back to `PythonMemoryIndex`.
 
 from __future__ import annotations
 
-from agentforge_core import MemoryIndex as _NativeIndex
-
 from agentforge.memory.index import EngineName, Hit, IndexEntry
+from agentforge.native import load_core
+
+_NativeIndex = load_core().MemoryIndex
 
 
 class RustMemoryIndex:
