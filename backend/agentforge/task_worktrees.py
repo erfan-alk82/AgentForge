@@ -81,7 +81,7 @@ async def prepare(
 
     Returns the worktree and the folder in it that matches the workspace.
     """
-    target = data_dir.resolve() / FOLDER / branch.removeprefix(PREFIX)
+    target = await asyncio.to_thread(_folder_of, data_dir, branch)
     prefix = await git(workspace, "rev-parse", "--show-prefix")
     registered = await _checked_out(workspace, target)
     if registered and not await asyncio.to_thread(target.exists):
@@ -127,8 +127,7 @@ async def remove(
 
     Without `force`, refuses while anything in it exists nowhere else.
     """
-    ours = data_dir.resolve() / FOLDER
-    if not branch.startswith(PREFIX) or not target.resolve().is_relative_to(ours):
+    if not branch.startswith(PREFIX) or not await asyncio.to_thread(_is_ours, data_dir, target):
         raise ConflictError("worktree_not_ours", "AgentForge did not create that worktree.")
     present = await asyncio.to_thread(target.exists)
     if present and await _checked_out(workspace, target) != branch:
@@ -152,6 +151,14 @@ async def remove(
         await git(workspace, "branch", "-D", branch)
         return True
     return not exists
+
+
+def _folder_of(data_dir: Path, branch: str) -> Path:
+    return data_dir.resolve() / FOLDER / branch.removeprefix(PREFIX)
+
+
+def _is_ours(data_dir: Path, target: Path) -> bool:
+    return target.resolve().is_relative_to(data_dir.resolve() / FOLDER)
 
 
 async def _unregister(workspace: Path, target: Path) -> None:
@@ -196,8 +203,13 @@ async def _unpushed(workspace: Path, branch: str) -> bool:
 
 async def _checked_out(workspace: Path, target: Path) -> str | None:
     """The branch of the repository's worktree at `target`, or None if there is none."""
-    found = None
-    for line in (await git(workspace, "worktree", "list", "--porcelain")).splitlines():
+    listing = await git(workspace, "worktree", "list", "--porcelain")
+    return await asyncio.to_thread(_branch_at, listing, target)
+
+
+def _branch_at(listing: str, target: Path) -> str | None:
+    found = False
+    for line in listing.splitlines():
         key, _, value = line.partition(" ")
         if key == "worktree":
             found = Path(value).resolve() == target.resolve()
