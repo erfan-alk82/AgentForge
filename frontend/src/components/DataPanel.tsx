@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { Download } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { ImportResult, PruneCounts, RetentionRules } from "../api/types";
 import { useResource } from "../hooks/useResource";
@@ -7,6 +7,7 @@ import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
 import { download } from "../lib/download";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
+import { FileButton } from "./ui/FileButton";
 
 /** Export, import and retention for the current project. Shown to its owner. */
 export function DataPanel() {
@@ -120,23 +121,15 @@ function TransferSection() {
             </span>
           </span>
         </label>
-        <label className="field">
-          <span className="field__label">
-            <Upload size={14} aria-hidden /> Import a file
-          </span>
-          <input
-            className="input"
-            type="file"
+        <div className="form-actions">
+          <FileButton
             accept="application/json,.json"
             disabled={busy !== null}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              // Cleared so choosing the same file again imports it again.
-              event.target.value = "";
-              if (file) void importData(file);
-            }}
-          />
-        </label>
+            onPick={(file) => void importData(file)}
+          >
+            Import a file
+          </FileButton>
+        </div>
         {error && (
           <p className="field__error" role="alert">
             {error}

@@ -13,6 +13,7 @@ import { tabProps } from "../components/ui/tabs";
 import { useKeptState } from "../lib/persist";
 import { ROLE_LABEL } from "../lib/plan";
 import { NO_REQUIREMENTS } from "../lib/requirements";
+import { modelLabel } from "../lib/format";
 
 const BLANK: AgentInput = {
   name: "",
@@ -65,7 +66,7 @@ export function AgentsView({ providers }: Props) {
 
   const modelOf = (agent: Agent) => {
     const provider = providerList.find((p) => p.id === agent.provider_id);
-    return provider ? `${provider.name} · ${provider.model}` : "Task's model";
+    return provider ? modelLabel(provider.name, provider.model) : "Task's model";
   };
   const usedIn = (agent: Agent) =>
     flowList.filter((w) => w.nodes.some((n) => n.agent_id === agent.id)).map((w) => w.name);
@@ -95,8 +96,8 @@ export function AgentsView({ providers }: Props) {
   };
 
   const tabs: { value: Tab; label: string; count?: number; Icon: typeof Bot }[] = [
-    { value: "workflows", label: "Workflows", count: flowList.length, Icon: GitFork },
-    { value: "agents", label: "Agents", count: agentList.length, Icon: Bot },
+    { value: "workflows", label: "Workflows", count: workflows.data?.length, Icon: GitFork },
+    { value: "agents", label: "Agents", count: agents.data?.length, Icon: Bot },
     { value: "packages", label: "Packages", Icon: Package },
   ];
 
@@ -189,7 +190,9 @@ export function AgentsView({ providers }: Props) {
               </span>
             )}
           </nav>
-          {agents.data && (isCreating || current) ? (
+          {agents.error && !agents.data && workflows.data ? (
+            <LoadError message={agents.error} onRetry={agents.reload} />
+          ) : agents.data && (isCreating || current) ? (
             <Suspense fallback={<p className="working">Loading the workflow studio…</p>}>
             <WorkflowEditor
               key={isCreating ? "new" : current?.id}
@@ -208,7 +211,7 @@ export function AgentsView({ providers }: Props) {
             />
             </Suspense>
           ) : (
-            !workflows.loading && (
+            workflows.data?.length === 0 && (
               <div className="empty">
                 <h2 className="empty__title">No workflows yet</h2>
                 <p>Create one to decide which agents work on a team task, and in what order.</p>
@@ -223,6 +226,12 @@ export function AgentsView({ providers }: Props) {
           {agents.loading && !agents.data && <LoadingState label="Loading agents…" />}
           {agents.error && !agents.data && (
             <LoadError message={agents.error} onRetry={agents.reload} />
+          )}
+          {agents.data?.length === 0 && (
+            <div className="empty">
+              <h2 className="empty__title">No agents yet</h2>
+              <p>Create one, or add a template below.</p>
+            </div>
           )}
           <ul className="agent-grid">
             {agentList.map((agent) => {
@@ -260,11 +269,12 @@ export function AgentsView({ providers }: Props) {
                     <span className="tag">
                       <Bot size={11} aria-hidden /> {modelOf(agent)}
                     </span>
-                    <span className="tag">{agent.tools.length} tools</span>
+                    <span className="tag">{agent.tools.length} {agent.tools.length === 1 ? "tool" : "tools"}</span>
                     <span className="tag">max {agent.max_steps} turns</span>
                     {agent.skills.length > 0 && (
                       <span className="tag tag--accent">
-                        <Sparkles size={11} aria-hidden /> {agent.skills.length} skills
+                        <Sparkles size={11} aria-hidden /> {agent.skills.length}{" "}
+                        {agent.skills.length === 1 ? "skill" : "skills"}
                       </span>
                     )}
                   </div>

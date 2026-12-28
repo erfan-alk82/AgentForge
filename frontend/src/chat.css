@@ -319,6 +319,15 @@
     padding: var(--space-2) var(--space-3) var(--space-3);
   }
 
+  /* Too narrow for one line next to the model: show more of the title instead. */
+  .chat__title {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .chat__model {
     max-width: 46vw;
   }

@@ -72,7 +72,12 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
         {waiting.length > 0 && (
           <a className="status-pill status-pill--gate" href={routeHref.approvals}>
             <ShieldAlert size={14} aria-hidden />
-            {waiting.length === 1 ? "1 task needs approval" : `${waiting.length} tasks need approval`}
+            <span>
+              {waiting.length}{" "}
+              <span className="status-pill__text">
+                {waiting.length === 1 ? "task needs approval" : "tasks need approval"}
+              </span>
+            </span>
           </a>
         )}
         {running > 0 && (

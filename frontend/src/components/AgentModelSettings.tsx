@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CheckCircle2, Loader2, Play, X, XCircle } from "luc
 import { api, errorMessage } from "../api/client";
 import type { AgentTestResult, ModelParams, Provider } from "../api/types";
 import { Select } from "./ui/Select";
+import { modelLabel } from "../lib/format";
 
 type Props = {
   params: ModelParams;
@@ -180,7 +181,7 @@ export function AgentModelSettings(props: Props) {
                 { value: "", label: "Choose a provider…" },
                 ...available.map((p) => ({
                   value: p.id,
-                  label: `${p.name} · ${p.model}`,
+                  label: modelLabel(p.name, p.model),
                 })),
               ]}
               onChange={(next) => next && onFallbacksChange([...fallbacks, next])}
@@ -247,7 +248,7 @@ function TryPrompt({
                 value={target ?? ""}
                 options={providers.map((p) => ({
                   value: p.id,
-                  label: `${p.name} · ${p.model}`,
+                  label: modelLabel(p.name, p.model),
                 }))}
                 onChange={setChosen}
               />

@@ -93,7 +93,12 @@ export function QuickSwitcher({ runs }: { runs: readonly Run[] }) {
 
   return (
     <>
-      <button type="button" className="quick-trigger" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="quick-trigger"
+        aria-label="Jump to…"
+        onClick={() => setOpen(true)}
+      >
         <Search size={16} aria-hidden />
         <span className="quick-trigger__label">Jump to…</span>
         <kbd aria-hidden>Ctrl K</kbd>

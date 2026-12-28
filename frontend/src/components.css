@@ -12,13 +12,8 @@
   gap: var(--space-2);
 }
 
-/* Show the end of long paths: the folder name is the part that identifies it. */
 .picker__path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .segmented {
@@ -229,6 +224,11 @@
   color: var(--text-2);
 }
 
+.tl-phase > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .tl-phase::before {
   content: "";
   position: absolute;
@@ -285,8 +285,14 @@
   color: var(--text-2);
 }
 
+.plan__active > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .plan__steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: var(--space-3) 0 0;
   padding: 0;
@@ -315,12 +321,14 @@
 
 .plan__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
 
 .plan__step-title {
   font-weight: 550;
+  overflow-wrap: anywhere;
 }
 
 .plan__step[data-status="done"] .plan__step-title {
@@ -404,8 +412,9 @@
 
 .provider-row__name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: 2px var(--space-3);
 }
 
 @media (max-width: 860px) {

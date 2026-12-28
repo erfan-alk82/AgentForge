@@ -8,7 +8,7 @@ import { BudgetsPanel } from "../components/BudgetsPanel";
 import { RoutingPanel } from "../components/RoutingPanel";
 import { useResource } from "../hooks/useResource";
 import { routeHref } from "../hooks/useHashRoute";
-import { firstLine, formatBytes, formatDuration, formatTokens, relativeTime } from "../lib/format";
+import { firstLine, formatBytes, formatDuration, formatTokens, modelLabel, relativeTime } from "../lib/format";
 
 const SUMMARY_POLL_MS = 10_000;
 const RESOURCE_POLL_MS = 3_000;
@@ -128,8 +128,7 @@ function SummaryPanel({ data }: { data: MonitoringSummary }) {
                 {data.by_provider.map((row) => (
                   <tr key={row.provider_id ?? row.name}>
                     <th scope="row">
-                      {row.name}
-                      <span className="field__hint"> · {row.model}</span>
+                      {modelLabel(row.name, row.model)}
                     </th>
                     <td>{row.runs}</td>
                     <td>{formatTokens(row.input_tokens)}</td>
@@ -173,7 +172,7 @@ function ActivityChart({ activity }: { activity: MonitoringSummary["activity"] }
       <h2 className="panel__title" id="activity">
         Tasks per day <span className="field__hint">· last 14 days</span>
       </h2>
-      <div className="chart" role="img" aria-label={`Tasks per day, maximum ${max}`}>
+      <div className="chart" role="group" aria-label={`Tasks per day, maximum ${max}`}>
         <span className="chart__max">{max}</span>
         <div className="chart__bars" onMouseLeave={() => setActive(null)}>
           {activity.map((day, index) => (
