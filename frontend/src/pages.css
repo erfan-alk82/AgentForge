@@ -181,6 +181,7 @@
 .wf-list,
 .ws-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -227,6 +228,7 @@
 
 .wf-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
 }
@@ -253,6 +255,7 @@
 
 .wf-order__list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -281,6 +284,8 @@
 }
 
 .wf-order__step {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -303,6 +308,8 @@
 
 .wf-order__next {
   grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -314,7 +321,7 @@
 
 .agent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -323,6 +330,7 @@
 
 .agent-tile {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-2);
   padding: var(--space-4);
@@ -340,6 +348,7 @@
 .agent-tile__name {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-md);
   font-weight: 650;
 }
@@ -389,7 +398,7 @@
 
 .templates__list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -467,6 +476,7 @@
 
 .skill-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);
@@ -501,7 +511,13 @@
   font-weight: 600;
 }
 
+/* Leaves room for the icon, so a long name starts next to it. */
+.skill-row__title {
+  max-width: calc(100% - 14px - var(--space-2));
+}
+
 .skill-row__desc {
+  overflow-wrap: anywhere;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -602,6 +618,7 @@
 
 .ws-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
 }
@@ -624,6 +641,7 @@
 
 .ws-detail__titles {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-width: 0;
 }
@@ -811,6 +829,7 @@
 
   .wf-list,
   .ws-list {
+    grid-template-columns: none;
     grid-auto-flow: column;
     grid-auto-columns: minmax(180px, 1fr);
     overflow-x: auto;
@@ -1068,6 +1087,7 @@
 
 /* Spec titles are sentences: on small screens they stack instead of scrolling sideways. */
 .ws-list.specs-list {
+  grid-template-columns: minmax(0, 1fr);
   grid-auto-flow: row;
   grid-auto-columns: auto;
   overflow-x: visible;
@@ -1083,10 +1103,3 @@
   margin: 0;
 }
 
-/* A long model or project name truncates in its select instead of widening the page. */
-.settings .split__body,
-.settings .field,
-.specs-layout .stack,
-.specs-layout .field {
-  grid-template-columns: minmax(0, 1fr);
-}

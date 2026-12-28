@@ -243,7 +243,8 @@
 /* Start stays reachable when the setup column is taller than the window. */
 .new-task__start {
   position: sticky;
-  bottom: var(--space-3);
+  /* As far up as the ring is wide, so nothing shows through below the button. */
+  bottom: 6px;
   z-index: 2;
   min-height: 44px;
   box-shadow: 0 0 0 6px var(--surface);
