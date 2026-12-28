@@ -78,7 +78,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - id: next
@@ -86,6 +86,11 @@ jobs:
         run: |
           version=$(python scripts/release.py prepare)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Only when it is used: its clean-up fails when there is no cache to save.
+      - uses: astral-sh/setup-uv@v7
+        if: steps.next.outputs.version != ''
+        with:
+          python-version: "3.12"
       - name: The released API is what the next version is compared with
         if: steps.next.outputs.version != ''
         working-directory: backend
