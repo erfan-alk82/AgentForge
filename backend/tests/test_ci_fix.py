@@ -25,8 +25,7 @@ from agentforge.github_service import GitHubClient, GitHubError
 from agentforge.models import utcnow
 
 LOG = (
-    f"2026-01-01T00:00:00.0Z boom in test_delete {TOKEN}\n"
-    "2026-01-01T00:00:01.0Z ##[error]exit 1\n"
+    f"2026-01-01T00:00:00.0Z boom in test_delete {TOKEN}\n2026-01-01T00:00:01.0Z ##[error]exit 1\n"
 )
 
 
