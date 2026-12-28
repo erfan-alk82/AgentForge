@@ -1,4 +1,4 @@
-"""Command line: `agentforge` runs the API server; `backup`, `restore` and `doctor` look after it.
+"""Command line: `agentforge` runs the API server, looks after it, and uses its API.
 
 Also available as `python -m agentforge`.
 """
@@ -8,12 +8,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import json
 import platform
 import sys
 from pathlib import Path
 
-from agentforge import __version__, db_upgrade
-from agentforge.agent import process_tree
+from agentforge import __version__, db_upgrade, doctor
 from agentforge.auth import TOKEN_FILE, AuthService, check_mode
 from agentforge.config import Settings
 from agentforge.db_config import check_database
@@ -21,6 +21,7 @@ from agentforge.errors import AppError
 from agentforge.migrate_data import migrate_to_postgres
 from agentforge.runner_client import check_server, run_runner
 from agentforge.storage import open_storage
+from agentforge.terminal import parser as terminal
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,7 +32,15 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("backup", help="save a copy of the database to <data dir>/backups")
     restore = commands.add_parser("restore", help="replace the database with a backup")
     restore.add_argument("file", type=Path)
-    commands.add_parser("doctor", help="check that the configuration and database are usable")
+    check = commands.add_parser(
+        "doctor", help="check the configuration, database, providers and GitHub connection"
+    )
+    check.add_argument("--json", action="store_true", help="print the results as JSON")
+    check.add_argument(
+        "--model-call",
+        action="store_true",
+        help="test each provider with a real (small, billable) model request",
+    )
     move = commands.add_parser(
         "migrate-to-postgres",
         help="copy the SQLite database into the PostgreSQL database in AGENTFORGE_DATABASE_URL",
@@ -57,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         ("enable", "let a disabled user sign in again"),
     ):
         actions.add_parser(action, help=text).add_argument("name")
+    terminal.register(commands)
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -64,8 +74,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "backup":
             _require_sqlite(settings, "backup")
             print(f"Backup saved to {db_upgrade.backup(settings.db_path)}")
+        elif args.command in terminal.API_COMMANDS:
+            return terminal.dispatch(args, settings)
         elif args.command == "doctor":
-            return _doctor(settings)
+            return _doctor(settings, as_json=args.json, model_call=args.model_call)
         elif args.command == "runner":
             server = check_server(args.server, insecure=args.insecure)
             return asyncio.run(
@@ -183,16 +195,13 @@ def _migrate(settings: Settings, source: Path | None, dry_run: bool) -> int:
     return 0
 
 
-def _doctor(settings: Settings) -> int:
-    """Run every check and print one line each. More checks are added over time (#6)."""
-    checks = [("Database", check_database(settings))]
-    for name, result in checks:
-        print(f"[{'ok' if result.ok else 'FAIL'}] {name}: {result.summary}")
-        for line in result.details:
-            print(f"       {line}")
-    cleanup = process_tree.method()
-    print(f"[--] Command sandbox: none. Commands run as your user ({cleanup} cleanup).")
-    return 0 if all(result.ok for _, result in checks) else 1
+def _doctor(settings: Settings, *, as_json: bool, model_call: bool) -> int:
+    checks = asyncio.run(doctor.run_checks(settings, model_call=model_call))
+    if as_json:
+        print(json.dumps(doctor.as_json(checks), indent=2))
+    else:
+        print(doctor.render_text(checks))
+    return 0 if doctor.passed(checks) else 1
 
 
 if __name__ == "__main__":
