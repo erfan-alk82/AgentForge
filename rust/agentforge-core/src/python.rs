@@ -185,6 +185,8 @@ impl PyMemoryIndex {
 #[pymodule]
 fn agentforge_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    // Raise this, and agentforge/native.py, when a function changes incompatibly.
+    m.add("__api_version__", 1)?;
     m.add_function(wrap_pyfunction!(search, m)?)?;
     m.add_function(wrap_pyfunction!(workspace_stats, m)?)?;
     m.add_function(wrap_pyfunction!(find_files, m)?)?;

@@ -22,41 +22,43 @@ export function ProviderLimitsFields({ draft, onChange, error, isPriced }: Props
       </h3>
       <details className="caps-panel__edit" open={isOpen || undefined}>
         <summary>Set limits</summary>
-        <p className="field__hint">
-          Leave a field empty for no limit. A task stops with a clear message once a budget is used
-          up; one model call can go a little past it. Usage shows on the Monitoring page.
-        </p>
-        {!isPriced && (
+        <div className="caps-panel__fields">
           <p className="field__hint">
-            This model&apos;s prices aren&apos;t known, so cost budgets can&apos;t be counted. Set
-            prices under Set your own values, or use token budgets.
+            Leave a field empty for no limit. A task stops with a clear message once a budget is used
+            up; one model call can go a little past it. Usage shows on the Monitoring page.
           </p>
-        )}
-        {error && (
-          <p className="field__error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="form-grid">
-          {LIMIT_FIELDS.map(({ key, label, hint, whole }) => (
-            <div className="field" key={key}>
-              <label className="field__label" htmlFor={`${id}-${key}`}>
-                {label}
-              </label>
-              <input
-                id={`${id}-${key}`}
-                className="input mono"
-                inputMode={whole ? "numeric" : "decimal"}
-                placeholder="No limit"
-                value={draft[key]}
-                aria-describedby={`${id}-${key}-hint`}
-                onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
-              />
-              <span className="field__hint" id={`${id}-${key}-hint`}>
-                {hint}
-              </span>
-            </div>
-          ))}
+          {!isPriced && (
+            <p className="field__hint">
+              This model&apos;s prices aren&apos;t known, so cost budgets can&apos;t be counted. Set
+              prices under Set your own values, or use token budgets.
+            </p>
+          )}
+          {error && (
+            <p className="field__error" role="alert" tabIndex={-1}>
+              {error}
+            </p>
+          )}
+          <div className="form-grid">
+            {LIMIT_FIELDS.map(({ key, label, hint, whole }) => (
+              <div className="field" key={key}>
+                <label className="field__label" htmlFor={`${id}-${key}`}>
+                  {label}
+                </label>
+                <input
+                  id={`${id}-${key}`}
+                  className="input mono"
+                  inputMode={whole ? "numeric" : "decimal"}
+                  placeholder="No limit"
+                  value={draft[key]}
+                  aria-describedby={`${id}-${key}-hint`}
+                  onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
+                />
+                <span className="field__hint" id={`${id}-${key}-hint`}>
+                  {hint}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </details>
     </section>

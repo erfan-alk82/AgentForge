@@ -14,6 +14,7 @@ import type {
 import { parseLimits, toLimitsDraft, type LimitsDraft } from "../lib/limits";
 import { CapabilitySummary, mergeCapabilities } from "./Capabilities";
 import { ProviderLimitsFields } from "./ProviderLimitsFields";
+import { modelLabel } from "../lib/format";
 
 const RESOLVE_DELAY_MS = 300;
 const CUSTOM_KEY = "custom";
@@ -277,37 +278,39 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
         )}
         <details className="caps-panel__edit" open={hasOwnValues || Boolean(errors.capabilities) || undefined}>
           <summary>Set your own values</summary>
-          <p className="field__hint">
-            Leave a field empty to use the built-in value. Useful for local or new models the
-            registry doesn't know. Prices are dollars per million tokens.
-          </p>
-          {errors.capabilities && <p className="field__error" role="alert" tabIndex={-1}>{errors.capabilities}</p>}
-          <div className="form-grid">
-            <Field id={`${id}-tools`} label="Tool calling">
-              <Select
-                id={`${id}-tools`}
-                value={draft.tool_calling}
-                options={CAPABILITY_FLAGS}
-                onChange={(next) => setFlag("tool_calling", next)}
-              />
-            </Field>
-            <Field id={`${id}-vision`} label="Images (vision)">
-              <Select
-                id={`${id}-vision`}
-                value={draft.vision}
-                options={CAPABILITY_FLAGS}
-                onChange={(next) => setFlag("vision", next)}
-              />
-            </Field>
-            <Field id={`${id}-ctx`} label="Context window (tokens)">
-              <input id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
-            </Field>
-            <Field id={`${id}-in`} label="Input price ($ / 1M tokens)">
-              <input id={`${id}-in`} className="input mono" inputMode="decimal" value={draft.input_price} onChange={(e) => setText("input_price", e.target.value)} />
-            </Field>
-            <Field id={`${id}-out`} label="Output price ($ / 1M tokens)">
-              <input id={`${id}-out`} className="input mono" inputMode="decimal" value={draft.output_price} onChange={(e) => setText("output_price", e.target.value)} />
-            </Field>
+          <div className="caps-panel__fields">
+            <p className="field__hint">
+              Leave a field empty to use the built-in value. Useful for local or new models the
+              registry doesn't know. Prices are dollars per million tokens.
+            </p>
+            {errors.capabilities && <p className="field__error" role="alert" tabIndex={-1}>{errors.capabilities}</p>}
+            <div className="form-grid">
+              <Field id={`${id}-tools`} label="Tool calling">
+                <Select
+                  id={`${id}-tools`}
+                  value={draft.tool_calling}
+                  options={CAPABILITY_FLAGS}
+                  onChange={(next) => setFlag("tool_calling", next)}
+                />
+              </Field>
+              <Field id={`${id}-vision`} label="Images (vision)">
+                <Select
+                  id={`${id}-vision`}
+                  value={draft.vision}
+                  options={CAPABILITY_FLAGS}
+                  onChange={(next) => setFlag("vision", next)}
+                />
+              </Field>
+              <Field id={`${id}-ctx`} label="Context window (tokens)">
+                <input id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
+              </Field>
+              <Field id={`${id}-in`} label="Input price ($ / 1M tokens)">
+                <input id={`${id}-in`} className="input mono" inputMode="decimal" value={draft.input_price} onChange={(e) => setText("input_price", e.target.value)} />
+              </Field>
+              <Field id={`${id}-out`} label="Output price ($ / 1M tokens)">
+                <input id={`${id}-out`} className="input mono" inputMode="decimal" value={draft.output_price} onChange={(e) => setText("output_price", e.target.value)} />
+              </Field>
+            </div>
           </div>
         </details>
       </section>
@@ -330,7 +333,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
             value={fallbackId}
             options={[
               { value: "", label: "Nothing (the task stops)" },
-              ...others.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
+              ...others.map((p) => ({ value: p.id, label: modelLabel(p.name, p.model) })),
             ]}
             onChange={setFallbackId}
           />

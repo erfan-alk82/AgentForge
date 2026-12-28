@@ -31,6 +31,7 @@ import { useResource, type Resource } from "../hooks/useResource";
 import { takeDraft, type Draft } from "../lib/draft";
 import { forget, useKeptState, writeKept } from "../lib/persist";
 import { runOrder } from "../lib/workflow";
+import { modelLabel } from "../lib/format";
 
 const EXAMPLES = [
   "List the files in this folder and summarize what the project is.",
@@ -411,7 +412,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                   value={selectedProvider}
                   options={providerList.map((p) => ({
                     value: p.id,
-                    label: `${p.name} · ${p.model}`,
+                    label: modelLabel(p.name, p.model),
                   }))}
                   onChange={setProviderId}
                   aria-describedby={`${id}-provider-hint`}

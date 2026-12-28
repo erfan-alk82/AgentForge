@@ -1,4 +1,5 @@
 import type { RunEvent } from "../api/types";
+import { modelLabel } from "./format";
 
 export type ApprovalState = "pending" | "approved" | "rejected" | "expired";
 
@@ -133,7 +134,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         kind: "model",
         key,
         agentName: str(data.agent_name),
-        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        model: modelLabel(str(data.provider_name), str(data.model)),
         reason: str(data.reason),
       });
     } else if (type === "provider.fallback") {
@@ -142,7 +143,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         key,
         agentName: str(data.agent_name),
         from: str(data.from_provider),
-        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        model: modelLabel(str(data.provider_name), str(data.model)),
         reason: str(data.reason),
         message: str(data.message),
       });
@@ -153,7 +154,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         agentName: str(data.agent_name),
         tier: str(data.tier),
         from: type === "model.escalated" ? str(data.from_tier) : null,
-        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · "),
+        model: modelLabel(str(data.provider_name), str(data.model)),
         reason: str(data.reason),
       });
     } else if (type === "context.compacted") {
@@ -169,7 +170,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         kind: "notice",
         key,
         agentName: str(data.agent_name) || null,
-        model: [str(data.provider_name), str(data.model)].filter(Boolean).join(" · ") || null,
+        model: modelLabel(str(data.provider_name), str(data.model)) || null,
         message: str(data.message),
       });
     } else if (type === "run.resumed") {

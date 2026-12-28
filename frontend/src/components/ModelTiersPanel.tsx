@@ -6,6 +6,7 @@ import { TIERS } from "../lib/tiers";
 import { LoadError } from "./States";
 import { SaveRow, type SaveStatus } from "./ui/SaveRow";
 import { Select } from "./ui/Select";
+import { modelLabel } from "../lib/format";
 
 /** Which model serves each tier in the current project. Shown to its owner. */
 export function ModelTiersPanel() {
@@ -93,7 +94,7 @@ function ModelTiersForm({
                 { value: "", label: "Pick automatically" },
                 ...providers.map((provider) => ({
                   value: provider.id,
-                  label: `${provider.name} (${provider.model})`,
+                  label: modelLabel(provider.name, provider.model),
                 })),
               ]}
               onChange={(providerId) => {

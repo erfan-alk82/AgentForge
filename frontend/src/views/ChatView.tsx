@@ -24,7 +24,7 @@ import { useResource, type Resource } from "../hooks/useResource";
 import { splitMessage } from "../lib/chat";
 import { saveDraft } from "../lib/draft";
 import { useKeptState } from "../lib/persist";
-import { formatTokens, relativeTime } from "../lib/format";
+import { formatTokens, modelLabel, relativeTime } from "../lib/format";
 
 const SUGGESTIONS = [
   "Explain what a git rebase does, with an example.",
@@ -242,7 +242,7 @@ function Conversation({
           id={`${id}-model`}
           className="chat__model"
           value={providerId}
-          options={providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
+          options={providers.map((p) => ({ value: p.id, label: modelLabel(p.name, p.model) }))}
           onChange={(next) => void switchModel(next)}
         />
         {chat && (

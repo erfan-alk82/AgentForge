@@ -19,6 +19,7 @@ import { Drawer } from "./Drawer";
 import { CharCount } from "./ui/CharCount";
 import { ModelRequirementsFields } from "./ModelRequirementsFields";
 import { Select } from "./ui/Select";
+import { modelLabel } from "../lib/format";
 
 type Props = {
   /** The agent to edit, a blank draft for a new one, or null when closed. */
@@ -237,7 +238,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                   options={[
                     { value: "", label: "Use the task's model" },
                     { value: PICK, label: "Pick by requirements" },
-                    ...providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
+                    ...providers.map((p) => ({ value: p.id, label: modelLabel(p.name, p.model) })),
                   ]}
                   onChange={changeModel}
                 />
