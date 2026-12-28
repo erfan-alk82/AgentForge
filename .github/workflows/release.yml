@@ -1,12 +1,14 @@
 name: Release
 
-# Push a version tag (e.g. v0.2.0). See docs/releasing.md for the checklist.
+# Runs for a version tag (e.g. v1.2.0), which the Version workflow makes. See docs/releasing.md.
 #   - images: ghcr.io/<owner>/agentforge-{backend,frontend}:<version>, with provenance
 #   - wheels: agentforge-core for Linux, Windows and macOS, attached to the GitHub release
 #   - SHA256SUMS for the attached files, and signed build attestations for everything
 on:
   push:
     tags: ["v*.*.*"]
+  # Always for a tag: the first job refuses a branch.
+  workflow_dispatch:
 
 permissions:
   contents: read

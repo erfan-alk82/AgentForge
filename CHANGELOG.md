@@ -12,6 +12,8 @@ The first stable release. The compatibility policy in `docs/guides/compatibility
 
 ### Changed
 
+- The licence is MIT everywhere. The backend and Rust package files wrongly said Apache-2.0.
+- Versions follow the commits on `main`, and every stable version gets a `vX.Y.Z` tag (`docs/releasing.md`).
 - Long names, paths and model IDs wrap or shorten instead of pushing a page sideways, on every page and in dialogs, from phone to desktop. A connection named after its model shows that name once, capability chips and form sections line up, and files are picked with the app's own buttons.
 - **A tracked task in a git repository now works in its own git worktree and branch**, so its changes are not in your folder until you merge that branch. Tasks that may change the same files, or whose files the plan doesn't name, wait for each other. A finished task's copy is removed once its work is merged, or from the task board; uncommitted or unpushed work is deleted only if the owner confirms. Database migration 20 (#86, ADR 0042).
 - A page that fails to draw no longer blanks the app, lost connections and event streams recover by themselves, stale data is marked, and long names wrap. A task can no longer be started twice with Ctrl+Enter, and removing a deny rule asks first.

@@ -1,0 +1,116 @@
+name: Version
+
+# Semantic versions from the commits on main. See docs/releasing.md.
+#   - every push to main: updates the branch release/next (and its pull request) with the
+#     version the commits since the last tag lead to
+#   - CI green on main: tags the version main declares, if it has no tag, and starts Release
+#   - run by hand on main: does both, without waiting for CI
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag a stable version
+    # A fork's branch can be called main too, so only this repository's own pushes count.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    concurrency: version-tag
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Tag it and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python -c "import sys; sys.path.insert(0, 'scripts'); from check_version import versions; print(versions()['backend/pyproject.toml'])")
+          tag="v$version"
+          python scripts/check_version.py "$tag"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "AgentForge $version"
+          git push origin "refs/tags/$tag"
+          # A tag pushed with the workflow's own token starts nothing by itself.
+          gh workflow run release.yml --ref "$tag"
+
+  prepare:
+    name: Prepare the next version
+    needs: tag
+    # Also when tagging was skipped, but not when it failed.
+    if: >-
+      !cancelled() && needs.tag.result != 'failure' &&
+      github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: version-prepare
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - id: next
+        # Two lines, so a failing script stops the job.
+        run: |
+          version=$(python scripts/release.py prepare)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: The released API is what the next version is compared with
+        if: steps.next.outputs.version != ''
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run python -m agentforge.api_contract
+      - name: Update the release branch and its pull request
+        if: steps.next.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C release/next
+          git commit -am "chore(release): $VERSION"
+          # This branch belongs to this workflow; it is rebuilt from main every time.
+          git push --force origin release/next
+          # Pushes with the workflow's own token don't start CI.
+          gh workflow run ci.yml --ref release/next
+          title="chore(release): $VERSION"
+          body="Merging this releases **$VERSION**: once CI is green on \`main\`, it is tagged \`v$VERSION\` and the Release workflow starts. The branch is rebuilt after every push to \`main\`, so change the changelog there and not here. Checklist: \`docs/releasing.md\`."
+          number=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body "$body"
+          elif ! gh pr create --base main --head release/next --title "$title" --body "$body"; then
+            echo "::warning::Version $VERSION is ready on release/next. Open the pull request yourself: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...release/next?expand=1 (or allow GitHub Actions to create pull requests in Settings > Actions > General)."
+          fi

@@ -40,25 +40,49 @@ says so.
   put anything that needs action from users under `Breaking`.
 - Write for the person upgrading: what changed for them, then the issue number.
 
+## How a version is made
+
+The commits on `main` since the last tag decide the next version
+([Conventional Commits](https://www.conventionalcommits.org/)); the highest one counts:
+
+| Commit | Raises | Example |
+| --- | --- | --- |
+| `fix:`, `perf:` | patch | 1.0.0 to 1.0.1 |
+| `feat:` | minor | 1.0.1 to 1.1.0 |
+| `feat!:`, or a `BREAKING CHANGE:` footer | major | 1.1.0 to 2.0.0 |
+| `docs:`, `test:`, `chore:`, `ci:`, `build:`, `style:`, `refactor:` | nothing | |
+
+The **Version** workflow (`.github/workflows/version.yml`) does the work:
+
+1. After every push to `main` it rebuilds the branch `release/next`: the new version in every
+   component and lockfile, the changelog section, and the saved API description. It opens or
+   updates the pull request `chore(release): X.Y.Z`. Until **Settings > Actions > General >
+   Allow GitHub Actions to create and approve pull requests** is on, it leaves a warning with a
+   link to open that pull request by hand.
+2. Merging that pull request is the decision to release. Ordinary merges only collect.
+3. When CI is green on `main`, it tags `vX.Y.Z` and starts the **Release** workflow.
+
+`python scripts/release.py next` prints the version the commits lead to.
+
+If CI on `main` failed for a reason outside the code, for example no free macOS runner, re-run
+the failed jobs. Running the Version workflow by hand on `main` tags without waiting for CI.
+
 ## Release checklist
+
+Before merging the release pull request:
 
 1. `main` is green, including the Install paths workflow.
 2. Run the **Benchmarks** workflow and compare with `docs/benchmarks/`.
 3. No open critical or high findings in `docs/security/`.
-4. Open a release pull request that:
-   - sets the new version in `backend/pyproject.toml`, `backend/agentforge/__init__.py`,
-     `frontend/package.json`, `rust/agentforge-core/Cargo.toml` and
-     `rust/agentforge-core/pyproject.toml`, and refreshes the lockfiles;
-   - renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and adds a new empty
-     `## [Unreleased]`;
-   - increases `SCHEMA_VERSION` in `backend/agentforge/db_upgrade.py` if the database
-     changed in a way that is not just a new table or column.
+4. `SCHEMA_VERSION` in `backend/agentforge/db_upgrade.py` was raised if the database changed.
 5. Try an upgrade from the previous release with a copy of a real data folder, and a
    rollback with `agentforge restore`.
-6. Merge, then tag the merge commit: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-7. Wait for the **Release** workflow. It publishes the images and creates a **draft**
-   GitHub release with the wheels and `SHA256SUMS`.
-8. Replace the generated notes with the changelog section, check the assets, publish.
+
+After merging:
+
+6. Wait for the tag and the **Release** workflow. It publishes the images and creates a
+   **draft** GitHub release with the wheels and `SHA256SUMS`.
+7. Replace the generated notes with the changelog section, check the assets, publish.
 
 ## Verifying a release
 
