@@ -293,16 +293,15 @@
 
 /* ---- Data-heavy content on small screens ------------------------------------ */
 
-@media (max-width: 640px) {
-  .data-table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
+/* Long names break inside the name column; the numbers beside them keep their place. */
+.data-table th[scope="row"] {
+  min-width: 6rem;
+  overflow-wrap: anywhere;
+}
 
-  .data-table th,
-  .data-table td {
+@media (max-width: 640px) {
+  /* Names wrap and numbers stay whole, so a small table fits. A wide one scrolls in its region. */
+  .data-table:not(.data-table--text) td {
     white-space: nowrap;
   }
 
@@ -344,6 +343,7 @@
 
 /* Names, paths and addresses without spaces wrap instead of widening the page. */
 .ws-list__name,
+.wf-list__name,
 .skill-row__name,
 .provider-row__name,
 .provider-row__meta > span,

@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowRight, Bot, CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { routeHref } from "../hooks/useHashRoute";
 import { agentKey, type AgentState } from "../lib/agents";
-import { formatTokens } from "../lib/format";
+import { formatTokens, modelLabel } from "../lib/format";
 import { ROLE_LABEL, type AgentRole } from "../lib/plan";
 import { layers } from "../lib/workflow";
 
@@ -97,7 +97,8 @@ function AgentCard({ agent, next }: { agent: AgentState; next: string[] }) {
       <span className="agent-card__name">{agent.name}</span>
       {agent.job && <span className="agent-card__job">{agent.job}</span>}
       <span className="agent-card__model">
-        <Bot size={12} aria-hidden /> {agent.provider_name} · {agent.model}
+        <Bot size={12} aria-hidden />
+        <span>{modelLabel(agent.provider_name, agent.model)}</span>
       </span>
       {agent.currentTitle && <span className="agent-card__task">{agent.currentTitle}</span>}
       {agent.inputTokens + agent.outputTokens > 0 && (

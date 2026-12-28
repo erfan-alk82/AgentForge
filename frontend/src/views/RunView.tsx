@@ -30,7 +30,7 @@ import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { LoadError, LoadingState } from "../components/States";
-import { firstLine, formatTokens, STATUS_LABEL } from "../lib/format";
+import { firstLine, formatTokens, modelLabel, STATUS_LABEL } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
 
 /** Above this many characters (or four lines) the task is folded. */
@@ -227,14 +227,14 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             </span>
           )}
           <span className="copy-row">
-            <span>
-              <Folder size={14} aria-hidden /> <span className="mono">{run.workspace}</span>
-            </span>
+            <Folder size={14} aria-hidden />
+            <span className="mono">{run.workspace}</span>
             <CopyButton text={run.workspace} what="folder path" />
           </span>
           {provider && (
             <span>
-              <Bot size={14} aria-hidden /> {provider.name} · {provider.model}
+              <Bot size={14} aria-hidden />
+              <span>{modelLabel(provider.name, provider.model)}</span>
             </span>
           )}
           {usage.input + usage.output > 0 && (

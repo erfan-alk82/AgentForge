@@ -34,6 +34,7 @@ from agentforge.models import (
     ChatRecord,
     CiCheck,
     CiWatch,
+    Deployment,
     ProjectRecord,
     ProviderKind,
     ProviderRecord,
@@ -41,6 +42,7 @@ from agentforge.models import (
     RunStatus,
     SkillRecord,
     WorkspaceRecord,
+    utcnow,
 )
 from agentforge.storage import PostgresStorage, SqliteStorage
 from agentforge.storage_contract import INTERRUPTED, StorageBackend
@@ -546,3 +548,35 @@ async def test_erasing_a_project_counts_then_deletes_and_records_it(
     assert deleted["workspaces"] == 1
     assert await storage.list_workspaces() == []
     assert [e.action for e in await storage.list_audit("default", 10)] == ["data.erase"]
+
+
+@pytest.mark.anyio
+async def test_a_deployment_is_recorded_once_and_one_runs_at_a_time(
+    storage: StorageBackend,
+) -> None:
+    now = utcnow()
+    first = Deployment(
+        id="d1",
+        project_id="default",
+        kind="deploy",
+        repo="o/r",
+        sha="abc1234",
+        workspace="/w",
+        config_digest="x",
+        created_at=now,
+        updated_at=now,
+    )
+    second = first.model_copy(update={"id": "d2"})
+
+    assert await storage.add_deployment(first) is True
+    assert await storage.add_deployment(first) is False
+    await storage.add_deployment(second)
+    assert await storage.claim_deployment("d1", "owner") is True
+    assert await storage.claim_deployment("d2", "owner") is False
+
+    await storage.fail_running_deployments("stopped")
+
+    assert (await storage.get_deployment("d1")).status == "failed"
+    assert len(await storage.list_deployments("default")) == 2
+    await storage.save_deployment(second.model_copy(update={"status": "rejected"}))
+    assert (await storage.get_deployment("d2")).status == "rejected"

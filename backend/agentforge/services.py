@@ -17,6 +17,7 @@ from agentforge.backups import BackupService
 from agentforge.chat_service import ChatService
 from agentforge.config import Settings
 from agentforge.data_transfer import DataTransferService
+from agentforge.deployments import Deployments
 from agentforge.erase import EraseService
 from agentforge.github_service import GitHubService
 from agentforge.mcp_service import McpService
@@ -51,6 +52,7 @@ class Services:
     agents: AgentService
     monitoring: MonitoringService
     github: GitHubService
+    deployments: Deployments
     workflows: WorkflowService
     skills: SkillService
     insights: WorkspaceInsights
@@ -94,6 +96,7 @@ class Services:
             health=HealthMonitor(storage, http, providers.health, settings.health_interval_s),
             mcp=mcp,
             github=github,
+            deployments=Deployments(storage, http, settings),
             agents=agents,
             workflows=workflows,
             packages=PackageService(
@@ -164,12 +167,14 @@ class Services:
         await self.workflows.ensure_default()
         if self.settings.projectmem_auto:
             await projectmem.ensure_default(self.mcp, self.storage)
+        await self.deployments.startup()
         self.health.start()
         self.retention.start()
         self.backups.start()
 
     async def shutdown(self) -> None:
         await self.health.stop()
+        await self.deployments.shutdown()
         await self.retention.stop()
         await self.backups.stop()
         await self.runs.shutdown()

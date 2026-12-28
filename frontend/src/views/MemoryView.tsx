@@ -297,7 +297,7 @@ function MemoryRow({ item, onOpen }: { item: MemoryItem; onOpen: () => void }) {
       </span>
       <span className="memory-row__main">
         <span className="memory-row__title">
-          {item.title}
+          <span>{item.title}</span>
           {item.status !== "active" && (
             <span className="memory-status" data-status={item.status}>
               {STATUS_LABEL[item.status]}
