@@ -55,7 +55,7 @@ const resource = (data: Provider[]): Resource<Provider[]> => ({
 
 type FetchMock = MockInstance<typeof fetch>;
 
-const LISTS = ["/api/v1/agents", "/api/v1/workflows", "/api/v1/skills"];
+const LISTS = ["/api/v1/agents", "/api/v1/workflows", "/api/v1/skills", "/api/v1/workers"];
 
 /** Agent, workflow and skill lists are empty; POST /api/v1/runs returns `run`. */
 function mockApi(run: unknown): FetchMock {
