@@ -1,4 +1,4 @@
-"""Command line: `agentforge` runs the API server; `backup`, `restore` and `doctor` look after it.
+"""Command line: `agentforge` runs the API server, looks after it, and uses its API.
 
 Also available as `python -m agentforge`.
 """
@@ -21,6 +21,7 @@ from agentforge.errors import AppError
 from agentforge.migrate_data import migrate_to_postgres
 from agentforge.runner_client import check_server, run_runner
 from agentforge.storage import open_storage
+from agentforge.terminal import parser as terminal
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         ("enable", "let a disabled user sign in again"),
     ):
         actions.add_parser(action, help=text).add_argument("name")
+    terminal.register(commands)
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -72,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "backup":
             _require_sqlite(settings, "backup")
             print(f"Backup saved to {db_upgrade.backup(settings.db_path)}")
+        elif args.command in terminal.API_COMMANDS:
+            return terminal.dispatch(args, settings)
         elif args.command == "doctor":
             return _doctor(settings, as_json=args.json, model_call=args.model_call)
         elif args.command == "runner":
