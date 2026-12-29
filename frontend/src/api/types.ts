@@ -1204,7 +1204,24 @@ export interface Spec {
   approved_by?: string | null;
 }
 
+export interface IssueWork {
+  suggestion: "quick" | "planned";
+  reason: string;
+  tasks: IssueTask[];
+  runs: { id: string; status: string; task: string }[];
+  specs: { id: string; title: string; status: string }[];
+}
+
+export interface IssueTask {
+  id: string;
+  title: string;
+  status: string;
+  run_id: string | null;
+}
+
 export interface ProjectTask {
+  /** Empty for a task straight from an issue: it has no specification. */
+  spec_id?: string;
   id: string;
   title: string;
   detail: string;

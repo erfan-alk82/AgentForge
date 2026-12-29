@@ -104,6 +104,8 @@ import type {
   FinishState,
   AttachedIssue,
   IssueDetail,
+  IssueTask,
+  IssueWork,
   IssuePage,
   Repositories,
   RepoSettings,
@@ -440,6 +442,18 @@ export const api = {
 
   listIssues: (repo: string, filters: Record<string, string>) =>
     request<IssuePage>(`/api/v1/repos/${repo}/issues?${new URLSearchParams(filters)}`),
+  issueWork: (repo: string, number: number) =>
+    request<IssueWork>(`/api/v1/repos/${repo}/issues/${number}/work`),
+  addIssuesToBoard: (repo: string, numbers: number[], provider_id: string) =>
+    request<IssueTask[]>(
+      `/api/v1/repos/${repo}/issues/board`,
+      json("POST", { numbers, provider_id }),
+    ),
+  planIssue: (repo: string, number: number, provider_id: string) =>
+    request<{ spec_id: string }>(
+      `/api/v1/repos/${repo}/issues/${number}/plan`,
+      json("POST", { provider_id }),
+    ),
   getIssue: (repo: string, number: number) =>
     request<IssueDetail>(`/api/v1/repos/${repo}/issues/${number}`),
   runIssues: (id: string) => request<AttachedIssue[]>(`/api/v1/runs/${id}/issues`),

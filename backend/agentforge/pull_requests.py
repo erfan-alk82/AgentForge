@@ -129,6 +129,10 @@ async def _build(
 ) -> tuple[Preview, list[TaskRecord]]:
     if task.status != "done":
         raise ConflictError("task_not_done", "Only a done task gets a pull request.")
+    if not task.spec_id:
+        raise ConflictError(
+            "task_from_issue", "Publish this task with Finish on its run, which names the issue."
+        )
     spec = await services.specs.get(task.spec_id)
     project = await services.storage.get_project(spec.project_id)
     granularity = project.pr_granularity if project else "task"

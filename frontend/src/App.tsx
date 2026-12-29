@@ -147,7 +147,7 @@ export function App() {
           {route.name === "settings" && <SettingsView />}
           {route.name === "approvals" && <ApprovalsView />}
           {route.name === "specs" && <SpecsView />}
-          {route.name === "issues" && <IssuesView />}
+          {route.name === "issues" && <IssuesView providers={providers.data ?? []} />}
           {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
           {route.name === "workspaces" && (
             <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />

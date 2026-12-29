@@ -188,7 +188,7 @@ export function TaskBoard() {
                         <Trash2 size={14} aria-hidden /> Remove copy
                       </button>
                     )}
-                    {task.status === "done" && (
+                    {task.status === "done" && task.spec_id !== "" && (
                       <button
                         className="btn"
                         type="button"

@@ -201,6 +201,8 @@ class RunManager:
         )
         if verify:
             crew = await self._with_checks(crew, runner_id, root)
+        if spec is not None:
+            private_source = private_source or await run_marks.private_spec(self._storage, spec.id)
         marks = await run_marks.inherit(
             self._storage,
             [parent_run_id, *(context_run_ids or [])],
@@ -421,6 +423,14 @@ class RunManager:
         events = await self._storage.list_events(run_id)
         saved = next((e.data.get("gate") for e in events if e.type == "run.started"), None)
         return saved or {}
+
+    async def worktree_of(self, run_id: str, home: Path) -> Path | None:
+        """Where a run of `home` worked, if that was a worktree. Raises once it is gone."""
+        saved = (await self._gate_state(run_id)).get("worktree")
+        found = await self._worktree_of(run_id, home)
+        if saved and found is None:
+            raise ConflictError("worktree_gone", "The folder this task worked in was removed.")
+        return found
 
     async def _worktree_of(self, run_id: str | None, home: Path) -> Path | None:
         """The worktree an earlier run of `home` worked in, if it still exists."""

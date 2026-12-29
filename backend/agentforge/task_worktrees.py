@@ -10,6 +10,7 @@ import asyncio
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from agentforge import task_source
 from agentforge.acceptance import TEST_TASK_TITLE
 from agentforge.errors import AppError, ConflictError
 from agentforge.gitops import git, identity
@@ -223,19 +224,23 @@ def _branch_at(listing: str, target: Path) -> str | None:
 
 async def refuse_overlap(services: Services, task: TaskRecord) -> None:
     """Raise while a running task may touch the same files. Call while holding STARTING."""
-    spec = await services.specs.get(task.spec_id)
-    home = await repository(Path(spec.workspace))
+    workspace = await task_source.workspace_of(services.storage, task)
+    home = await repository(Path(workspace)) if workspace else None
     if home is None:
         return
     for other in await services.tracker.list():
         if other.id == task.id or other.status != "in_progress":
             continue
-        theirs = await services.storage.get_spec(other.spec_id)
-        if theirs is None or await repository(Path(theirs.workspace)) != home:
+        theirs = await task_source.workspace_of(services.storage, other)
+        if theirs is None or await repository(Path(theirs)) != home:
             continue
         # One branch can't be worked on twice (a project with one pull request per spec).
         shared = task.branch and task.branch == other.branch
-        same_spec = task.spec_id == other.spec_id and await _one_branch_per_spec(services, spec)
+        same_spec = (
+            bool(task.spec_id)
+            and task.spec_id == other.spec_id
+            and await _one_branch_per_spec(services, await services.specs.get(task.spec_id))
+        )
         if shared or same_spec or overlap(task.files, other.files):
             raise ConflictError(
                 "task_overlaps",
@@ -249,17 +254,19 @@ async def _one_branch_per_spec(services: Services, spec: SpecRecord) -> bool:
 
 
 async def open_for(
-    services: Services, task: TaskRecord, spec: SpecRecord, branch: str
+    services: Services, task: TaskRecord, folder_path: str, branch: str
 ) -> Path | None:
     """The folder a task's run works in, or None to work in the workspace as before."""
-    workspace = Path(spec.workspace)
+    workspace = Path(folder_path)
     if task.runner_id or await repository(workspace) is None:
         return None
     await sweep(services)
     dependencies = []
     for other in await services.storage.list_tasks():
         # The acceptance tests are needed by every task of their spec.
-        tests = other.spec_id == spec.id and other.title == TEST_TASK_TITLE
+        tests = (
+            bool(task.spec_id) and other.spec_id == task.spec_id and other.title == TEST_TASK_TITLE
+        )
         if other.id == task.id or other.status != "done" or not other.branch:
             continue
         if other.id in task.depends_on or tests:
@@ -280,11 +287,11 @@ async def sweep(services: Services) -> None:
     for task in tasks:
         if not task.worktree or task.worktree in running | unfinished:
             continue
-        spec = await services.storage.get_spec(task.spec_id)
+        folder_path = await task_source.workspace_of(services.storage, task)
         target = Path(task.worktree)
-        if spec is None or services.runs.uses(target):
+        if folder_path is None or services.runs.uses(target):
             continue
-        workspace = Path(spec.workspace)
+        workspace = Path(folder_path)
         try:
             if await _exists(workspace, task.branch) and not await _merged(workspace, task.branch):
                 continue
@@ -298,7 +305,9 @@ async def discard(services: Services, task: TaskRecord, *, force: bool) -> None:
     """Remove a task's worktree. `force` is the owner's OK to lose what only it holds."""
     if not task.worktree:
         raise ConflictError("no_worktree", "This task has no worktree.")
-    spec = await services.specs.get(task.spec_id)
+    folder_path = await task_source.workspace_of(services.storage, task)
+    if folder_path is None:
+        raise ConflictError("no_worktree", "The repository of this task is not known any more.")
     target = Path(task.worktree)
     async with STARTING:
         sharing = [t for t in await services.tracker.list() if t.worktree == task.worktree]
@@ -306,7 +315,7 @@ async def discard(services: Services, task: TaskRecord, *, force: bool) -> None:
             raise ConflictError("worktree_busy", "A run is working in it. Cancel it first.")
         gone = await remove(
             services.settings.data_dir,
-            Path(spec.workspace),
+            Path(folder_path),
             target,
             task.branch,
             force=force,

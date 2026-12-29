@@ -59,7 +59,7 @@ class TaskTracker:
             task.id
             for task in tasks
             if task.status == "todo"
-            and task.spec_id in approved
+            and (not task.spec_id or task.spec_id in approved)
             and all(dependency in done for dependency in task.depends_on)
         }
 
@@ -70,6 +70,10 @@ class TaskTracker:
         if not set(depends_on) <= known:
             raise AppError("unknown_dependency", "A task it depends on doesn't exist.")
         return await self._add(spec_id, title, detail, list(dict.fromkeys(depends_on)))
+
+    async def add_without_spec(self, title: str, detail: str, depends_on: list[str]) -> TaskRecord:
+        """A task straight from an issue (#204). Tasks with a specification come from `add`."""
+        return await self._add("", title, detail, depends_on)
 
     async def plan(self, spec: SpecRecord) -> None:
         """Turn an approved plan into tasks. Work already started or done is kept."""

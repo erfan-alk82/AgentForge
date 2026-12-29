@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ExternalLink, Play } from "lucide-react";
-import { api } from "../api/client";
-import type { Issue, IssueDetail } from "../api/types";
+import { api, errorMessage } from "../api/client";
+import type { Issue, IssueDetail, IssueWork, Provider } from "../api/types";
 import { Drawer } from "../components/Drawer";
 import { LoadError, LoadingState } from "../components/States";
 import { Select } from "../components/ui/Select";
@@ -9,6 +9,7 @@ import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { saveDraft } from "../lib/draft";
 import { issueName } from "../lib/issues";
+import { toast } from "../lib/toast";
 
 const STATES = [
   { value: "open", label: "Open" },
@@ -18,7 +19,7 @@ const STATES = [
 const NO_FILTERS = { q: "", label: "", assignee: "", milestone: "" };
 
 /** The issues of the project's repositories, and the way from one to a task. */
-export function IssuesView() {
+export function IssuesView({ providers = [] }: { providers?: readonly Provider[] }) {
   const id = useId();
   const repositories = useResource(api.listRepositories);
   const [picked, setPicked] = useState("");
@@ -27,6 +28,11 @@ export function IssuesView() {
   const [filters, setFilters] = useState(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [opened, setOpened] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [chosenProvider, setProvider] = useState("");
+  const provider = chosenProvider || (providers[0]?.id ?? "");
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const repo = picked || (repositories.data?.repos[0]?.repo ?? "");
 
   const load = useCallback(
@@ -42,6 +48,20 @@ export function IssuesView() {
     // Only a change of what is asked for asks again.
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const addToBoard = async () => {
+    setAdding(true);
+    setBoardError(null);
+    try {
+      const tasks = await api.addIssuesToBoard(repo, chosen, provider);
+      toast(`${tasks.length} on the task board`);
+      setChosen([]);
+      navigate(routeHref.specs);
+    } catch (err) {
+      setBoardError(errorMessage(err));
+    } finally {
+      setAdding(false);
+    }
+  };
   const search = (event: FormEvent) => {
     event.preventDefault();
     setFilters(typed);
@@ -96,6 +116,7 @@ export function IssuesView() {
                 }))}
                 onChange={(value) => {
                   setPicked(value);
+                  setChosen([]);
                   setPage(1);
                 }}
               />
@@ -133,13 +154,51 @@ export function IssuesView() {
           <ul className="tool-list">
             {list.data?.issues.map((issue) => (
               <li key={issue.number} className="stack">
-                <button type="button" className="btn" onClick={() => setOpened(issue.number)}>
-                  #{issue.number} {issue.title}
-                </button>
+                <div className="form-actions">
+                  <input
+                    type="checkbox"
+                    aria-label={`Choose #${issue.number}`}
+                    checked={chosen.includes(issue.number)}
+                    onChange={(e) =>
+                      setChosen(
+                        e.target.checked
+                          ? [...chosen, issue.number]
+                          : chosen.filter((n) => n !== issue.number),
+                      )
+                    }
+                  />
+                  <button type="button" className="btn" onClick={() => setOpened(issue.number)}>
+                    #{issue.number} {issue.title}
+                  </button>
+                </div>
                 <span className="field__hint">{summary(issue)}</span>
               </li>
             ))}
           </ul>
+          {chosen.length > 0 && (
+            <div className="panel stack" role="region" aria-label="Chosen issues">
+              <ProviderChoice providers={providers} value={provider} onChange={setProvider} />
+              {boardError && (
+                <div className="notice notice--error" role="alert">
+                  {boardError}
+                </div>
+              )}
+              <p className="field__hint">
+                Each becomes a task without a specification. An issue waits for the chosen issues
+                that block it. Nothing starts.
+              </p>
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={adding || !provider}
+                  onClick={() => void addToBoard()}
+                >
+                  Add {chosen.length} to the task board
+                </button>
+              </div>
+            </div>
+          )}
           {list.data && (page > 1 || list.data.has_more) && (
             <div className="form-actions">
               <button
@@ -164,7 +223,14 @@ export function IssuesView() {
         </>
       )}
       {opened !== null && (
-        <IssueDrawer repo={repo} number={opened} onClose={() => setOpened(null)} />
+        <IssueDrawer
+          repo={repo}
+          number={opened}
+          providers={providers}
+          provider={provider}
+          onProvider={setProvider}
+          onClose={() => setOpened(null)}
+        />
       )}
     </div>
   );
@@ -192,12 +258,80 @@ function warnings(issue: IssueDetail): string[] {
   return found;
 }
 
-type DrawerProps = { repo: string; number: number; onClose: () => void };
+type ProviderProps = {
+  providers: readonly Provider[];
+  value: string;
+  onChange: (id: string) => void;
+};
 
-function IssueDrawer({ repo, number, onClose }: DrawerProps) {
+function ProviderChoice({ providers, value, onChange }: ProviderProps) {
+  const id = useId();
+  if (providers.length === 0) {
+    return (
+      <p className="field__hint">
+        <a href={routeHref.providers}>Add an AI provider</a> to make tasks from issues.
+      </p>
+    );
+  }
+  return (
+    <div className="field">
+      <label className="field__label" htmlFor={id}>
+        AI provider
+      </label>
+      <Select
+        id={id}
+        value={value}
+        options={providers.map((p) => ({ value: p.id, label: p.name }))}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+type DrawerProps = {
+  repo: string;
+  number: number;
+  providers: readonly Provider[];
+  provider: string;
+  onProvider: (id: string) => void;
+  onClose: () => void;
+};
+
+function IssueDrawer({ repo, number, providers, provider, onProvider, onClose }: DrawerProps) {
   const load = useCallback(() => api.getIssue(repo, number), [repo, number]);
   const issue = useResource(load);
   const found = issue.data;
+  const loadWork = useCallback(() => api.issueWork(repo, number), [repo, number]);
+  const belonging = useResource(loadWork);
+  const [busy, setBusy] = useState<"quick" | "plan" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (kind: "quick" | "plan", step: () => Promise<string>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      navigate(await step());
+    } catch (err) {
+      setError(errorMessage(err));
+      await belonging.reload();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const quick = () =>
+    run("quick", async () => {
+      const [task] = await api.addIssuesToBoard(repo, [number], provider);
+      if (task.status !== "todo") {
+        return task.run_id ? routeHref.run(task.run_id) : routeHref.specs;
+      }
+      const started = await api.startTask(task.id);
+      return started.run_id ? routeHref.run(started.run_id) : routeHref.specs;
+    });
+  const plan = () =>
+    run("plan", async () => {
+      await api.planIssue(repo, number, provider);
+      return routeHref.specs;
+    });
 
   const work = () => {
     if (!found) return;
@@ -221,9 +355,25 @@ function IssueDrawer({ repo, number, onClose }: DrawerProps) {
           <button type="button" className="btn" onClick={onClose}>
             Close
           </button>
-          <button type="button" className="btn btn--primary" disabled={!found} onClick={work}>
+          <button type="button" className="btn" disabled={!found} onClick={work}>
             <Play size={16} aria-hidden /> Work on this issue
           </button>
+          {(["quick", "plan"] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={`btn ${
+                belonging.data?.suggestion === (kind === "plan" ? "planned" : "quick")
+                  ? "btn--primary"
+                  : ""
+              }`}
+              disabled={!found || !provider || busy !== null}
+              aria-busy={busy === kind}
+              onClick={() => void (kind === "quick" ? quick() : plan())}
+            >
+              {kind === "quick" ? "Quick task" : "Plan it"}
+            </button>
+          ))}
         </>
       }
     >
@@ -238,6 +388,13 @@ function IssueDrawer({ repo, number, onClose }: DrawerProps) {
               {text}
             </div>
           ))}
+          {error && (
+            <div className="notice notice--error" role="alert">
+              {error}
+            </div>
+          )}
+          <ProviderChoice providers={providers} value={provider} onChange={onProvider} />
+          {belonging.data && <Belonging work={belonging.data} />}
           <p className="issue__text">{found.body || "No description."}</p>
           {found.discussion.map((comment, index) => (
             <div key={index}>
@@ -251,5 +408,35 @@ function IssueDrawer({ repo, number, onClose }: DrawerProps) {
         </div>
       )}
     </Drawer>
+  );
+}
+
+function Belonging({ work }: { work: IssueWork }) {
+  const count = work.tasks.length + work.runs.length + work.specs.length;
+  return (
+    <section aria-label="In AgentForge">
+      <p className="field__hint">{work.reason}</p>
+      {count > 0 && (
+        <ul className="tool-list">
+          {work.specs.map((spec) => (
+            <li key={spec.id}>
+              <a href={routeHref.specs}>Specification: {spec.title}</a> · {spec.status}
+            </li>
+          ))}
+          {work.tasks
+            .filter((task) => !task.run_id)
+            .map((task) => (
+              <li key={task.id}>
+                <a href={routeHref.specs}>On the task board</a> · {task.status}
+              </li>
+            ))}
+          {work.runs.map((run) => (
+            <li key={run.id}>
+              <a href={routeHref.run(run.id)}>{run.task}</a> · {run.status}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
