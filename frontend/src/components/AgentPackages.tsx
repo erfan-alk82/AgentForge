@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
+import { ExportDialog, type ExportChoice } from "./ExportDialog";
 import { SkillFindings } from "./SkillFindings";
 import { LoadError, LoadingState } from "./States";
 import { CopyButton } from "./ui/CopyButton";
@@ -24,12 +25,14 @@ import type {
   PackageInfo,
   PackagePreview,
   Provider,
+  Workflow,
 } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { FileButton } from "./ui/FileButton";
 
 type Props = {
   agents: readonly Agent[];
+  workflows?: readonly Workflow[];
   providers: readonly Provider[];
   /** Called after agents or workflows were added or removed. */
   onChanged: () => void;
@@ -43,7 +46,7 @@ const SIGNATURE_LABEL: Record<PackageInfo["signature"], string> = {
 };
 
 /** Install, try, remove and export shareable agent packages. */
-export function AgentPackages({ agents, providers, onChanged }: Props) {
+export function AgentPackages({ agents, workflows = [], providers, onChanged }: Props) {
   const id = useId();
   const installed = useResource(api.listPackages);
   const hub = useResource(api.packageHub);
@@ -209,7 +212,7 @@ export function AgentPackages({ agents, providers, onChanged }: Props) {
         )}
       </section>
 
-      <ExportPackage agents={agents} />
+      <ExportPackage agents={agents} workflows={workflows} />
     </div>
   );
 }
@@ -381,84 +384,64 @@ function InstalledPackage({
   );
 }
 
-function ExportPackage({ agents }: { agents: readonly Agent[] }) {
+function ExportPackage({
+  agents,
+  workflows,
+}: {
+  agents: readonly Agent[];
+  workflows: readonly Workflow[];
+}) {
   const id = useId();
-  const [name, setName] = useState("");
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  const download = async () => {
-    setError(null);
-    try {
-      const { document: text } = await api.exportPackage(name, chosen);
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const link = window.document.createElement("a");
-      link.href = url;
-      link.download = `${name}.agentpkg.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  };
+  const [agentIds, setAgentIds] = useState<string[]>([]);
+  const [workflowIds, setWorkflowIds] = useState<string[]>([]);
+  const [choice, setChoice] = useState<ExportChoice | null>(null);
 
   if (agents.length === 0) return null;
+  const toggle = (list: string[], value: string) =>
+    list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+  const groups = [
+    { label: "Workflows, with their agents", items: workflows, chosen: workflowIds, set: setWorkflowIds },
+    { label: "Agents, with their skills", items: agents, chosen: agentIds, set: setAgentIds },
+  ];
+  const first =
+    workflows.find((w) => workflowIds.includes(w.id)) ?? agents.find((a) => agentIds.includes(a.id));
+
   return (
     <section className="panel stack" aria-labelledby={`${id}-export`}>
       <h2 className="panel__title" id={`${id}-export`}>
-        Share your agents
+        Share several at once
       </h2>
-      {error && (
-        <div className="notice notice--error" role="alert">
-          <XCircle size={16} aria-hidden /> {error}
-        </div>
+      {groups.map(
+        (group) =>
+          group.items.length > 0 && (
+            <fieldset key={group.label} className="form-section">
+              <legend className="field__label">{group.label}</legend>
+              <div className="check-list">
+                {group.items.map((item) => (
+                  <label key={item.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={group.chosen.includes(item.id)}
+                      onChange={() => group.set((list) => toggle(list, item.id))}
+                    />
+                    <span className="check__label">{item.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ),
       )}
-      <div className="field">
-        <label className="field__label" htmlFor={`${id}-name`}>
-          Package name
-        </label>
-        <input
-          id={`${id}-name`}
-          className="input"
-          value={name}
-          maxLength={60}
-          placeholder="my-review-team"
-          aria-describedby={`${id}-name-hint`}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <span className="field__hint" id={`${id}-name-hint`}>
-          Lowercase letters, digits, - and _.
-        </span>
-      </div>
-      <fieldset className="form-section">
-        <legend className="field__label">Agents to include, with their skills</legend>
-        <div className="check-list">
-          {agents.map((agent) => (
-            <label key={agent.id} className="check">
-              <input
-                type="checkbox"
-                checked={chosen.includes(agent.id)}
-                onChange={() =>
-                  setChosen((list) =>
-                    list.includes(agent.id) ? list.filter((x) => x !== agent.id) : [...list, agent.id],
-                  )
-                }
-              />
-              <span className="check__label">{agent.name}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
       <div>
         <button
           type="button"
           className="btn"
-          disabled={!/^[a-z0-9][a-z0-9_-]*$/.test(name) || chosen.length === 0}
-          onClick={() => void download()}
+          disabled={!first}
+          onClick={() => first && setChoice({ title: first.name, agentIds, workflowIds })}
         >
           <Download size={15} aria-hidden /> Export package
         </button>
       </div>
+      <ExportDialog choice={choice} onClose={() => setChoice(null)} />
     </section>
   );
 }

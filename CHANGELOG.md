@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Export a single agent or a workflow with its agents and skills, from where you see it or with `agentforge packages export`. A dialog shows what is inside, what does not travel and what looks private (#196).
+
 ## [1.0.0] - 2026-12-28
 
 The first stable release. The compatibility policy in `docs/guides/compatibility.md` applies from here.

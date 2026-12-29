@@ -89,6 +89,8 @@ import type {
   PullRequestPreview,
   PullRequestTarget,
   Worker,
+  PackageExport,
+  PackageExportInput,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -310,11 +312,8 @@ export const api = {
       `/api/v1/packages/${encodeURIComponent(name)}/evals`,
       json("POST", { provider_id: providerId }),
     ),
-  exportPackage: (name: string, agentIds: string[]) =>
-    request<{ document: string }>(
-      "/api/v1/packages/export",
-      json("POST", { name, agent_ids: agentIds }),
-    ),
+  exportPackage: (input: PackageExportInput) =>
+    request<PackageExport>("/api/v1/packages/export", json("POST", input)),
   tryAgentSettings: (input: {
     provider_id: string;
     prompt: string;

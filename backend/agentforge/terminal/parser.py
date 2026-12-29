@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 
 from agentforge.config import Settings
-from agentforge.terminal import resources, tasks
+from agentforge.terminal import packages, resources, tasks
 from agentforge.terminal.client import connect
 
-API_COMMANDS = ("run", "runs", "chat", "settings", *resources.RESOURCES)
+API_COMMANDS = ("run", "runs", "chat", "settings", "packages", *resources.RESOURCES)
 
 
 def _connection_options() -> argparse.ArgumentParser:
@@ -56,6 +56,18 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
     chat.add_argument("--model", default="", help="provider name or id; default: the first")
     chat.add_argument("--message", default="", help="send one message and exit")
 
+    package = commands.add_parser("packages", help="share agents and workflows")
+    actions = package.add_subparsers(dest="action", required=True)
+    export = add(actions, "export", "write a package to standard output")
+    export.add_argument("--workflow", action="append", default=[], help="name or id; repeatable")
+    export.add_argument("--agent", action="append", default=[], help="name or id; repeatable")
+    export.add_argument("--name", default="", help="package name; default: from the first item")
+    export.add_argument("--version", default="1.0.0")
+    export.add_argument("--description", default="")
+    export.add_argument("--author", default="")
+    export.add_argument("--license", default="")
+    export.add_argument("--changelog", default="", help="notes for this version")
+
     for name, resource in resources.RESOURCES.items():
         group_parser = commands.add_parser(name, help=f"manage {name}")
         actions = group_parser.add_subparsers(dest="action", required=True)
@@ -86,6 +98,7 @@ def dispatch(args: argparse.Namespace, settings: Settings) -> int:
         "run": tasks.run_task,
         "runs": tasks.runs,
         "chat": tasks.chat,
+        "packages": packages.export,
         "settings": resources.permissions,
         **dict.fromkeys(resources.RESOURCES, resources.manage),
     }
