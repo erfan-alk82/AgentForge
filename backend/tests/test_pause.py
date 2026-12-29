@@ -9,6 +9,7 @@ import pytest
 
 from agentforge.config import Settings
 from agentforge.models import utcnow
+from agentforge.pausing import PausePolicy, next_attempt, pause_for
 from tests.test_continue import Models, _start
 from tests.test_resume import _finished, _server, _until
 
@@ -77,3 +78,29 @@ def test_nothing_continues_by_itself_unless_the_project_says_so(
         calls = len(models.calls)
         api.portal.call(api.app.state.continuer.tick, utcnow() + timedelta(days=2))  # type: ignore
         assert len(models.calls) == calls
+
+
+@pytest.mark.parametrize(
+    ("code", "retryable", "pauses"),
+    [
+        ("budget_exceeded", False, True),
+        ("provider_unreachable", True, True),
+        ("provider_billing", False, True),
+        ("provider_http_error", True, True),
+        ("provider_http_error", False, False),
+        ("provider_bad_response", False, False),
+        ("check_failed", False, False),
+        ("internal", False, False),
+    ],
+)
+def test_only_causes_a_person_or_time_can_fix_pause(
+    code: str, retryable: bool, pauses: bool
+) -> None:
+    assert (pause_for(code, retryable, None) is not None) is pauses
+
+
+@pytest.mark.parametrize("reason", ["budget_exceeded", "step_limit", "paused_by_person"])
+def test_these_never_continue_by_themselves(reason: str) -> None:
+    rules = PausePolicy(auto_continue=True)
+    pause = {"reason": reason, "at": utcnow().isoformat(), "until": None}
+    assert not next_attempt(pause, [], rules, utcnow() + timedelta(days=1))
