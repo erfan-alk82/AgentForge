@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from agentforge import pausing, repos
+from agentforge import pausing, repos, run_marks
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -175,6 +175,7 @@ class RunManager:
         worktree: Path | None = None,
         external: WorkerSpec | None = None,
         pause: bool = True,
+        private_source: bool = False,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents.
 
@@ -199,6 +200,13 @@ class RunManager:
         )
         if verify:
             crew = await self._with_checks(crew, runner_id)
+        marks = await run_marks.inherit(
+            self._storage,
+            [parent_run_id, *(context_run_ids or [])],
+            private=private_source,
+        )
+        if marks.private and crew.connected_repos is not None:
+            crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if spec is not None:
             gate: SpecGate | None = await SpecGate.open(
                 self._storage,
@@ -249,6 +257,7 @@ class RunManager:
             else [],
         )
         run = await self._storage.add_run(run)
+        await run_marks.keep(self._storage, run.id, marks)
         if external is None:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
@@ -321,6 +330,9 @@ class RunManager:
             home=root,
         )
         crew = await self._with_checks(crew, None)
+        marks = await run_marks.of(self._storage, run.id)
+        if marks.private and crew.connected_repos is not None:
+            crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if over.max_steps is not None:
             crew = self._with_max_steps(crew, lineup, over)
         crew.spend.load((state.get("stopped") or {}).get("spend") or {})
@@ -1171,6 +1183,9 @@ class RunManager:
         if self._memory is None or not self._settings.memory_extract:
             return Usage()
         events = await self._storage.list_events(run.id)
+        # A private repository's text stays out of memory, which other work can read.
+        if (await run_marks.of(self._storage, run.id)).private:
+            return Usage()
         if any(e.type == "memory.written" for e in events):
             return Usage()
         try:

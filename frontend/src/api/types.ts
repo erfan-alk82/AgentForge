@@ -342,6 +342,7 @@ export interface PackageExport {
 }
 
 export interface RunInput {
+  issues?: IssueRef[];
   /** An external CLI for a single task. Omitted: the built-in loop. */
   worker?: string;
   runner_id?: string;
@@ -835,6 +836,44 @@ export interface ConnectedRepo {
 export interface Repositories {
   defaults: RepoSettings;
   repos: ConnectedRepo[];
+}
+
+export interface IssueRef {
+  repo: string;
+  number: number;
+}
+
+export interface Issue extends IssueRef {
+  title: string;
+  state: string;
+  url: string;
+  author: string;
+  labels: string[];
+  assignees: string[];
+  milestone: string | null;
+  comments: number;
+  updated_at: string;
+}
+
+export interface IssuePage {
+  issues: Issue[];
+  page: number;
+  has_more: boolean;
+}
+
+export interface IssueDetail extends Issue {
+  body: string;
+  discussion: { author: string; body: string; created_at: string }[];
+  pulls: { number: number; title: string; state: string; url: string }[];
+  assigned_to_other: boolean;
+  private: boolean;
+}
+
+/** An issue as a task's agent saw it. */
+export interface AttachedIssue extends IssueRef {
+  title: string;
+  url: string;
+  updated_at: string;
 }
 
 export interface GitHubStatus {

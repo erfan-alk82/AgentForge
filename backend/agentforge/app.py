@@ -19,6 +19,7 @@ from agentforge.api import (
     chat_routes,
     data_routes,
     deploy_routes,
+    issue_routes,
     mcp_routes,
     memory_routes,
     package_routes,
@@ -118,6 +119,7 @@ def create_app(
     app.include_router(data_routes.router)
     app.include_router(deploy_routes.router)
     app.include_router(repo_routes.router)
+    app.include_router(issue_routes.router)
     return app
 
 

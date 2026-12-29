@@ -20,6 +20,7 @@ from agentforge.data_transfer import DataTransferService
 from agentforge.deployments import Deployments
 from agentforge.erase import EraseService
 from agentforge.github_service import GitHubService
+from agentforge.issues import IssueService
 from agentforge.mcp_service import McpService
 from agentforge.memory import MemoryService
 from agentforge.monitoring import MonitoringService
@@ -54,6 +55,7 @@ class Services:
     monitoring: MonitoringService
     github: GitHubService
     repos: RepoService
+    issues: IssueService
     deployments: Deployments
     workflows: WorkflowService
     skills: SkillService
@@ -99,6 +101,7 @@ class Services:
             mcp=mcp,
             github=github,
             repos=RepoService(storage, github),
+            issues=IssueService(storage, github),
             deployments=Deployments(storage, http, settings),
             agents=agents,
             workflows=workflows,

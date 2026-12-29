@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type {
+  IssueRef,
   Permissions,
   Provider,
   Run,
@@ -22,6 +23,7 @@ import { ModeToggle } from "../components/ModeToggle";
 import { PermissionsPicker, permissionSummary } from "../components/PermissionsPicker";
 import { RunnerPicker } from "../components/RunnerPicker";
 import { Switch } from "../components/Switch";
+import { IssuePicker } from "../components/IssuePicker";
 import { addUploads, TaskAttachments, type Upload } from "../components/TaskAttachments";
 import { WorkspacePicker } from "../components/WorkspacePicker";
 import { LoadError } from "../components/States";
@@ -43,6 +45,7 @@ const MAX_TASK_SKILLS = 8;
 // Unfinished-form fields kept while you visit other pages (see lib/persist).
 const KEPT_FIELDS = [
   "task",
+  "issues",
   "mode",
   "providerId",
   "workspaceId",
@@ -113,6 +116,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
     if (incoming) {
       writeKept(kept("task"), incoming.task);
       writeKept(kept("mode"), incoming.mode);
+      writeKept(kept("issues"), incoming.issues ?? []);
       if (incoming.providerId) writeKept(kept("providerId"), incoming.providerId);
       // Let the draft's folder (matched by path below) win over a kept choice.
       if (incoming.workspacePath) writeKept(kept("workspaceId"), "");
@@ -123,6 +127,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
   });
   const [prefs] = useState(readPrefs);
   const [task, setTask] = useKeptState(kept("task"), "");
+  const [issues, setIssues] = useKeptState<IssueRef[]>(kept("issues"), []);
   const [mode, setMode] = useKeptState<RunMode>(kept("mode"), prefs.mode ?? "single");
   const [providerId, setProviderId] = useKeptState(kept("providerId"), prefs.providerId ?? "");
   const [workspaceId, setWorkspaceId] = useKeptState(kept("workspaceId"), prefs.workspaceId ?? "");
@@ -190,6 +195,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
         agent_id: mode === "single" && selectedAgent ? selectedAgent : null,
         workflow_id: mode === "team" && selectedFlow ? selectedFlow : null,
         skills: skillIds,
+        ...(issues.length ? { issues } : {}),
         context_run_ids: contextIds,
         files,
         uploads: uploads.map(({ name, content_base64 }) => ({ name, content_base64 })),
@@ -304,6 +310,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
                   ? "Reading files is automatic; every change and command waits for your approval."
                   : `Approvals for this task: ${permissionSummary(effective)}.`}
               </p>
+              <IssuePicker issues={issues} onChange={setIssues} />
               <TaskAttachments
                 workspace={workspaceList.find((w) => w.id === selectedWorkspace)}
                 runs={runs}

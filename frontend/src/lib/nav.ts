@@ -5,6 +5,7 @@ import {
   BookMarked,
   Bot,
   Cable,
+  CircleDot,
   FileText,
   FolderTree,
   MessageSquare,
@@ -31,6 +32,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Projects",
     items: [
       { route: "specs", href: routeHref.specs, label: "Specs", Icon: FileText },
+      { route: "issues", href: routeHref.issues, label: "Issues", Icon: CircleDot },
       { route: "workspaces", href: routeHref.workspaces, label: "Workspaces", Icon: FolderTree },
       { route: "memory", href: routeHref.memory, label: "Memory", Icon: BookMarked },
     ],

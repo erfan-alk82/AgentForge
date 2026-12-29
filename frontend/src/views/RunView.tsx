@@ -21,6 +21,7 @@ import { api, errorMessage } from "../api/client";
 import { CopyButton } from "../components/ui/CopyButton";
 import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
 import { PlanPanel } from "../components/PlanPanel";
+import { RunIssues } from "../components/RunIssues";
 import { AgentCards } from "../components/AgentCards";
 import { ContinueBox } from "../components/ContinueBox";
 import { Timeline } from "../components/Timeline";
@@ -227,6 +228,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           </div>
         )}
       </header>
+      <RunIssues runId={run.id} />
 
       <div className="run-layout">
       <aside className="run-layout__aside" aria-label="Task details">
