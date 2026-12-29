@@ -228,7 +228,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           </div>
         )}
       </header>
-      <RunIssues runId={run.id} isDone={run.status === "completed"} />
+      <RunIssues runId={run.id} parentId={run.parent_run_id ?? null} isDone={run.status === "completed"} />
 
       <div className="run-layout">
       <aside className="run-layout__aside" aria-label="Task details">

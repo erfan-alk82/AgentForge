@@ -2309,6 +2309,27 @@
     },
     "type": "object"
    },
+   "FollowUpIn": {
+    "properties": {
+     "instructions": {
+      "default": "",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "threads": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "threads"
+    ],
+    "type": "object"
+   },
    "FoundOut": {
     "properties": {
      "engine": {
@@ -5288,6 +5309,31 @@
     ],
     "type": "object"
    },
+   "PullReview": {
+    "properties": {
+     "reviews": {
+      "items": {
+       "$ref": "#/components/schemas/Verdict"
+      },
+      "type": "array"
+     },
+     "threads": {
+      "items": {
+       "$ref": "#/components/schemas/Thread"
+      },
+      "type": "array"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "threads",
+     "reviews"
+    ],
+    "type": "object"
+   },
    "Question": {
     "properties": {
      "choices": {
@@ -6280,6 +6326,21 @@
      "system",
      "mine",
      "online"
+    ],
+    "type": "object"
+   },
+   "Said": {
+    "properties": {
+     "author": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "author",
+     "body"
     ],
     "type": "object"
    },
@@ -7427,6 +7488,43 @@
     ],
     "type": "object"
    },
+   "Thread": {
+    "properties": {
+     "comments": {
+      "items": {
+       "$ref": "#/components/schemas/Said"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "integer"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "path": {
+      "type": "string"
+     },
+     "trusted": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "path",
+     "line",
+     "trusted",
+     "comments"
+    ],
+    "type": "object"
+   },
    "ToolOut": {
     "properties": {
      "description": {
@@ -7547,6 +7645,25 @@
      "label",
      "pricing_url",
      "prices_as_of"
+    ],
+    "type": "object"
+   },
+   "Verdict": {
+    "properties": {
+     "author": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "author",
+     "state",
+     "body"
     ],
     "type": "object"
    },
@@ -11847,6 +11964,86 @@
     },
     "responses": {
      "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review": {
+   "get": {
+    "operationId": "pull_review_api_v1_runs__run_id__review_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PullReview"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review/follow-up": {
+   "post": {
+    "operationId": "address_comments_api_v1_runs__run_id__review_follow_up_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FollowUpIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
       "content": {
        "application/json": {
         "schema": {

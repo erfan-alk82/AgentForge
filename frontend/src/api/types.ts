@@ -882,6 +882,7 @@ export interface FinishOptions {
   push: boolean;
   open_pull: boolean;
   comment: string;
+  replies?: Record<string, string>;
 }
 
 /** Everything that would be committed and sent, as the person approves it. */
@@ -902,6 +903,7 @@ export interface FinishPlan {
   reviewers: string[];
   assignees: string[];
   comment: string;
+  replies: [number, string][];
   note: string;
   push: boolean;
   open_pull: boolean;
@@ -913,6 +915,21 @@ export interface FinishState {
   committed: boolean;
   pushed: boolean;
   url: string | null;
+}
+
+export interface ReviewThread {
+  id: number;
+  path: string;
+  line: number | null;
+  /** Written by someone who can write to the repository. */
+  trusted: boolean;
+  comments: { author: string; body: string }[];
+}
+
+export interface PullReview {
+  url: string;
+  threads: ReviewThread[];
+  reviews: { author: string; state: string; body: string }[];
 }
 
 export interface GitHubStatus {
