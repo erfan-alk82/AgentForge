@@ -72,6 +72,16 @@ def _gate(action: Action) -> Any:
     return gate
 
 
+def _only_stricter(gate: Any) -> Any:
+    """A rule that can switch a tool off or make it ask, never skip the task's permissions."""
+
+    async def stricter(ws: Any, args: dict[str, Any]) -> str | None:
+        rule = await gate(ws, args)
+        return rule if rule in ("off", "ask") else None
+
+    return stricter
+
+
 def _clip(text: str | None) -> str:
     text = text or ""
     return text if len(text) <= MAX_BODY_CHARS else text[:MAX_BODY_CHARS] + "…"
@@ -272,6 +282,9 @@ def _tool(
     action: Action,
     preview: Any = None,
 ) -> Tool:
+    gate = _gate(action)
+    if name == "git_clone":
+        gate = _only_stricter(gate)  # it writes to the folder, so "read: allowed" is not enough
     return Tool(
         name,
         description,
@@ -280,7 +293,7 @@ def _tool(
         handler,
         preview=preview,
         integration="github",
-        gate=_gate(action),
+        gate=gate,
     )
 
 
