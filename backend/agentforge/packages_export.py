@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from agentforge import agent_evals
 from agentforge.agent.policy import redact
 from agentforge.agents_service import AgentService
 from agentforge.errors import AppError
@@ -142,13 +143,16 @@ async def build_package(
     skill_keys = _keys([(s.id, s.name) for s in skill_records.values()], "skill")
     flow_keys = _keys([(f.id, f.name) for f in flows], "workflow")
 
-    agent_entries = sorted(
-        (
-            _agent_entry(a, agent_keys[a.id], [skill_keys[i] for i in a.skills if i in skill_keys])
-            for a in records
-        ),
-        key=lambda entry: entry["key"],
-    )
+    evals = await agent_evals.stored(storage)
+    entries = []
+    for a in records:
+        entry = _agent_entry(
+            a, agent_keys[a.id], [skill_keys[i] for i in a.skills if i in skill_keys]
+        )
+        if evals.get(a.id):
+            entry["evals"] = [case.model_dump() for case in evals[a.id]]
+        entries.append(entry)
+    agent_entries = sorted(entries, key=lambda entry: entry["key"])
     skill_entries = sorted(
         (
             {
@@ -189,7 +193,8 @@ async def build_package(
 
     warnings = find_private_text("description", request.description)
     for agent_entry in agent_entries:
-        text = f"{agent_entry['description']}\n{agent_entry['instructions']}"
+        cases = json.dumps(agent_entry.get("evals", []), ensure_ascii=False)
+        text = f"{agent_entry['description']}\n{agent_entry['instructions']}\n{cases}"
         warnings += find_private_text(f"agent {agent_entry['name']}", text)
     for skill_entry in skill_entries:
         text = f"{skill_entry['description']}\n{skill_entry['body']}"

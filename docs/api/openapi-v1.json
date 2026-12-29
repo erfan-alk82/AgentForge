@@ -43,6 +43,18 @@
     ],
     "type": "object"
    },
+   "AgentEvals": {
+    "properties": {
+     "cases": {
+      "items": {
+       "$ref": "#/components/schemas/EvalCase"
+      },
+      "maxItems": 50,
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "AgentIn": {
     "properties": {
      "description": {
@@ -1601,6 +1613,40 @@
     "required": [
      "scope",
      "confirm"
+    ],
+    "type": "object"
+   },
+   "EvalCase": {
+    "additionalProperties": false,
+    "properties": {
+     "expect": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "type": "string"
+     },
+     "prompt": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "reject": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "prompt"
     ],
     "type": "object"
    },
@@ -3464,6 +3510,17 @@
      "document": {
       "type": "string"
      },
+     "installed": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "package": {
       "additionalProperties": true,
       "type": "object"
@@ -3471,6 +3528,17 @@
     },
     "required": [
      "package",
+     "document"
+    ],
+    "type": "object"
+   },
+   "PreviousOut": {
+    "properties": {
+     "document": {
+      "type": "string"
+     }
+    },
+    "required": [
      "document"
     ],
     "type": "object"
@@ -6340,6 +6408,25 @@
     ],
     "type": "object"
    },
+   "UpdateOut": {
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "source": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "available",
+     "version",
+     "source"
+    ],
+    "type": "object"
+   },
    "UploadIn": {
     "properties": {
      "content_base64": {
@@ -6666,6 +6753,27 @@
        }
       ]
      },
+     "agent_choices": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 20,
+      "type": "object"
+     },
+     "agents": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 20,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "digest": {
       "maxLength": 64,
       "minLength": 64,
@@ -6675,6 +6783,39 @@
       "maxLength": 2097152,
       "minLength": 2,
       "type": "string"
+     },
+     "models": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 20,
+      "type": "object"
+     },
+     "source": {
+      "default": "",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "workflow_choices": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 10,
+      "type": "object"
+     },
+     "workflows": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -6928,6 +7069,167 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AgentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/{agent_id}/duplicate": {
+   "post": {
+    "operationId": "duplicate_agent_api_v1_agents__agent_id__duplicate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "agent_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/{agent_id}/evals": {
+   "get": {
+    "operationId": "get_agent_evals_api_v1_agents__agent_id__evals_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "agent_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentEvals"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "set_agent_evals_api_v1_agents__agent_id__evals_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "agent_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AgentEvals"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentEvals"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/agents/{agent_id}/evals/run": {
+   "post": {
+    "operationId": "run_agent_evals_api_v1_agents__agent_id__evals_run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "agent_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EvalIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EvalOut"
+         },
+         "type": "array"
         }
        }
       }
@@ -8818,6 +9120,41 @@
     }
    }
   },
+  "/api/v1/packages/{name}/check-update": {
+   "post": {
+    "operationId": "check_update_api_v1_packages__name__check_update_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/packages/{name}/evals": {
    "post": {
     "operationId": "run_package_evals_api_v1_packages__name__evals_post",
@@ -8850,6 +9187,41 @@
           "$ref": "#/components/schemas/EvalOut"
          },
          "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/packages/{name}/previous": {
+   "get": {
+    "operationId": "previous_version_api_v1_packages__name__previous_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviousOut"
         }
        }
       }
@@ -11678,6 +12050,41 @@
     ],
     "responses": {
      "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkflowOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/workflows/{workflow_id}/duplicate": {
+   "post": {
+    "operationId": "duplicate_workflow_api_v1_workflows__workflow_id__duplicate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "workflow_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
       "content": {
        "application/json": {
         "schema": {

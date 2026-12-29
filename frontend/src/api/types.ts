@@ -392,6 +392,7 @@ export interface PackageInfo {
   fingerprint: string | null;
   changelog: { version: string; notes: string }[];
   agents: {
+    key: string;
     name: string;
     role: AgentRole;
     description: string;
@@ -407,12 +408,43 @@ export interface PackageInfo {
     body: string;
     findings: SkillFinding[];
   }[];
-  workflows: { name: string; steps: number }[];
+  workflows: { key: string; name: string; steps: number }[];
+  /** Only on installed packages. */
+  has_previous?: boolean;
+  has_source?: boolean;
+}
+
+export interface PackageChange {
+  key: string;
+  name: string;
+  status: "new" | "changed" | "unchanged" | "removed";
+  edited: boolean;
+  fields: string[];
+  added_tools: string[];
 }
 
 export interface PackagePreview {
   package: PackageInfo;
   document: string;
+  installed?: { version: string; agents: PackageChange[]; workflows: PackageChange[] } | null;
+}
+
+export type PackageChoice = "keep" | "theirs" | "both";
+
+export interface PackageInstallOptions {
+  agents?: string[];
+  workflows?: string[];
+  agent_choices?: Record<string, PackageChoice>;
+  workflow_choices?: Record<string, PackageChoice>;
+  models?: Record<string, string>;
+  source?: string;
+}
+
+export interface EvalCase {
+  name: string;
+  prompt: string;
+  expect: string[];
+  reject: string[];
 }
 
 export interface PackageEvalResult {

@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, model_validator
 
-from agentforge.packages import MAX_BYTES
+from agentforge import agent_evals
+from agentforge.agents_service import AgentInput
+from agentforge.api.schemas import AgentOut
+from agentforge.api.workflow_routes import WorkflowOut
+from agentforge.packages import MAX_BYTES, EvalCase
 from agentforge.packages_export import ExportRequest
-from agentforge.packages_service import describe
+from agentforge.packages_service import InstallOptions, describe
 from agentforge.services import Services, get_services
+from agentforge.workflow_service import WorkflowInput
 
 router = APIRouter()
 ServicesDep = Annotated[Services, Depends(get_services)]
@@ -32,6 +37,8 @@ class PreviewIn(BaseModel):
 
 class PreviewOut(BaseModel):
     package: dict[str, Any]
+    # What this would change in the installed version; null when not installed.
+    installed: dict[str, Any] | None = None
     # Sent back unchanged to install exactly what was shown.
     document: str
 
@@ -41,6 +48,25 @@ class InstallIn(BaseModel):
     digest: str = Field(min_length=64, max_length=64)
     # The same digest again, to accept serious findings in the package's skills.
     acknowledged: str | None = Field(default=None, min_length=64, max_length=64)
+    # Keys to take; omitted: everything. A chosen workflow brings its agents.
+    agents: list[str] | None = Field(default=None, max_length=20)
+    workflows: list[str] | None = Field(default=None, max_length=10)
+    # keep, theirs or both, for items edited since the install.
+    agent_choices: dict[str, str] = Field(default_factory=dict, max_length=20)
+    workflow_choices: dict[str, str] = Field(default_factory=dict, max_length=10)
+    models: dict[str, str] = Field(default_factory=dict, max_length=20)
+    # Where it was downloaded from, so updates can be looked for on request.
+    source: str = Field(default="", max_length=2000)
+
+
+class UpdateOut(BaseModel):
+    available: bool
+    version: str
+    source: str
+
+
+class PreviousOut(BaseModel):
+    document: str
 
 
 class EvalIn(BaseModel):
@@ -95,12 +121,83 @@ async def preview_package(body: PreviewIn, services: ServicesDep) -> PreviewOut:
         assert body.source is not None
         document = await services.packages.fetch(body.source)
     opened = await services.packages.preview(document)
-    return PreviewOut(package=describe(opened), document=document)
+    return PreviewOut(
+        package=describe(opened),
+        installed=await services.packages.compare(opened),
+        document=document,
+    )
 
 
 @router.post("/api/v1/packages", status_code=201)
 async def install_package(body: InstallIn, services: ServicesDep) -> dict[str, Any]:
-    return await services.packages.install(body.document, body.digest, body.acknowledged)
+    options = InstallOptions(**body.model_dump(exclude={"document", "digest", "acknowledged"}))
+    return await services.packages.install(body.document, body.digest, body.acknowledged, options)
+
+
+@router.get("/api/v1/packages/{name}/previous", response_model=PreviousOut)
+async def previous_version(name: str, services: ServicesDep) -> PreviousOut:
+    return PreviousOut(document=await services.packages.previous(name))
+
+
+@router.post("/api/v1/packages/{name}/check-update", response_model=UpdateOut)
+async def check_update(name: str, services: ServicesDep) -> UpdateOut:
+    return UpdateOut(**await services.packages.check_update(name))
+
+
+class AgentEvals(BaseModel):
+    cases: list[EvalCase] = Field(default_factory=list, max_length=agent_evals.MAX_CASES)
+
+
+@router.get("/api/v1/agents/{agent_id}/evals", response_model=AgentEvals)
+async def get_agent_evals(agent_id: str, services: ServicesDep) -> AgentEvals:
+    await services.agents.get(agent_id)
+    return AgentEvals(cases=(await agent_evals.stored(services.storage)).get(agent_id, []))
+
+
+@router.put("/api/v1/agents/{agent_id}/evals", response_model=AgentEvals)
+async def set_agent_evals(agent_id: str, body: AgentEvals, services: ServicesDep) -> AgentEvals:
+    await services.agents.get(agent_id)
+    await agent_evals.save(services.storage, {agent_id: body.cases})
+    return body
+
+
+@router.post("/api/v1/agents/{agent_id}/evals/run", response_model=list[EvalOut])
+async def run_agent_evals(agent_id: str, body: EvalIn, services: ServicesDep) -> list[EvalOut]:
+    results = await agent_evals.evaluate_agent(
+        services.storage, services.agents, services.providers, agent_id, body.provider_id
+    )
+    return [EvalOut(**vars(result)) for result in results]
+
+
+@router.post("/api/v1/agents/{agent_id}/duplicate", response_model=AgentOut, status_code=201)
+async def duplicate_agent(agent_id: str, services: ServicesDep) -> AgentOut:
+    original = await services.agents.get(agent_id)
+    copy = await services.agents.create(
+        AgentInput(
+            **{f.name: getattr(original, f.name) for f in fields(AgentInput) if f.name != "name"},
+            name=f"{original.name[:53]} (copy)",
+        )
+    )
+    cases = (await agent_evals.stored(services.storage)).get(agent_id, [])
+    await agent_evals.save(services.storage, {copy.id: cases})
+    return AgentOut.from_record(copy)
+
+
+@router.post(
+    "/api/v1/workflows/{workflow_id}/duplicate", response_model=WorkflowOut, status_code=201
+)
+async def duplicate_workflow(workflow_id: str, services: ServicesDep) -> WorkflowOut:
+    original = await services.workflows.get(workflow_id)
+    copy = await services.workflows.create(
+        WorkflowInput(
+            f"{original.name[:53]} (copy)",
+            original.description,
+            original.nodes,
+            original.edges,
+            original.delegation,
+        )
+    )
+    return WorkflowOut.from_record(copy, await services.workflows.default_id())
 
 
 @router.post("/api/v1/packages/export", response_model=ExportOut)

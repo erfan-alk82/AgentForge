@@ -13,17 +13,20 @@ import json
 import re
 import socket
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 
+from agentforge import agent_evals
 from agentforge.agent.tools import TOOLS_BY_NAME
+from agentforge.agent_evals import EvalResult, run_cases
 from agentforge.agents_service import AgentInput, AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import SkillRecord, WorkflowEdge, WorkflowNode, utcnow
-from agentforge.packages import MAX_BYTES, Manifest, Opened, open_package
+from agentforge.packages import MAX_BYTES, EvalCase, Manifest, Opened, open_package
+from agentforge.packages_compare import Installed, compare_agents, compare_workflows
 from agentforge.packages_export import Exported, ExportRequest, build_package
 from agentforge.provider_service import ProviderService
 from agentforge.skill_scan import SkillConfirmationRequired, SkillScan, scan_skill
@@ -38,12 +41,22 @@ REPO_SOURCE = re.compile(
 )
 
 
+Choice = str  # "keep", "theirs" or "both"
+CHOICES = ("keep", "theirs", "both")
+
+
 @dataclass(frozen=True)
-class EvalResult:
-    agent: str
-    name: str
-    passed: bool
-    detail: str
+class InstallOptions:
+    """What the person decided. Empty: install everything, and overwrite nothing edited."""
+
+    # Keys to take, or None for all. A chosen workflow brings its agents.
+    agents: list[str] | None = None
+    workflows: list[str] | None = None
+    agent_choices: dict[str, Choice] = field(default_factory=dict)
+    workflow_choices: dict[str, Choice] = field(default_factory=dict)
+    # Model per agent key. Agents not named keep the model they have.
+    models: dict[str, str] = field(default_factory=dict)
+    source: str = ""
 
 
 def describe(opened: Opened) -> dict[str, Any]:
@@ -62,6 +75,7 @@ def describe(opened: Opened) -> dict[str, Any]:
         "changelog": [entry.model_dump() for entry in m.changelog],
         "agents": [
             {
+                "key": a.key,
                 "name": a.name,
                 "role": a.role.value,
                 "description": a.description,
@@ -80,7 +94,9 @@ def describe(opened: Opened) -> dict[str, Any]:
             for s in m.skills
         ],
         "needs_acknowledgement": any(s.needs_acknowledgement for s in scans.values()),
-        "workflows": [{"name": w.name, "steps": len(w.nodes)} for w in m.workflows],
+        "workflows": [
+            {"key": w.key, "name": w.name, "steps": len(w.nodes)} for w in m.workflows
+        ],
     }
 
 
@@ -202,12 +218,23 @@ class PackageService:
         result = []
         for record in records.values():
             opened = await self.preview(record["document"])
-            result.append(describe(opened))
+            result.append(
+                {
+                    **describe(opened),
+                    "has_previous": bool(record.get("previous")),
+                    "has_source": bool(record.get("source")),
+                }
+            )
         return sorted(result, key=lambda item: str(item["name"]))
 
     async def install(
-        self, document: str, digest: str, acknowledged: str | None = None
+        self,
+        document: str,
+        digest: str,
+        acknowledged: str | None = None,
+        options: InstallOptions | None = None,
     ) -> dict[str, Any]:
+        options = options or InstallOptions()
         opened = await self.preview(document)
         if opened.digest != digest:
             raise ConflictError(
@@ -221,7 +248,9 @@ class PackageService:
         async with self._lock:
             records = await self._records()
             previous = records.get(opened.manifest.name)
-            if previous and previous.get("fingerprint"):
+            # Going back to the version that was installed before was accepted once already.
+            going_back = bool(previous) and document == previous.get("previous")
+            if previous and previous.get("fingerprint") and not going_back:
                 same = opened.signature == "valid" and opened.fingerprint == previous["fingerprint"]
                 if not same:
                     raise ConflictError(
@@ -229,19 +258,202 @@ class PackageService:
                         "The installed version was signed by another key. Remove it first "
                         "if you want to trust this one.",
                     )
-            record = await self._write(opened.manifest, previous or {})
+            record = await self._write(opened.manifest, previous or {}, options)
+            signed = opened.fingerprint if opened.signature == "valid" else None
             record["document"] = document
-            record["fingerprint"] = opened.fingerprint if opened.signature == "valid" else None
+            record["fingerprint"] = signed or (previous or {}).get("fingerprint")
+            record["source"] = options.source or (previous or {}).get("source", "")
+            if previous and previous["document"] != document:
+                record["previous"] = previous["document"]
+            elif previous and previous.get("previous"):
+                record["previous"] = previous["previous"]
             records[opened.manifest.name] = record
             await self._storage.set_setting(SETTING, records)
         return describe(opened)
 
-    async def _write(self, manifest: Manifest, previous: dict[str, Any]) -> dict[str, Any]:
-        known_skills = {s.id for s in await self._storage.list_skills()}
-        skill_ids: dict[str, str] = {}
+    async def _installed(self, record: dict[str, Any]) -> Installed:
+        manifest = (await self.preview(record["document"])).manifest
+        agents = {a.id: a for a in await self._agents.list()}
+        flows = {w.id: w for w in await self._workflows.list()}
+        skills = {s.id: s for s in await self._storage.list_skills()}
+
+        def present(kind: str, found: dict[str, Any]) -> dict[str, Any]:
+            return {key: found[i] for key, i in record.get(kind, {}).items() if i in found}
+
+        return Installed(
+            manifest,
+            present("agents", agents),
+            present("workflows", flows),
+            present("skills", skills),
+        )
+
+    async def compare(self, opened: Opened) -> dict[str, Any] | None:
+        """What installing this would change; None when the package is not installed."""
+        record = (await self._records()).get(opened.manifest.name)
+        if record is None:
+            return None
+        installed = await self._installed(record)
+        return {
+            "version": installed.manifest.version,
+            "agents": [asdict(c) for c in compare_agents(installed, opened.manifest)],
+            "workflows": [asdict(c) for c in compare_workflows(installed, opened.manifest)],
+        }
+
+    async def previous(self, name: str) -> str:
+        record = (await self._records()).get(name)
+        if record is None or not record.get("previous"):
+            raise NotFoundError("package_no_previous", "There is no earlier version to go back to.")
+        return str(record["previous"])
+
+    async def check_update(self, name: str) -> dict[str, Any]:
+        """Download the package again from where it came from. Only when asked."""
+        record = (await self._records()).get(name)
+        if record is None or not record.get("source"):
+            raise NotFoundError(
+                "package_no_source", "This package wasn't installed from a URL or GitHub path."
+            )
+        document = await self.fetch(record["source"])
+        opened = await self.preview(document)
+        current = await self.preview(record["document"])
+        return {
+            "available": opened.digest != current.digest and opened.manifest.name == name,
+            "version": opened.manifest.version,
+            "source": record["source"],
+        }
+
+    async def _write(
+        self, manifest: Manifest, previous: dict[str, Any], options: InstallOptions
+    ) -> dict[str, Any]:
+        installed = await self._installed(previous) if previous else None
+        flows = [
+            f for f in manifest.workflows if options.workflows is None or f.key in options.workflows
+        ]
+        chosen = {a.key for a in manifest.agents}
+        if options.agents is not None:
+            chosen = set(options.agents) & chosen
+        needed = {n.agent for flow in flows for n in flow.nodes} - chosen
+        choices = dict(options.agent_choices)
+        # An agent brought along by a workflow, and already here, is used as it is.
+        for key in needed:
+            if installed and key in installed.agents:
+                choices.setdefault(key, "keep")
+        chosen |= needed
+        if not chosen:
+            raise AppError("package_empty", "Choose at least one agent or workflow.")
+        if options.agents is not None and set(options.agents) - {a.key for a in manifest.agents}:
+            raise AppError("package_invalid", "A chosen agent is not in the package.")
+        self._require_choices(installed, manifest, chosen, flows, choices, options)
+
+        ids = {kind: dict(previous.get(kind, {})) for kind in ("skills", "agents", "workflows")}
+        writing = [a for a in manifest.agents if a.key in chosen and choices.get(a.key) != "keep"]
+        await self._write_skills(manifest, writing, installed, choices, ids["skills"])
+
+        evals: dict[str, list[EvalCase]] = {}
+        for agent in writing:
+            current = installed.agents.get(agent.key) if installed else None
+            if choices.get(agent.key) == "both":
+                current = None  # yours stays as it is, and is yours from now on
+            data = AgentInput(
+                name=agent.name,
+                role=agent.role,
+                provider_id=options.models.get(agent.key)
+                or (current.provider_id if current else None),
+                instructions=agent.instructions,
+                tools=agent.tools,
+                max_steps=agent.max_steps,
+                description=agent.description,
+                skills=[ids["skills"][key] for key in agent.skills],
+                requirements=agent.requirements,
+                params=agent.params,
+                fallback_provider_ids=current.fallback_provider_ids if current else [],
+                tier=current.tier if current else "default",
+            )
+            saved = (
+                await self._agents.update(current.id, data)
+                if current
+                else await self._agents.create(data)
+            )
+            ids["agents"][agent.key] = saved.id
+            evals[saved.id] = list(agent.evals)
+        await agent_evals.save(self._storage, evals)
+
+        for flow in flows:
+            current_flow = installed.workflows.get(flow.key) if installed else None
+            choice = options.workflow_choices.get(flow.key)
+            if current_flow and choice == "keep":
+                continue
+            flow_input = WorkflowInput(
+                name=flow.name,
+                description=flow.description,
+                nodes=[
+                    WorkflowNode(id=n.id, agent_id=ids["agents"][n.agent], job=n.job)
+                    for n in flow.nodes
+                ],
+                edges=[WorkflowEdge(source=e.source, target=e.target) for e in flow.edges],
+                delegation=flow.delegation,
+            )
+            saved_flow = (
+                await self._workflows.update(current_flow.id, flow_input)
+                if current_flow and choice != "both"
+                else await self._workflows.create(flow_input)
+            )
+            ids["workflows"][flow.key] = saved_flow.id
+        return ids
+
+    def _require_choices(
+        self,
+        installed: Installed | None,
+        manifest: Manifest,
+        chosen: set[str],
+        flows: list[Any],
+        choices: dict[str, Choice],
+        options: InstallOptions,
+    ) -> None:
+        """Nothing you edited is overwritten unless you said so."""
+        if any(c not in CHOICES for c in [*choices.values(), *options.workflow_choices.values()]):
+            raise AppError("package_choice", "A choice is keep, theirs or both.")
+        if installed is None:
+            return
+        taken = {flow.key for flow in flows}
+        unasked = [
+            change.name
+            for change in compare_agents(installed, manifest)
+            if change.edited and change.fields and change.key in chosen - set(choices)
+        ]
+        unasked += [
+            change.name
+            for change in compare_workflows(installed, manifest)
+            if change.edited
+            and change.fields
+            and change.key in taken - set(options.workflow_choices)
+        ]
+        if unasked:
+            raise ConflictError(
+                "package_edits",
+                f"You changed {', '.join(unasked)} since installing. Choose to keep yours, "
+                "take the package's, or keep both.",
+            )
+
+    async def _write_skills(
+        self,
+        manifest: Manifest,
+        writing: list[Any],
+        installed: Installed | None,
+        choices: dict[str, Choice],
+        ids: dict[str, str],
+    ) -> None:
+        wanted = {key for agent in writing for key in agent.skills}
+        base = {s.key: s.body for s in installed.manifest.skills} if installed else {}
         for skill in manifest.skills:
-            existing = previous.get("skills", {}).get(skill.key)
-            skill_id = existing if existing in known_skills else uuid.uuid4().hex
+            if skill.key not in wanted:
+                continue
+            current = installed.skills.get(skill.key) if installed else None
+            skill_id = current.id if current else uuid.uuid4().hex
+            if current and current.body not in (base.get(skill.key), skill.body):
+                # An edited skill is only replaced when every agent using it takes the package's.
+                users = [a.key for a in manifest.agents if skill.key in a.skills]
+                if any(choices.get(key) != "theirs" for key in users):
+                    skill_id = uuid.uuid4().hex
             await self._storage.save_skill(
                 SkillRecord(
                     id=skill_id,
@@ -254,52 +466,7 @@ class PackageService:
                     license=manifest.license or None,
                 )
             )
-            skill_ids[skill.key] = skill_id
-
-        known_agents = {a.id for a in await self._agents.list()}
-        agent_ids: dict[str, str] = {}
-        for agent in manifest.agents:
-            data = AgentInput(
-                name=agent.name,
-                role=agent.role,
-                provider_id=None,
-                instructions=agent.instructions,
-                tools=agent.tools,
-                max_steps=agent.max_steps,
-                description=agent.description,
-                skills=[skill_ids[key] for key in agent.skills],
-                requirements=agent.requirements,
-                params=agent.params,
-            )
-            existing = previous.get("agents", {}).get(agent.key)
-            saved = (
-                await self._agents.update(existing, data)
-                if existing in known_agents
-                else await self._agents.create(data)
-            )
-            agent_ids[agent.key] = saved.id
-
-        known_flows = {w.id for w in await self._workflows.list()}
-        flow_ids: dict[str, str] = {}
-        for flow in manifest.workflows:
-            flow_input = WorkflowInput(
-                name=flow.name,
-                description=flow.description,
-                nodes=[
-                    WorkflowNode(id=n.id, agent_id=agent_ids[n.agent], job=n.job)
-                    for n in flow.nodes
-                ],
-                edges=[WorkflowEdge(source=e.source, target=e.target) for e in flow.edges],
-                delegation=flow.delegation,
-            )
-            existing = previous.get("workflows", {}).get(flow.key)
-            saved_flow = (
-                await self._workflows.update(existing, flow_input)
-                if existing in known_flows
-                else await self._workflows.create(flow_input)
-            )
-            flow_ids[flow.key] = saved_flow.id
-        return {"skills": skill_ids, "agents": agent_ids, "workflows": flow_ids}
+            ids[skill.key] = skill_id
 
     async def remove(self, name: str) -> None:
         """Delete the package and the workflows, agents and skills it created."""
@@ -345,23 +512,16 @@ class PackageService:
         if record is None:
             raise NotFoundError("package_not_found", "That package is not installed.")
         manifest = (await self.preview(record["document"])).manifest
-        results = []
+        results: list[EvalResult] = []
         for agent in manifest.agents:
-            for case in agent.evals:
-                reply = await self._providers.try_prompt(
-                    provider_id, case.prompt, agent.instructions, agent.params
-                )
-                if not reply.ok:
-                    results.append(EvalResult(agent.name, case.name, False, reply.message))
-                    continue
-                text = reply.message.casefold()
-                missing = [s for s in case.expect if s.casefold() not in text]
-                unwanted = [s for s in case.reject if s.casefold() in text]
-                problems = [f"missing “{s}”" for s in missing]
-                problems += [f"should not say “{s}”" for s in unwanted]
-                results.append(
-                    EvalResult(agent.name, case.name, not problems, "; ".join(problems) or "passed")
-                )
+            results += await run_cases(
+                self._providers,
+                provider_id,
+                agent.name,
+                agent.instructions,
+                agent.params,
+                agent.evals,
+            )
         return results
 
     async def export(self, request: ExportRequest) -> Exported:
