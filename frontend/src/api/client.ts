@@ -96,6 +96,8 @@ import type {
   Continuation,
   ContinueOptions,
   PausePolicy,
+  LabelRule,
+  LabelStatus,
   PullReview,
   FinishOptions,
   FinishPlan,
@@ -453,6 +455,10 @@ export const api = {
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),
   githubDisconnect: () => request<void>("/api/v1/integrations/github", json("DELETE")),
+  labelRule: (repo: string) =>
+    request<LabelStatus>(`/api/v1/settings/github/repos/${repo}/label`),
+  saveLabelRule: (repo: string, rule: LabelRule) =>
+    request<LabelStatus>(`/api/v1/settings/github/repos/${repo}/label`, json("PUT", rule)),
   listRepositories: () => request<Repositories>("/api/v1/settings/github/repos"),
   availableRepositories: () =>
     request<{ repo: string; private: boolean }[]>("/api/v1/settings/github/available"),

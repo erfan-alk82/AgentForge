@@ -39,6 +39,7 @@ from agentforge.api.auth_middleware import AuthMiddleware
 from agentforge.ci_fix import CiFixer
 from agentforge.config import Settings
 from agentforge.errors import AppError
+from agentforge.label_start import LabelStarter
 from agentforge.pausing import AutoContinuer
 from agentforge.services import Services
 
@@ -60,10 +61,14 @@ def create_app(
         continuer = AutoContinuer(services)
         continuer.start()
         app.state.continuer = continuer
+        labels = LabelStarter(services)
+        labels.start()
+        app.state.labels = labels
         try:
             yield
         finally:
             await continuer.stop()
+            await labels.stop()
             await app.state.ci.stop()
             await services.shutdown()
 

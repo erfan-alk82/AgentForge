@@ -19,6 +19,8 @@ _PROJECT_SETTINGS = (
     "permissions",
     "pause_policy",
     "github_repos",
+    "github_labels",
+    "github_labels_seen",
     "default_workflow",
     "default_workspace",
     "retention",
