@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from "react";
-import { Bot, Download, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
+import { Bot, Copy, Download, FlaskConical, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
+import { EvalsDrawer } from "../components/EvalsDrawer";
 import { ExportDialog, type ExportChoice } from "../components/ExportDialog";
 import { AgentPackages } from "../components/AgentPackages";
 import { AgentTemplates } from "../components/AgentTemplates";
@@ -53,6 +54,7 @@ export function AgentsView({ providers }: Props) {
   const [tab, setTab] = useKeptState<Tab>("agents.tab", "workflows");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
+  const [testing, setTesting] = useState<Agent | null>(null);
   const [exporting, setExporting] = useState<ExportChoice | null>(null);
   const [editing, setEditing] = useState<Agent | AgentInput | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +94,17 @@ export function AgentsView({ providers }: Props) {
       await api.deleteAgent(agent.id);
       toast("Agent deleted");
       await agents.reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const duplicate = async (copy: () => Promise<unknown>, reload: () => unknown) => {
+    setError(null);
+    try {
+      await copy();
+      toast("Copy made");
+      await reload();
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -205,6 +218,18 @@ export function AgentsView({ providers }: Props) {
                   >
                     <Download size={15} aria-hidden /> Export workflow
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() =>
+                      void duplicate(async () => {
+                        const copy = await api.duplicateWorkflow(current.id);
+                        setSelectedId(copy.id);
+                      }, workflows.reload)
+                    }
+                  >
+                    <Copy size={15} aria-hidden /> Duplicate
+                  </button>
                 </div>
               )}
             <Suspense fallback={<p className="working">Loading the workflow studio…</p>}>
@@ -278,6 +303,22 @@ export function AgentsView({ providers }: Props) {
                       <button
                         type="button"
                         className="icon-btn"
+                        aria-label={`Duplicate ${agent.name}`}
+                        onClick={() => void duplicate(() => api.duplicateAgent(agent.id), agents.reload)}
+                      >
+                        <Copy size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Tests for ${agent.name}`}
+                        onClick={() => setTesting(agent)}
+                      >
+                        <FlaskConical size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
                         aria-label={`Delete ${agent.name}`}
                         onClick={() => void deleteAgent(agent)}
                       >
@@ -328,6 +369,8 @@ export function AgentsView({ providers }: Props) {
           />
         </div>
       )}
+
+      <EvalsDrawer agent={testing} providers={providerList} onClose={() => setTesting(null)} />
 
       <ExportDialog choice={exporting} onClose={() => setExporting(null)} />
 

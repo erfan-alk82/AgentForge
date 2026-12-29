@@ -17,8 +17,15 @@ The packaged skills go through the [skill security scan](skills.md#security-scan
 findings need a second confirmation for that exact document. Agent instructions are not
 scanned, so read them in the review.
 
+- You can untick agents and workflows you don't want. A workflow brings the agents it needs.
+- Pick a model for each agent, or one for all.
 - Installing never changes your approval settings. A package's `permissions` are the
   author's suggestion and are only displayed.
+- **Updating** first shows what would change per agent and workflow, with added tools marked.
+  For anything you edited since the install you choose: keep yours, take the package's, or keep
+  both. Nothing you edited is overwritten without that answer. Your model choice is always kept.
+- **Go back a version** reinstalls the one before. **Check for update** (for packages installed
+  from a URL or GitHub path) downloads it again, only when you press it.
 - Updating a package updates the agents it created. If the installed version was signed,
   the update must be signed by the same key.
 - Removing a package deletes the agents, skills and workflows it created.
@@ -50,6 +57,12 @@ agentforge packages export --workflow "Plan, build, review" --name my-team > my-
 ```
 
 Keys come from names and lists are sorted, so a small change gives a small diff.
+
+## Tests and copies
+
+Each agent has **Tests** (prompts and what the reply must and must not contain) that you can
+edit and run; exporting the agent includes them. **Duplicate** copies an agent or a workflow as
+a starting point.
 
 ## Write one
 

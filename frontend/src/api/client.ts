@@ -91,6 +91,8 @@ import type {
   Worker,
   PackageExport,
   PackageExportInput,
+  EvalCase,
+  PackageInstallOptions,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -303,8 +305,34 @@ export const api = {
     request<{ name: string; description: string; url: string }[]>("/api/v1/packages/hub"),
   previewPackage: (input: { source: string } | { document: string }) =>
     request<PackagePreview>("/api/v1/packages/preview", json("POST", input)),
-  installPackage: (document: string, digest: string, acknowledged?: string) =>
-    request<PackageInfo>("/api/v1/packages", json("POST", { document, digest, acknowledged })),
+  installPackage: (
+    document: string,
+    digest: string,
+    acknowledged?: string,
+    options: PackageInstallOptions = {},
+  ) =>
+    request<PackageInfo>(
+      "/api/v1/packages",
+      json("POST", { document, digest, acknowledged, ...options }),
+    ),
+  previousPackage: (name: string) =>
+    request<{ document: string }>(`/api/v1/packages/${encodeURIComponent(name)}/previous`),
+  checkPackageUpdate: (name: string) =>
+    request<{ available: boolean; version: string; source: string }>(
+      `/api/v1/packages/${encodeURIComponent(name)}/check-update`,
+      json("POST"),
+    ),
+  agentEvals: (id: string) => request<{ cases: EvalCase[] }>(`/api/v1/agents/${id}/evals`),
+  saveAgentEvals: (id: string, cases: EvalCase[]) =>
+    request<{ cases: EvalCase[] }>(`/api/v1/agents/${id}/evals`, json("PUT", { cases })),
+  runAgentEvals: (id: string, providerId: string) =>
+    request<PackageEvalResult[]>(
+      `/api/v1/agents/${id}/evals/run`,
+      json("POST", { provider_id: providerId }),
+    ),
+  duplicateAgent: (id: string) => request<Agent>(`/api/v1/agents/${id}/duplicate`, json("POST")),
+  duplicateWorkflow: (id: string) =>
+    request<Workflow>(`/api/v1/workflows/${id}/duplicate`, json("POST")),
   removePackage: (name: string) =>
     request<void>(`/api/v1/packages/${encodeURIComponent(name)}`, json("DELETE")),
   runPackageEvals: (name: string, providerId: string) =>

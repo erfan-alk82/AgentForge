@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
   Download,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { ExportDialog, type ExportChoice } from "./ExportDialog";
+import { PackageChoices, usePackageChoices } from "./PackageChoices";
 import { SkillFindings } from "./SkillFindings";
 import { LoadError, LoadingState } from "./States";
 import { CopyButton } from "./ui/CopyButton";
@@ -54,6 +55,9 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
   const [preview, setPreview] = useState<PackagePreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const choices = usePackageChoices();
+  // Where the document under review was downloaded from, kept to look for updates later.
+  const [from, setFrom] = useState("");
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -70,12 +74,16 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
   const review = (input: { source: string } | { document: string }) =>
     void run(async () => {
       setPreview(null);
+      choices.reset();
+      setFrom("source" in input ? input.source : "");
       setPreview(await api.previewPackage(input));
     });
 
   const reviewFile = (file: File) =>
     void run(async () => {
       setPreview(null);
+      choices.reset();
+      setFrom("");
       setPreview(await api.previewPackage({ document: await file.text() }));
     });
 
@@ -83,7 +91,10 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
     void run(async () => {
       if (!preview) return;
       const saved = await withAcknowledgement("Install anyway", (acknowledged) =>
-        api.installPackage(preview.document, preview.package.digest, acknowledged),
+        api.installPackage(preview.document, preview.package.digest, acknowledged, {
+          ...choices.options(preview),
+          ...(from ? { source: from } : {}),
+        }),
       );
       if (saved === null) return;
       setPreview(null);
@@ -173,6 +184,8 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
         {preview && (
           <PackageReview
             info={preview.package}
+            choices={<PackageChoices preview={preview} providers={providers} state={choices} />}
+            unanswered={choices.unanswered(preview).length}
             isBusy={busy}
             onInstall={install}
             onCancel={() => setPreview(null)}
@@ -206,6 +219,15 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
                 info={pkg}
                 providers={providers}
                 onRemove={() => remove(pkg.name)}
+                onGoBack={() =>
+                  void run(async () => {
+                    const { document } = await api.previousPackage(pkg.name);
+                    choices.reset();
+                    setFrom("");
+                    setPreview(await api.previewPackage({ document }));
+                  })
+                }
+                onUpdate={(source) => review({ source })}
               />
             ))}
           </ul>
@@ -219,11 +241,15 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
 
 function PackageReview({
   info,
+  choices,
+  unanswered,
   isBusy,
   onInstall,
   onCancel,
 }: {
   info: PackageInfo;
+  choices: ReactNode;
+  unanswered: number;
   isBusy: boolean;
   onInstall: () => void;
   onCancel: () => void;
@@ -288,11 +314,15 @@ function PackageReview({
       {info.workflows.length > 0 && (
         <p className="field__hint">Adds workflows: {info.workflows.map((w) => w.name).join(", ")}</p>
       )}
+      {choices}
+      {unanswered > 0 && (
+        <p className="field__hint">Choose what happens to your changes before installing.</p>
+      )}
       <div className="package-review__actions">
         <button
           type="button"
           className="btn btn--primary"
-          disabled={isBusy || info.signature === "invalid"}
+          disabled={isBusy || info.signature === "invalid" || unanswered > 0}
           onClick={onInstall}
         >
           <PackagePlus size={15} aria-hidden /> Install
@@ -309,16 +339,31 @@ function InstalledPackage({
   info,
   providers,
   onRemove,
+  onGoBack,
+  onUpdate,
 }: {
   info: PackageInfo;
   providers: readonly Provider[];
   onRemove: () => void;
+  onGoBack: () => void;
+  onUpdate: (source: string) => void;
 }) {
   const [chosen, setChosen] = useState("");
   const [isRunning, setRunning] = useState(false);
   const [results, setResults] = useState<PackageEvalResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const target = chosen || providers[0]?.id;
+  const [update, setUpdate] = useState<{ version: string; source: string } | "none" | null>(null);
+
+  const look = async () => {
+    setError(null);
+    try {
+      const found = await api.checkPackageUpdate(info.name);
+      setUpdate(found.available ? found : "none");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
   const tests = info.agents.reduce((sum, agent) => sum + agent.evals, 0);
 
   const evaluate = async () => {
@@ -361,12 +406,31 @@ function InstalledPackage({
             </button>
           </>
         )}
+        {info.has_source && (
+          <button type="button" className="btn" onClick={() => void look()}>
+            Check for update
+          </button>
+        )}
+        {info.has_previous && (
+          <button type="button" className="btn" onClick={onGoBack}>
+            Go back a version
+          </button>
+        )}
         <button type="button" className="icon-btn" aria-label={`Remove ${info.name}`} onClick={onRemove}>
           <Trash2 size={16} aria-hidden />
         </button>
       </div>
       <div className="provider-row__result" aria-live="polite">
         {error && <div className="notice notice--error">{error}</div>}
+        {update === "none" && <p className="field__hint">This is the latest version.</p>}
+        {update && update !== "none" && (
+          <p>
+            Version {update.version} is available.{" "}
+            <button type="button" className="btn" onClick={() => onUpdate(update.source)}>
+              Review it
+            </button>
+          </p>
+        )}
         {results && (
           <ul className="package-results">
             {results.map((r) => (
