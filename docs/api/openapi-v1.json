@@ -2275,6 +2275,13 @@
      "push": {
       "default": true,
       "type": "boolean"
+     },
+     "replies": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "type": "object"
      }
     },
     "required": [
@@ -2305,6 +2312,13 @@
      "push": {
       "default": true,
       "type": "boolean"
+     },
+     "replies": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "maxProperties": 50,
+      "type": "object"
      }
     },
     "type": "object"
@@ -2389,6 +2403,10 @@
         "type": "null"
        }
       ]
+     },
+     "url": {
+      "default": "https://github.com",
+      "type": "string"
      }
     },
     "required": [
@@ -4173,6 +4191,22 @@
      "push": {
       "type": "boolean"
      },
+     "replies": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
      "repo": {
       "type": "string"
      },
@@ -5883,6 +5917,13 @@
        "type": "string"
       },
       "maxItems": 20,
+      "type": "array"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/IssueRef"
+      },
+      "maxItems": 5,
       "type": "array"
      },
      "mode": {

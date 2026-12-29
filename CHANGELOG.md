@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- GitHub Enterprise Server: one address for the API, git and links, with an optional private certificate authority (#203, ADR 0056).
 - Address review comments on a task's pull request: a follow-up on the same branch, then a previewed push and replies, each sent once (#206, ADR 0055).
 - Commit, push and open the pull request of a finished issue task after one preview; it closes or refers to the issue, and trying again never duplicates anything (#205, ADR 0054).
 - Browse the issues of connected repositories and start a task from one; the agent gets its text as untrusted context, and you see when it changed since (#204, ADR 0053).

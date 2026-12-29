@@ -169,7 +169,8 @@ def test_connect_status_and_disconnect(api: TestClient) -> None:
     status = api.get("/api/v1/integrations/github")
 
     assert bad.status_code == 400 and "invalid or expired" in bad.json()["error"]["message"]
-    assert good.json() == {"connected": True, "login": "octo", "token_hint": "…cdef"}
+    shown = {"connected": True, "login": "octo", "token_hint": "…cdef"}
+    assert good.json() == {**shown, "url": "https://github.com"}
     assert TOKEN not in status.text
     assert api.delete("/api/v1/integrations/github").status_code == 204
     assert api.get("/api/v1/integrations/github").json()["connected"] is False

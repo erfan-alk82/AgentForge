@@ -933,6 +933,7 @@ export interface GitHubStatus {
   connected: boolean;
   login: string | null;
   token_hint: string | null;
+  url?: string;
 }
 
 export interface MonitoringSummary {

@@ -213,7 +213,8 @@ async def dismiss_skill_suggestion(
 
 @router.post("/api/v1/workspaces/clone", response_model=WorkspaceOut, status_code=201)
 async def clone_workspace(body: CloneIn, services: ServicesDep) -> WorkspaceOut:
-    repo = body.repo.strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
+    web = services.github.web_url
+    repo = body.repo.strip().removeprefix(f"{web}/").removesuffix(".git").strip("/")
     try:
         check_repo(repo)
     except GitHubError as exc:
@@ -221,7 +222,12 @@ async def clone_workspace(body: CloneIn, services: ServicesDep) -> WorkspaceOut:
     client = await services.github.client()
     folder = body.folder.strip() or repo.split("/")[1]
     record = await services.workspaces.clone(
-        repo, body.parent, folder, body.name or folder, client.git_env() if client else None
+        repo,
+        body.parent,
+        folder,
+        body.name or folder,
+        client.git_env() if client else None,
+        web,
     )
     default = (await services.workspaces.default()).path
     return WorkspaceOut.from_record(record, default)

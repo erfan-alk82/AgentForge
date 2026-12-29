@@ -8,7 +8,7 @@ import { McpServers } from "../components/McpServers";
 import { Repositories } from "../components/Repositories";
 import { useResource } from "../hooks/useResource";
 
-const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
+const TOKEN_PATH = "/settings/personal-access-tokens/new";
 
 export function IntegrationsView() {
   const id = useId();
@@ -108,7 +108,7 @@ export function IntegrationsView() {
               <span className="field__hint" id={`${id}-token-hint`}>
                 Prefer a fine-grained token limited to the repositories the agent may touch
                 (Contents, Issues and Pull requests: read and write).{" "}
-                <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">
+                <a href={`${github.url ?? "https://github.com"}${TOKEN_PATH}`} target="_blank" rel="noopener noreferrer">
                   Create one on GitHub
                 </a>
                 . It is stored on this machine only and never shown to models.

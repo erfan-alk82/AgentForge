@@ -79,7 +79,9 @@ class Services:
     def create(cls, settings: Settings, http: httpx.AsyncClient | None = None) -> Services:
         storage = open_storage(settings)
         http = http or create_http_client()
-        github = GitHubService(storage, http, settings.github_api)
+        github = GitHubService(
+            storage, http, settings.github_api, settings.github_url, settings.github_ca_file
+        )
         providers = ProviderService(
             storage, http, settings.provider_timeout_s, in_container=settings.in_container
         )
@@ -184,6 +186,7 @@ class Services:
         await self.retention.stop()
         await self.backups.stop()
         await self.runs.shutdown()
+        await self.github.aclose()
         await self.http.aclose()
         self.storage.close()
 
