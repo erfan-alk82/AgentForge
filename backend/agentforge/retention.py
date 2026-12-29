@@ -32,6 +32,7 @@ TABLE_POLICY: dict[str, str] = {
     "events": PRUNED_WITH_RUNS,
     "approvals": PRUNED_WITH_RUNS,
     "run_checkpoints": PRUNED_WITH_RUNS,
+    "run_turns": PRUNED_WITH_RUNS,
     "chats": PRUNED_WITH_CHATS,
     "chat_messages": PRUNED_WITH_CHATS,
     "project_events": SELF_TRIMMED,

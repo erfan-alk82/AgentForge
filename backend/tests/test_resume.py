@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from agentforge.agent.graph import GraphWorkflow, Stage
 from agentforge.agent.loop import Decision
 from agentforge.agent.roles import Member
+from agentforge.agent.turns import UNKNOWN_OUTCOME
 from agentforge.agent.workspace import Workspace
 from agentforge.app import create_app
 from agentforge.config import Settings
@@ -37,7 +38,9 @@ class Team:
     async def handle(self, request: httpx.Request) -> httpx.Response:
         messages = json.loads(request.content)["messages"]
         system, brief = messages[0]["content"], messages[1]["content"]
-        if any(m["role"] == "tool" for m in messages):
+        results = [m["content"] for m in messages if m["role"] == "tool"]
+        # Told a call's outcome is unknown, a model does it again (and is asked to approve).
+        if results and results[-1] != UNKNOWN_OUTCOME:
             return _reply("done")  # after an approved write
         if "Role: PLANNER" in system:
             label, reply = "planner", json.dumps(PLAN)

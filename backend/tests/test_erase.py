@@ -55,6 +55,7 @@ def _rows(project: str) -> list[tuple[str, dict[str, Any]]]:
             },
         ),
         ("run_checkpoints", {"run_id": n, "setup": "{}", "updated_at": NOW}),
+        ("run_turns", {"run_id": n, "node": "agent", "data": "{}", "updated_at": NOW}),
         ("events", {"run_id": n, "seq": 1, "type": "x", "data": "{}", "created_at": NOW}),
         (
             "approvals",
