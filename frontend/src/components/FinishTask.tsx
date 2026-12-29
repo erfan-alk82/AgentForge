@@ -196,6 +196,17 @@ function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
   );
 }
 
+function cutNotes(plan: FinishPlan): string[] {
+  const hidden = (total: number, shown: number, what: string) =>
+    total > shown ? `${total - shown} more ${what} are not listed and are included.` : "";
+  return [
+    hidden(plan.file_count, plan.files.length, "files"),
+    plan.commit_count === null
+      ? `Earlier commits can't be listed: origin/${plan.base} can't be read in this folder.`
+      : hidden(plan.commit_count, plan.commits.length, "commits"),
+  ].filter(Boolean);
+}
+
 function PlanPreview({ plan }: { plan: FinishPlan }) {
   const extras = [
     plan.draft ? "draft" : "",
@@ -214,6 +225,11 @@ function PlanPreview({ plan }: { plan: FinishPlan }) {
         {plan.repo}: {plan.head} → {plan.base}
       </p>
       <h3 className="section-title">Commit</h3>
+      {cutNotes(plan).map((note) => (
+        <div key={note} className="notice" role="status">
+          {note}
+        </div>
+      ))}
       <p className="issue__text mono">{plan.files.length ? plan.message : "Already committed."}</p>
       <ul className="tool-list">
         {[...plan.commits, ...plan.files].map((line) => (

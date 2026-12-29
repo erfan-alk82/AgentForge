@@ -4134,6 +4134,16 @@
      "comment": {
       "type": "string"
      },
+     "commit_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "commits": {
       "items": {
        "type": "string"
@@ -4145,6 +4155,9 @@
      },
      "draft": {
       "type": "boolean"
+     },
+     "file_count": {
+      "type": "integer"
      },
      "files": {
       "items": {
@@ -5883,6 +5896,13 @@
        "type": "string"
       },
       "maxItems": 20,
+      "type": "array"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/IssueRef"
+      },
+      "maxItems": 5,
       "type": "array"
      },
      "mode": {
