@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, model_validator
 
 from agentforge.packages import MAX_BYTES
+from agentforge.packages_export import ExportRequest
 from agentforge.packages_service import describe
 from agentforge.services import Services, get_services
 
@@ -56,11 +58,24 @@ class ExportIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     version: str = Field(default="1.0.0", max_length=40)
     description: str = Field(default="", max_length=500)
-    agent_ids: list[str] = Field(min_length=1, max_length=20)
+    author: str = Field(default="", max_length=200)
+    license: str = Field(default="", max_length=100)
+    changelog: str = Field(default="", max_length=4000)
+    agent_ids: list[str] = Field(default_factory=list, max_length=20)
+    workflow_ids: list[str] = Field(default_factory=list, max_length=10)
+
+
+class ExportWarning(BaseModel):
+    where: str
+    what: str
 
 
 class ExportOut(BaseModel):
     document: str
+    agents: list[str]
+    workflows: list[str]
+    skills: list[str]
+    warnings: list[ExportWarning]
 
 
 @router.get("/api/v1/packages")
@@ -90,10 +105,8 @@ async def install_package(body: InstallIn, services: ServicesDep) -> dict[str, A
 
 @router.post("/api/v1/packages/export", response_model=ExportOut)
 async def export_package(body: ExportIn, services: ServicesDep) -> ExportOut:
-    document = await services.packages.export(
-        body.name, body.version, body.description, body.agent_ids
-    )
-    return ExportOut(document=document)
+    exported = await services.packages.export(ExportRequest(**body.model_dump()))
+    return ExportOut.model_validate(asdict(exported))
 
 
 @router.post("/api/v1/packages/{name}/evals", response_model=list[EvalOut])

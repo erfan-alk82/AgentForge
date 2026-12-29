@@ -29,9 +29,31 @@ Packages can include evaluation tests. **Run tests** sends each test prompt, wit
 agent's instructions and without tools, to a model you choose and checks the reply for
 the expected text. The calls count against that provider's budget.
 
+## Export
+
+Every agent has an **Export** button, and so does the open workflow. To share several at once,
+use **Share several at once** on the Packages tab. A workflow takes its graph, jobs, delegation
+setting, agents and their skills with it; an agent used twice is written once. A package holds at
+most 20 agents, 10 workflows, 40 skills and 2 MB.
+
+The dialog lists what is inside before you download the file or copy it as JSON, and points out
+text that looks like a key, a private address or a path on your computer. It is a hint, not a
+guarantee: read the file before you publish it.
+
+**Not included:** models and keys, model tiers and fallbacks, approval settings, MCP servers,
+memory and the canvas layout. Whoever installs the package sets those up.
+
+From the command line, so that packages can live in git:
+
+```sh
+agentforge packages export --workflow "Plan, build, review" --name my-team > my-team.agentpkg.json
+```
+
+Keys come from names and lists are sorted, so a small change gives a small diff.
+
 ## Write one
 
-Export agents from the same page, or write the JSON by hand:
+Export agents as above, or write the JSON by hand:
 
 ```json
 {

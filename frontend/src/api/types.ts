@@ -290,6 +290,25 @@ export interface Worker {
   requires: string;
 }
 
+export interface PackageExportInput {
+  name: string;
+  version?: string;
+  description?: string;
+  author?: string;
+  license?: string;
+  changelog?: string;
+  agent_ids?: string[];
+  workflow_ids?: string[];
+}
+
+export interface PackageExport {
+  document: string;
+  agents: string[];
+  workflows: string[];
+  skills: string[];
+  warnings: { where: string; what: string }[];
+}
+
 export interface RunInput {
   /** An external CLI for a single task. Omitted: the built-in loop. */
   worker?: string;

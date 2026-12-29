@@ -17,6 +17,16 @@ agentforge run "Add a test for the parser" --workspace C:\work\project --team
 | `providers\|agents\|workflows\|skills\|workspaces list\|add\|edit\|remove` | Manage them |
 | `settings permissions` | Show or set `--files`, `--commands`, `--github` to `ask`, `auto` or `off` |
 
+## Packages
+
+```sh
+agentforge packages export --workflow "Plan, build, review" > team.agentpkg.json
+```
+
+Takes `--agent` and `--workflow` (both repeatable), `--name`, `--version`, `--description`,
+`--author`, `--license` and `--changelog`. Warnings about private-looking text go to standard
+error. See [agent packages](agent-packages.md).
+
 ## Approvals
 
 When a task asks, the whole action is shown and you answer `y`, `n` or `note` (reject with a

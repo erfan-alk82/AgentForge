@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from "react";
-import { Bot, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
+import { Bot, Download, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import type { Agent, AgentInput, Provider, Workflow } from "../api/types";
 import { AgentEditor } from "../components/AgentEditor";
+import { ExportDialog, type ExportChoice } from "../components/ExportDialog";
 import { AgentPackages } from "../components/AgentPackages";
 import { AgentTemplates } from "../components/AgentTemplates";
 import { useResource, type Resource } from "../hooks/useResource";
@@ -52,6 +53,7 @@ export function AgentsView({ providers }: Props) {
   const [tab, setTab] = useKeptState<Tab>("agents.tab", "workflows");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
+  const [exporting, setExporting] = useState<ExportChoice | null>(null);
   const [editing, setEditing] = useState<Agent | AgentInput | null>(null);
   const [error, setError] = useState<string | null>(null);
   const providerList = providers.data ?? [];
@@ -193,6 +195,18 @@ export function AgentsView({ providers }: Props) {
           {agents.error && !agents.data && workflows.data ? (
             <LoadError message={agents.error} onRetry={agents.reload} />
           ) : agents.data && (isCreating || current) ? (
+            <div className="stack">
+              {!isCreating && current && (
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => setExporting({ title: current.name, workflowIds: [current.id] })}
+                  >
+                    <Download size={15} aria-hidden /> Export workflow
+                  </button>
+                </div>
+              )}
             <Suspense fallback={<p className="working">Loading the workflow studio…</p>}>
             <WorkflowEditor
               key={isCreating ? "new" : current?.id}
@@ -210,6 +224,7 @@ export function AgentsView({ providers }: Props) {
               }}
             />
             </Suspense>
+            </div>
           ) : (
             workflows.data?.length === 0 && (
               <div className="empty">
@@ -255,6 +270,14 @@ export function AgentsView({ providers }: Props) {
                       <button
                         type="button"
                         className="icon-btn"
+                        aria-label={`Export ${agent.name}`}
+                        onClick={() => setExporting({ title: agent.name, agentIds: [agent.id] })}
+                      >
+                        <Download size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
                         aria-label={`Delete ${agent.name}`}
                         onClick={() => void deleteAgent(agent)}
                       >
@@ -295,6 +318,7 @@ export function AgentsView({ providers }: Props) {
         <div role="tabpanel" id="panel-packages" aria-labelledby="tab-packages">
           <AgentPackages
             agents={agentList}
+            workflows={flowList}
             providers={providerList}
             onChanged={() => {
               void agents.reload();
@@ -304,6 +328,8 @@ export function AgentsView({ providers }: Props) {
           />
         </div>
       )}
+
+      <ExportDialog choice={exporting} onClose={() => setExporting(null)} />
 
       <AgentEditor
         agent={editing}

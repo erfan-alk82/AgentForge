@@ -23,7 +23,8 @@ from agentforge.agent.tools import TOOLS_BY_NAME
 from agentforge.agents_service import AgentInput, AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import SkillRecord, WorkflowEdge, WorkflowNode, utcnow
-from agentforge.packages import FORMAT, MAX_BYTES, Manifest, Opened, open_package
+from agentforge.packages import MAX_BYTES, Manifest, Opened, open_package
+from agentforge.packages_export import Exported, ExportRequest, build_package
 from agentforge.provider_service import ProviderService
 from agentforge.skill_scan import SkillConfirmationRequired, SkillScan, scan_skill
 from agentforge.storage_contract import StorageBackend
@@ -363,49 +364,9 @@ class PackageService:
                 )
         return results
 
-    async def export(self, name: str, version: str, description: str, agent_ids: list[str]) -> str:
-        """An unsigned package document containing the given agents and their skills."""
-        agents, skills = [], {}
-        for index, agent_id in enumerate(dict.fromkeys(agent_ids), start=1):
-            agent = await self._agents.get(agent_id)
-            keys = []
-            for skill in await self._storage.get_skills(agent.skills):
-                key = f"skill-{skill.id[:12].lower()}"
-                keys.append(key)
-                skills[key] = {
-                    "key": key,
-                    "name": skill.name[:60],
-                    "description": skill.description[:500],
-                    "body": skill.body,
-                }
-            agents.append(
-                {
-                    "key": f"agent-{index}",
-                    "name": agent.name,
-                    "role": agent.role.value,
-                    "description": agent.description,
-                    "instructions": agent.instructions,
-                    "tools": agent.tools,
-                    "max_steps": agent.max_steps,
-                    "requirements": agent.requirements.model_dump(),
-                    "params": agent.params.model_dump(exclude_defaults=True),
-                    "skills": keys,
-                }
-            )
-        document = json.dumps(
-            {
-                "format": FORMAT,
-                "name": name,
-                "version": version,
-                "description": description,
-                "agents": agents,
-                "skills": list(skills.values()),
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-        await self.preview(document)  # what we export must be installable
-        return document
+    async def export(self, request: ExportRequest) -> Exported:
+        """An unsigned package document with the chosen agents, workflows and their skills."""
+        return await build_package(request, self._storage, self._agents, self._workflows)
 
     async def _records(self) -> dict[str, Any]:
         stored = await self._storage.get_setting(SETTING)
