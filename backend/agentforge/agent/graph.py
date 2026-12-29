@@ -213,6 +213,7 @@ class GraphWorkflow:
         gate: SpecGate | None = None,
         pick_reviewer: PickReviewer | None = None,
         turns: Callable[[str, str], TurnMemory] | None = None,
+        should_pause: Callable[[], bool] | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -238,6 +239,7 @@ class GraphWorkflow:
         self._gate = gate
         self._pick_reviewer = pick_reviewer
         self._turns = turns
+        self._should_pause = should_pause
         self._saving = asyncio.Lock()
         self._state = _RunState()
 
@@ -571,6 +573,7 @@ class GraphWorkflow:
             on_check=member.on_check,
             guard=member.guard,
             # A delegated subtask is part of its caller's turn and is not saved alone.
+            should_pause=self._should_pause,
             memory=self._turns(stage.id, title) if self._turns and not delegated_by else None,
         )
         finished = False

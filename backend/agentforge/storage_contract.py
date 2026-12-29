@@ -173,6 +173,9 @@ class StorageBackend(Protocol):
     async def fail_interrupted_runs(self) -> list[str]:
         """Mark runs and approvals left active by a previous process as finished."""
 
+    async def list_paused_runs(self) -> list[RunRecord]:
+        """Paused runs of every project."""
+
     async def reopen_run(
         self, run_id: str, agents: list[RunAgent], permissions: Permissions
     ) -> bool:

@@ -6,6 +6,7 @@ import { confirmAction } from "../lib/confirm";
 import type { BatchResult, InboxItem } from "../api/types";
 import { DiffView } from "../components/DiffView";
 import { MemoryWarnings } from "../components/MemoryWarnings";
+import { PausedTasks } from "../components/PausedTasks";
 import { SpecSignOffs } from "../components/SpecSignOffs";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
@@ -163,6 +164,7 @@ export function ApprovalsView() {
         </div>
       </header>
       <SpecSignOffs />
+      <PausedTasks />
 
       {inbox.error && !inbox.data && (
         <LoadError message={`Couldn’t load approvals. ${inbox.error}`} onRetry={inbox.reload} />

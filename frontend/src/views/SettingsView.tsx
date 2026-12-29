@@ -8,6 +8,7 @@ import { BackupPanel } from "../components/BackupPanel";
 import { CommandRulesPanel } from "../components/CommandRulesPanel";
 import { DataPanel } from "../components/DataPanel";
 import { ErasePanel } from "../components/ErasePanel";
+import { PausePanel } from "../components/PausePanel";
 import { PermissionsPicker } from "../components/PermissionsPicker";
 import { ModelTiersPanel } from "../components/ModelTiersPanel";
 import { ProductOwnerPanel } from "../components/ProductOwnerPanel";
@@ -96,6 +97,7 @@ export function SettingsView() {
             />
           </form>
         </section>
+        <PausePanel />
       </div>
 
       {/* A group with no visible panel (local mode, not the owner) is hidden by CSS. */}

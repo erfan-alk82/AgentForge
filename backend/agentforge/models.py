@@ -133,6 +133,8 @@ class RunRecord(BaseModel):
     error: str | None = None
     # Stable reason a run stopped, e.g. "provider_quota" or "step_limit".
     error_code: str | None = None
+    # Why a stopped run waits for a person or time: {reason, at, until}.
+    paused: dict[str, str | None] | None = None
     created_at: datetime
     updated_at: datetime
     input_tokens: int = 0

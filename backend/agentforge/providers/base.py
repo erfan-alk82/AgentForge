@@ -213,6 +213,7 @@ def rate_limit_error(response: httpx.Response, detail: str) -> ProviderError:
             f"Quota used up (429){what}.{when} {detail} Free tiers and their limits can change "
             "at any time; check the provider's plan page.".strip(),
             quota=quota,
+            retry_after_s=wait,  # when it returns, if the provider said
         )
     return ProviderError(
         "provider_rate_limited",

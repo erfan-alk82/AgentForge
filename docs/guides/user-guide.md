@@ -42,6 +42,10 @@ safety net, not a complete one.
   step limit, other permissions or an extra instruction. If files in the folder changed since,
   you are asked first. The agent that stopped picks up after its last step; if a command or
   write was running then, it is told the outcome is unknown and repeating it asks you. From a terminal: `agentforge runs resume <id> --provider <name>`.
+- **Paused** tasks stopped for something a person or time can fix (quota, sign-in, outage,
+  budget, step limit). They are listed under Approvals; continue or stop them. **Pause** holds a
+  running task after its current step. Under Settings, a project owner can let tasks continue by
+  themselves after quotas and outages; this is off by default.
 - A finished task can be continued with a follow-up in the same folder.
 
 ## 4. Shape the team

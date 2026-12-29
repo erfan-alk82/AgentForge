@@ -804,6 +804,12 @@ class SqlStorage:
         )
         return [_run_record(row) for row in rows]
 
+    async def list_paused_runs(self) -> list[RunRecord]:
+        """Paused runs of every project, for the automatic continuation."""
+        sql = "SELECT * FROM runs WHERE paused IS NOT NULL ORDER BY updated_at"
+        rows = await self._run(sql)
+        return [_run_record(row) for row in rows]
+
     async def fail_interrupted_runs(self) -> list[str]:
         """Mark runs and approvals left active by a previous process as finished.
 
@@ -827,8 +833,8 @@ class SqlStorage:
         """Set a stopped run running again. False if it is not stopped (any more)."""
         result = await asyncio.to_thread(
             self._db.execute,
-            "UPDATE runs SET status=?, error=NULL, error_code=NULL, agents=?, permissions=?,"
-            " updated_at=? WHERE id=? AND status IN (?, ?)",
+            "UPDATE runs SET status=?, error=NULL, error_code=NULL, paused=NULL,"
+            " agents=?, permissions=?, updated_at=? WHERE id=? AND status IN (?, ?)",
             (
                 RunStatus.RUNNING.value,
                 json.dumps([agent.model_dump() for agent in agents]),
@@ -929,12 +935,13 @@ class SqlStorage:
                             tx.execute(
                                 "UPDATE runs SET status=?, result=COALESCE(?, result),"
                                 " error=COALESCE(?, error), error_code=COALESCE(?, error_code),"
-                                " updated_at=? WHERE id=?",
+                                " paused=?, updated_at=? WHERE id=?",
                                 (
                                     closes.value,
                                     data.get("result"),
                                     data.get("error"),
                                     data.get("error_code"),
+                                    json.dumps(data["paused"]) if data.get("paused") else None,
                                     created,
                                     run_id,
                                 ),
@@ -1635,6 +1642,7 @@ def _run_values(run: RunRecord) -> dict[str, Any]:
         "result": run.result,
         "error": run.error,
         "error_code": run.error_code,
+        "paused": json.dumps(run.paused) if run.paused else None,
         "created_at": run.created_at.isoformat(),
         "updated_at": run.updated_at.isoformat(),
         "input_tokens": run.input_tokens,
@@ -1753,7 +1761,8 @@ def _prune_runs(
     held = {
         row["id"]
         for row in tx.execute(
-            "SELECT r.id FROM runs r JOIN run_checkpoints c ON c.run_id = r.id WHERE r.error=?",
+            "SELECT r.id FROM runs r JOIN run_checkpoints c ON c.run_id = r.id"
+            " WHERE r.error=? OR r.paused IS NOT NULL",
             (INTERRUPTED,),
         ).rows
     }
@@ -1906,6 +1915,7 @@ def _provider_record(row: Row) -> ProviderRecord:
 def _run_record(row: Row) -> RunRecord:
     data = dict(row)
     data["agents"] = json.loads(data.get("agents") or "[]")
+    data["paused"] = json.loads(data["paused"]) if data.get("paused") else None
     data["context_run_ids"] = json.loads(data.get("context_run_ids") or "[]")
     data["skills"] = json.loads(data.get("skills") or "[]")
     data["files"] = json.loads(data.get("files") or "[]")

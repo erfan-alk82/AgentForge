@@ -17,6 +17,7 @@ _ITEMS = "(SELECT id FROM memory_items WHERE project_id=?)"
 # Settings a project keeps under its own key, and those filed under one of its records.
 _PROJECT_SETTINGS = (
     "permissions",
+    "pause_policy",
     "default_workflow",
     "default_workspace",
     "retention",

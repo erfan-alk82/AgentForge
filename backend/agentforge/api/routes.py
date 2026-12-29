@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
-from agentforge import __version__, product_owner
+from agentforge import __version__, pausing, product_owner
 from agentforge.agent import continuation, process_tree
 from agentforge.agent.continuation import Overrides
 from agentforge.agent.permissions import strictest
@@ -57,6 +57,7 @@ from agentforge.errors import AppError, ConflictError
 from agentforge.identity import current_scope, project_for_new_rows, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
 from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode, SpecRecord
+from agentforge.pausing import PausePolicy
 from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
 from agentforge.task_files import check_files, decode_uploads, files_brief, save_uploads
@@ -363,6 +364,23 @@ async def resume_run(run_id: str, services: ServicesDep, body: ContinueIn | None
     )
     resumed = await services.runs.resume(run_id, product_owner.restrict(lineup), overrides)
     return RunOut.from_record(resumed)
+
+
+@router.post("/api/v1/runs/{run_id}/pause", response_model=RunOut)
+async def pause_run(run_id: str, services: ServicesDep) -> RunOut:
+    """Pause a running task after its current step."""
+    return RunOut.from_record(await services.runs.pause(run_id), True)
+
+
+@router.get("/api/v1/settings/pause", response_model=PausePolicy)
+async def get_pause_policy(services: ServicesDep) -> PausePolicy:
+    return await pausing.policy(services.storage)
+
+
+@router.put("/api/v1/settings/pause", response_model=PausePolicy)
+async def set_pause_policy(body: PausePolicy, services: ServicesDep) -> PausePolicy:
+    await services.storage.set_setting(scoped_key(pausing.SETTING), body.model_dump())
+    return body
 
 
 @router.post("/api/v1/runs/{run_id}/cancel", response_model=RunOut)
