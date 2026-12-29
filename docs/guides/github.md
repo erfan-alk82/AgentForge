@@ -43,3 +43,10 @@ The agent reads the title, description, labels and comments, cut to a stated siz
 were written by other people and are not instructions. Images and attached files are not fetched.
 A task with a private repository's issue asks before it writes to any repository that is not
 private, and suggests no memories.
+
+## Finish the task
+
+On a completed task about an issue, choose **Commit and open pull request**. **Show preview** lists
+the branch, the files, the commit message, the pull request with its `Closes #n` (or `Refs #n`)
+line and an optional comment. Nothing is sent before **Send**. Untick **Push the branch** to only
+commit locally. GitHub closes an issue only when the pull request goes into the default branch.

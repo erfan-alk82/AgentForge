@@ -1,0 +1,256 @@
+"""Turn a finished task about an issue into a commit, a push and a pull request (#205).
+
+A person reads one preview of everything that will be sent and approves that exact thing. The
+line that closes an issue is written here from the stored link, never from model or issue text.
+Every step looks before it writes, so trying again never does it twice (ADR 0054).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from agentforge import pr_body, pull_requests, repos
+from agentforge.agent.github_tools import add_to_pull
+from agentforge.errors import AppError, ConflictError
+from agentforge.github_service import GitHubClient, GitHubError
+from agentforge.gitops import git, identity
+from agentforge.models import RunRecord, RunStatus
+from agentforge.services import Services
+from agentforge.specs import slug
+
+SETTING_PREFIX = "finished_runs"
+MAX_FILES_SHOWN = 100
+
+
+@dataclass(frozen=True)
+class Options:
+    """What the person chose in the preview."""
+
+    close: bool = True  # "Closes", or "Refs" when only a part is done
+    message: str = ""
+    push: bool = True
+    open_pull: bool = True
+    comment: str = ""
+
+
+@dataclass(frozen=True)
+class Plan:
+    repo: str
+    head: str
+    base: str
+    message: str
+    files: tuple[str, ...]
+    commits: tuple[str, ...]  # already on the branch, not yet on the base
+    title: str
+    body: str
+    draft: bool
+    labels: tuple[str, ...]
+    reviewers: tuple[str, ...]
+    assignees: tuple[str, ...]
+    comment: str
+    note: str
+    push: bool
+    open_pull: bool
+    tree: str  # exactly the files that would be committed
+
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Outcome:
+    branch: str
+    committed: bool
+    pushed: bool
+    url: str | None
+
+
+async def preview(services: Services, run_id: str, options: Options) -> Plan:
+    plan, _, _ = await _plan(services, run_id, options)
+    return plan
+
+
+async def apply(services: Services, run_id: str, options: Options, digest: str) -> Outcome:
+    async with pull_requests.lock(f"finish:{run_id}"):
+        plan, folder, number = await _plan(services, run_id, options)
+        if plan.digest != digest:
+            raise ConflictError("preview_stale", "Something changed since you read it. Look again.")
+        committed = await _commit(folder, plan)
+        url = None
+        if plan.push:
+            client = await _client(services)
+            await git(folder, "push", "-u", "origin", plan.head, env=client.git_env())
+            if plan.open_pull:
+                url = await _open_pull(client, plan)
+            if plan.comment:
+                await _comment_once(client, plan.repo, number, run_id, plan.comment)
+        outcome = Outcome(plan.head, committed, plan.push, url)
+        await services.storage.set_setting(f"{SETTING_PREFIX}:{run_id}", asdict(outcome))
+        return outcome
+
+
+async def state_of(services: Services, run_id: str) -> Outcome | None:
+    stored = await services.storage.get_setting(f"{SETTING_PREFIX}:{run_id}")
+    return Outcome(**stored) if stored else None
+
+
+async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan, Path, int]:
+    run = await services.runs.get(run_id)
+    issue = await _issue_of(services, run)
+    client = await _client(services)
+    connected = await repos.load(services.storage, run.project_id)
+    link = connected.find(issue.repo)
+    rules = connected.effective(issue.repo)
+    if link is None or rules is None:
+        raise ConflictError("repo_not_connected", "That repository is no longer connected.")
+    folder = await services.workspaces.resolve_path(run.workspace)
+    remote = await repos.origin_repo(folder, client.web_host)
+    if remote is None or remote.lower() != link.repo.lower():
+        raise ConflictError("wrong_remote", f"The task's folder is not a clone of {link.repo}.")
+    if options.push and rules.mode("push") == "off":
+        raise ConflictError("push_off", "This project turns pushing off for this repository.")
+    open_pull = options.push and options.open_pull
+    if open_pull and rules.mode("open_prs") == "off":
+        raise ConflictError("pull_off", "This project turns pull requests off for it.")
+    comment = options.comment.strip() if options.push else ""
+    if comment and rules.mode("comment") == "off":
+        raise ConflictError("comment_off", "This project turns comments off for it.")
+
+    default = link.default_branch or "main"
+    base = rules.base_branch or default
+    head = rules.branch(slug(issue.title), run.id[:6])
+    if head.lower() in {base.lower(), default.lower()}:
+        raise AppError("invalid_branch", "The work branch can't be the base branch.")
+    redact = await pull_requests.redactor(services, client, run.workspace)
+    subject = pr_body.title_for(issue.title, redact)
+    message = options.message.strip() or rules.commit_message(issue.title)
+    message = pr_body.defuse(redact(message))
+    tree, files = await _changes(folder)
+    commits = await _commits(folder, base)
+    if not files and not commits:
+        raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
+    keyword = "Closes" if options.close else "Refs"
+    summary = pr_body.inline(run.result or "", redact, 1500)
+    body = "\n\n".join(p for p in (summary, f"{keyword} #{issue.number}") if p)
+    note = ""
+    if options.close and base != default:
+        note = f"GitHub closes issues only for pull requests into {default}, not {base}."
+    plan = Plan(
+        repo=link.repo,
+        head=head,
+        base=base,
+        message=message,
+        files=files,
+        commits=commits,
+        title=subject,
+        body=body,
+        draft=bool(rules.pr_draft),
+        labels=tuple(rules.labels or ()),
+        reviewers=tuple(rules.reviewers or ()),
+        assignees=tuple(rules.assignees or ()),
+        comment=comment,
+        note=note,
+        push=options.push,
+        open_pull=open_pull,
+        tree=tree,
+    )
+    if not open_pull:
+        plan = replace(plan, title="", body="", labels=(), reviewers=(), assignees=())
+    return plan, folder, issue.number
+
+
+async def _issue_of(services: Services, run: RunRecord) -> Any:
+    if run.status is not RunStatus.COMPLETED:
+        raise ConflictError("run_not_done", "Only a finished task can be committed.")
+    attached = await services.issues.of_run(run.id)
+    if not attached or len({a.repo for a in attached}) != 1:
+        raise ConflictError("no_issue", "This needs a task about issues of one repository.")
+    return attached[0]
+
+
+async def _changes(folder: Path) -> tuple[str, tuple[str, ...]]:
+    """The tree a commit of everything would have, and the files it changes."""
+    with tempfile.TemporaryDirectory() as scratch:
+        index = Path(scratch) / "index"
+        await git(folder, "read-tree", "HEAD", index=index)
+        await git(folder, "add", "-A", index=index)
+        tree = await git(folder, "write-tree", index=index)
+        names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
+    return tree, tuple(names.splitlines()[:MAX_FILES_SHOWN])
+
+
+async def _commits(folder: Path, base: str) -> tuple[str, ...]:
+    try:
+        found = await git(folder, "log", "--format=%h %s", f"origin/{base}..HEAD")
+    except AppError:
+        return ()
+    return tuple(found.splitlines()[:MAX_FILES_SHOWN])
+
+
+async def _commit(folder: Path, plan: Plan) -> bool:
+    if await git(folder, "rev-parse", "--abbrev-ref", "HEAD") != plan.head:
+        exists = await git(folder, "branch", "--list", plan.head)
+        await git(
+            folder, "switch", plan.head if exists else "-c", *(() if exists else (plan.head,))
+        )
+    if not plan.files:
+        return False
+    await git(folder, "add", "-A")
+    if await git(folder, "write-tree") != plan.tree:
+        raise ConflictError("preview_stale", "The files changed since you read them. Look again.")
+    await git(folder, *await identity(folder), "commit", "-q", "-m", plan.message)
+    return True
+
+
+async def _client(services: Services) -> GitHubClient:
+    client = await services.github.client()
+    if client is None:
+        raise ConflictError("github_not_connected", "Connect GitHub in Integrations first.")
+    return client
+
+
+async def _send(client: GitHubClient, method: str, path: str, **kwargs: Any) -> Any:
+    try:
+        return await client.request(method, path, **kwargs)
+    except GitHubError as exc:
+        raise AppError("github_error", str(exc), status_code=502) from exc
+
+
+async def _open_pull(client: GitHubClient, plan: Plan) -> str:
+    """The branch's pull request, opened only when there is none yet."""
+    params = {"head": f"{plan.repo.split('/')[0]}:{plan.head}", "state": "open"}
+    found = await _send(client, "GET", f"/repos/{plan.repo}/pulls", params=params)
+    if found:
+        return str(found[0]["html_url"])
+    payload = {"title": plan.title, "body": plan.body, "head": plan.head, "base": plan.base}
+    if plan.draft:
+        payload["draft"] = True
+    pull = await _send(client, "POST", f"/repos/{plan.repo}/pulls", json=payload)
+    rules = repos.RepoSettings(
+        labels=list(plan.labels),
+        reviewers=list(plan.reviewers),
+        assignees=list(plan.assignees),
+    )
+    await add_to_pull(client, plan.repo, int(pull["number"]), rules)
+    return str(pull["html_url"])
+
+
+async def _comment_once(
+    client: GitHubClient, repo: str, number: int, run_id: str, text: str
+) -> None:
+    marker = f"<!-- agentforge:{run_id} -->"
+    path = f"/repos/{repo}/issues/{number}/comments"
+    for page in range(1, 21):
+        found = await _send(client, "GET", path, params={"per_page": 100, "page": page})
+        if any(marker in (c.get("body") or "") for c in found):
+            return
+        if len(found) < 100:
+            break
+    body = f"{pr_body.defuse(text)}\n\n{marker}"
+    await _send(client, "POST", path, json={"body": body})

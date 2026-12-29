@@ -71,6 +71,11 @@ def task_runs_key(task_id: str) -> str:
     return f"task_runs:{task_id}"
 
 
+def lock(key: str) -> asyncio.Lock:
+    """One publisher at a time for the same work."""
+    return _LOCKS[key]
+
+
 async def preview(
     services: Services,
     task_id: str,

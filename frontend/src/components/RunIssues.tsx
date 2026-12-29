@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { CircleDot } from "lucide-react";
 import { api } from "../api/client";
+import { FinishTask } from "./FinishTask";
 import type { AttachedIssue } from "../api/types";
 import { issueName } from "../lib/issues";
 
 type Shown = AttachedIssue & { changed: boolean };
 
 /** The issues this task was given, and whether they changed since the agent read them. */
-export function RunIssues({ runId }: { runId: string }) {
+export function RunIssues({ runId, isDone }: { runId: string; isDone: boolean }) {
   const [issues, setIssues] = useState<Shown[]>([]);
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export function RunIssues({ runId }: { runId: string }) {
 
   if (issues.length === 0) return null;
   return (
+    <div className="stack">
     <ul className="tool-list" aria-label="GitHub issues of this task">
       {issues.map((issue) => (
         <li key={issueName(issue)}>
@@ -48,5 +50,7 @@ export function RunIssues({ runId }: { runId: string }) {
         </li>
       ))}
     </ul>
+      {isDone && new Set(issues.map((i) => i.repo)).size === 1 && <FinishTask runId={runId} />}
+    </div>
   );
 }

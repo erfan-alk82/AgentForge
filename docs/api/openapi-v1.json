@@ -2247,6 +2247,68 @@
     ],
     "type": "object"
    },
+   "FinishApply": {
+    "properties": {
+     "close": {
+      "default": true,
+      "type": "boolean"
+     },
+     "comment": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "digest": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "open_pull": {
+      "default": true,
+      "type": "boolean"
+     },
+     "push": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "digest"
+    ],
+    "type": "object"
+   },
+   "FinishIn": {
+    "properties": {
+     "close": {
+      "default": true,
+      "type": "boolean"
+     },
+     "comment": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "open_pull": {
+      "default": true,
+      "type": "boolean"
+     },
+     "push": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "FoundOut": {
     "properties": {
      "engine": {
@@ -3873,6 +3935,36 @@
     ],
     "type": "object"
    },
+   "OutcomeOut": {
+    "properties": {
+     "branch": {
+      "type": "string"
+     },
+     "committed": {
+      "type": "boolean"
+     },
+     "pushed": {
+      "type": "boolean"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "branch",
+     "committed",
+     "pushed",
+     "url"
+    ],
+    "type": "object"
+   },
    "OverviewOut": {
     "properties": {
      "exists": {
@@ -4002,6 +4094,96 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "PlanOut": {
+    "properties": {
+     "assignees": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "base": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "comment": {
+      "type": "string"
+     },
+     "commits": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "digest": {
+      "type": "string"
+     },
+     "draft": {
+      "type": "boolean"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "head": {
+      "type": "string"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "open_pull": {
+      "type": "boolean"
+     },
+     "push": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "reviewers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "head",
+     "base",
+     "message",
+     "files",
+     "commits",
+     "title",
+     "body",
+     "draft",
+     "labels",
+     "reviewers",
+     "assignees",
+     "comment",
+     "note",
+     "push",
+     "open_pull",
+     "digest"
+    ],
     "type": "object"
    },
    "PresetOut": {
@@ -11395,6 +11577,136 @@
           "$ref": "#/components/schemas/RunEventOut"
          },
          "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/finish": {
+   "get": {
+    "operationId": "finish_state_api_v1_runs__run_id__finish_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/OutcomeOut"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "apply_finish_api_v1_runs__run_id__finish_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FinishApply"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutcomeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/finish/preview": {
+   "post": {
+    "operationId": "preview_finish_api_v1_runs__run_id__finish_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FinishIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlanOut"
         }
        }
       }

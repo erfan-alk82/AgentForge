@@ -876,6 +876,42 @@ export interface AttachedIssue extends IssueRef {
   updated_at: string;
 }
 
+export interface FinishOptions {
+  close: boolean;
+  message: string;
+  push: boolean;
+  open_pull: boolean;
+  comment: string;
+}
+
+/** Everything that would be committed and sent, as the person approves it. */
+export interface FinishPlan {
+  repo: string;
+  head: string;
+  base: string;
+  message: string;
+  files: string[];
+  commits: string[];
+  title: string;
+  body: string;
+  draft: boolean;
+  labels: string[];
+  reviewers: string[];
+  assignees: string[];
+  comment: string;
+  note: string;
+  push: boolean;
+  open_pull: boolean;
+  digest: string;
+}
+
+export interface FinishState {
+  branch: string;
+  committed: boolean;
+  pushed: boolean;
+  url: string | null;
+}
+
 export interface GitHubStatus {
   connected: boolean;
   login: string | null;
