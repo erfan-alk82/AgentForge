@@ -32,6 +32,7 @@ SUGGESTIONS = {
     "check_failed": "Add an instruction about the failed check, then continue.",
     "interrupted": "Continue: the agent that was working starts its turn again.",
     "cancelled": "Continue when you are ready.",
+    "paused_by_person": "Continue when you are ready.",
 }
 DEFAULT_SUGGESTION = "Continue, or try another model."
 

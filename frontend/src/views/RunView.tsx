@@ -8,9 +8,10 @@ import {
   Link2,
   Loader2,
   Paperclip,
+  Pause,
   Play,
-  ShieldCheck,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   Square,
   Users,
@@ -26,6 +27,8 @@ import { Timeline } from "../components/Timeline";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { saveDraft } from "../lib/draft";
 import { agentStates } from "../lib/agents";
+import { pauseReason } from "../lib/pause";
+import { toast } from "../lib/toast";
 import { ContinueDrawer } from "../components/ContinueDrawer";
 import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
@@ -141,6 +144,16 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     }
   };
 
+  const pause = async () => {
+    setActionError(null);
+    try {
+      await api.pauseRun(run.id);
+      toast("Pausing after the current step");
+    } catch (err) {
+      setActionError(errorMessage(err));
+    }
+  };
+
   const continued = (next: Run) => {
     setContinuing(false);
     setRun(next);
@@ -158,6 +171,16 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           >
             {run.task}
           </h1>
+          {isActive && (
+            <button type="button" className="btn" onClick={() => void pause()}>
+              <Pause size={14} aria-hidden /> Pause
+            </button>
+          )}
+          {run.paused && (
+            <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
+              <Square size={14} aria-hidden /> Stop
+            </button>
+          )}
           {isActive ? (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
               <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
@@ -192,6 +215,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           <p className="notice" id="resume-note">
             <Play size={16} aria-hidden />
             <span>
+              {run.paused && <strong>Paused. {pauseReason(run.paused)}. </strong>}
               {run.suggestion ?? "This task stopped."} <strong>Continue</strong> picks it up after
               the last finished step, with another model if you like.
             </span>

@@ -35,7 +35,8 @@ function mockServer(pages: InboxItem[][], results: unknown = []) {
   let page = 0;
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     if (String(input).endsWith("/api/v1/approvals/batch")) return json(results);
-    // The page also asks for specs waiting for sign-off; none here.
+    // The page also asks for paused tasks and specs waiting for sign-off; none here.
+    if (String(input).endsWith("/api/v1/runs")) return json([]);
     if (String(input).endsWith("/api/v1/specs")) return json([]);
     const body = pages[Math.min(page, pages.length - 1)];
     page += 1;

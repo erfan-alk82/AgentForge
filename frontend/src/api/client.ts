@@ -95,6 +95,7 @@ import type {
   PackageInstallOptions,
   Continuation,
   ContinueOptions,
+  PausePolicy,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -276,6 +277,10 @@ export const api = {
   listWorkers: () => request<Worker[]>("/api/v1/workers"),
   createRun: (input: RunInput) => request<Run>("/api/v1/runs", json("POST", input)),
   cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
+  pauseRun: (id: string) => request<Run>(`/api/v1/runs/${id}/pause`, json("POST")),
+  getPausePolicy: () => request<PausePolicy>("/api/v1/settings/pause"),
+  setPausePolicy: (policy: PausePolicy) =>
+    request<PausePolicy>("/api/v1/settings/pause", json("PUT", policy)),
   continuation: (id: string) => request<Continuation>(`/api/v1/runs/${id}/continuation`),
   resumeRun: (id: string, options: ContinueOptions = {}) =>
     request<Run>(`/api/v1/runs/${id}/resume`, json("POST", options)),

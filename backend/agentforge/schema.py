@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS runs (
     result TEXT,
     error TEXT,
     error_code TEXT,
+    paused TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     input_tokens INTEGER NOT NULL DEFAULT 0,
@@ -451,6 +452,7 @@ IDENTITY_TABLES = ("skill_versions", "memory_history", "audit_log")
 # it from `add_missing_columns`; the same definitions are in TABLES for new databases.
 COLUMN_MIGRATIONS = (
     ("runs", "error_code", "TEXT"),
+    ("runs", "paused", "TEXT"),
     ("runs", "input_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("runs", "output_tokens", "INTEGER NOT NULL DEFAULT 0"),
     ("runs", "mode", "TEXT NOT NULL DEFAULT 'single'"),

@@ -193,6 +193,15 @@ export interface Run {
   resumable?: boolean;
   error_code?: string | null;
   suggestion?: string | null;
+  /** Set while a stopped task waits for a person or time; status stays "failed". */
+  paused?: { reason: string; at: string; until: string | null } | null;
+}
+
+export interface PausePolicy {
+  enabled: boolean;
+  auto_continue: boolean;
+  max_attempts: number;
+  max_hours: number;
 }
 
 export interface ContinueOptions {

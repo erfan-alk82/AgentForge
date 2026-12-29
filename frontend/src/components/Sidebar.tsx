@@ -23,7 +23,9 @@ type Props = {
  * On desktop it can collapse to an icon rail; on small screens it is a drawer.
  */
 export function Sidebar({ route, runs, isOpen, isCollapsed, onToggleCollapsed, onClose }: Props) {
-  const waiting = (runs.data ?? []).filter((r) => r.status === "awaiting_approval").length;
+  const waiting = (runs.data ?? []).filter(
+    (r) => r.status === "awaiting_approval" || r.paused,
+  ).length;
   const closeRef = useRef<HTMLButtonElement>(null);
 
   // Focus moves into the drawer when it opens, and back to where it was when it closes.

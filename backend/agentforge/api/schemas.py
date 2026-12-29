@@ -286,6 +286,10 @@ class RunOut(BaseModel):
     )
     error_code: str | None = Field(default=None, description="Why it stopped, as a stable code.")
     suggestion: str | None = Field(default=None, description="What to do about it.")
+    paused: dict[str, str | None] | None = Field(
+        default=None,
+        description="Set while a stopped task waits: {reason, at, until}. Status stays failed.",
+    )
 
     @classmethod
     def from_record(cls, record: RunRecord, checkpointed: bool = False) -> RunOut:

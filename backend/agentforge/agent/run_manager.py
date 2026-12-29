@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
+from agentforge import pausing
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -20,6 +21,7 @@ from agentforge.agent.loop import (
     AgentLoop,
     Decision,
     Emit,
+    PauseRequested,
     RequestApproval,
     StepLimitError,
     UsageMeter,
@@ -139,6 +141,7 @@ class RunManager:
         self._settings = settings
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._roots: dict[str, Path] = {}  # where each active run works
+        self._pause_requests: set[str] = set()
         self._pending: dict[str, asyncio.Future[Decision]] = {}
         self._waiting: defaultdict[str, int] = defaultdict(int)  # open approvals per run
         self._closing = False
@@ -171,6 +174,7 @@ class RunManager:
         publish_branch: str | None = None,
         worktree: Path | None = None,
         external: WorkerSpec | None = None,
+        pause: bool = True,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents.
 
@@ -248,6 +252,8 @@ class RunManager:
         if external is None:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
+            if not pause:
+                setup["pause"] = False
             await self._storage.save_checkpoint_setup(run.id, setup)
         self._launch(
             run, lineup, work, context, crew, recalled, kind=kind, gate=gate, external=external
@@ -545,6 +551,9 @@ class RunManager:
         def turns(node: str, title: str) -> TurnMemory:
             return TurnMemory(self._storage, run.id, node, title, note)
 
+        def should_pause() -> bool:
+            return run.id in self._pause_requests
+
         if external is not None:
             member = members["agent"]
             worker = ExternalWorker(
@@ -576,6 +585,7 @@ class RunManager:
                 gate=gate,
                 pick_reviewer=self._reviewer_picker(run, assignments, crew),
                 turns=turns,
+                should_pause=should_pause,
             )
         else:
             member = members["agent"]
@@ -597,6 +607,7 @@ class RunManager:
                 oversight=self._oversight(run),
                 guard=member.guard,
                 memory=turns("agent", "task"),
+                should_pause=should_pause,
                 meter=_meter_from(run),
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
@@ -882,6 +893,14 @@ class RunManager:
     async def cancel(self, run_id: str) -> RunRecord:
         run = await self.get(run_id)
         task = self._tasks.get(run_id)
+        if run.paused and task is None:
+            await self.emit(
+                run_id,
+                "run.cancelled",
+                {"error_code": "cancelled"},
+                closes=RunStatus.CANCELLED,
+            )
+            return await self.get(run_id)
         if run.status.is_terminal or task is None:
             raise ConflictError("run_not_active", "Run is not active.")
         task.cancel()
@@ -974,6 +993,7 @@ class RunManager:
         finally:
             self._tasks.pop(run.id, None)
             self._roots.pop(run.id, None)
+            self._pause_requests.discard(run.id)
             toolkit = self._toolkits.pop(run.id, None)
             if toolkit is not None:
                 await toolkit.close()
@@ -1087,18 +1107,46 @@ class RunManager:
                 await self.emit(run.id, "run.interrupted", {"reason": "server_shutdown"})
                 raise
             return RunStatus.CANCELLED, "run.cancelled", {"error_code": "cancelled"}
+        except PauseRequested:
+            paused = pausing.pause_for("paused_by_person", False, None)
+            data = {"error": "Paused.", "error_code": "paused_by_person", "paused": paused}
+            return RunStatus.FAILED, "run.failed", data
         except (ProviderError, StepLimitError, VerificationError, AppError) as exc:
             message = exc.message if isinstance(exc, ProviderError | AppError) else str(exc)
             if isinstance(exc, ProviderError | AppError):
                 code = exc.code
             else:
                 code = "step_limit" if isinstance(exc, StepLimitError) else "check_failed"
-            return RunStatus.FAILED, "run.failed", {"error": message, "error_code": code}
+            data = {"error": message, "error_code": code}
+            if paused := await self._pause_record(run, code, exc):
+                data["paused"] = paused
+            return RunStatus.FAILED, "run.failed", data
         except Exception:
             logger.exception("Run %s crashed", run.id)
             error = "Internal error while running the agent. See server logs."
             return RunStatus.FAILED, "run.failed", {"error": error, "error_code": "internal"}
         return RunStatus.COMPLETED, "run.completed", {"result": summary}
+
+    async def _pause_record(
+        self, run: RunRecord, code: str, exc: Exception
+    ) -> dict[str, Any] | None:
+        """Pause data when the project pauses for this cause and there is progress to keep."""
+        saved = await self._storage.get_checkpoint(run.id)
+        if saved is None or run.runner_id or not saved[0].get("pause", True):
+            return None
+        if not (await pausing.policy(self._storage)).enabled:
+            return None
+        retryable = bool(getattr(exc, "retryable", False))
+        return pausing.pause_for(code, retryable, getattr(exc, "retry_after_s", None))
+
+    async def pause(self, run_id: str) -> RunRecord:
+        """Pause after the step that is running."""
+        run = await self.get(run_id)
+        saved = await self._storage.get_checkpoint(run_id)
+        if run_id not in self._tasks or saved is None or run.runner_id:
+            raise ConflictError("run_not_pausable", "This task can't be paused.")
+        self._pause_requests.add(run_id)
+        return run
 
     async def _harvest(self, run: RunRecord, provider: ChatProvider, summary: str) -> Usage:
         """Suggest memories from a finished run, saved as proposals for the user to confirm.

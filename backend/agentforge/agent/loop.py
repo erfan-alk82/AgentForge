@@ -51,6 +51,10 @@ class StepLimitError(Exception):
     pass
 
 
+class PauseRequested(Exception):
+    """A person asked the task to pause; raised between steps."""
+
+
 SYSTEM_PROMPT = """You are AgentForge, an autonomous assistant working on the user's computer.
 
 Environment:
@@ -108,6 +112,7 @@ class AgentLoop:
         oversight: Oversight | None = None,
         guard: PublishGuard | None = None,
         memory: TurnMemory | None = None,
+        should_pause: Callable[[], bool] | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -133,6 +138,7 @@ class AgentLoop:
         # Something that needs approval ran since the checks last passed.
         self._changed = False
         self._memory = memory
+        self._should_pause = should_pause
         # Calls that may have happened before a stop; repeating one always asks.
         self._unconfirmed: frozenset[str] = frozenset()
 
@@ -166,6 +172,8 @@ class AgentLoop:
         fix_rounds = 0
         tier_failures = 0  # checks that ran and failed on the model in use
         for step in range(1, self._max_steps + 1):
+            if self._should_pause is not None and self._should_pause():
+                raise PauseRequested("Paused.")
             await self._emit("step.started", {"step": step})
             turn = await self._provider.chat(messages, specs)
             total = self._meter.add(turn.usage)

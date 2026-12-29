@@ -37,6 +37,7 @@ from agentforge.api.auth_middleware import AuthMiddleware
 from agentforge.ci_fix import CiFixer
 from agentforge.config import Settings
 from agentforge.errors import AppError
+from agentforge.pausing import AutoContinuer
 from agentforge.services import Services
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -54,9 +55,13 @@ def create_app(
         app.state.services = services
         app.state.ci = CiFixer(services)
         app.state.ci.start()
+        continuer = AutoContinuer(services)
+        continuer.start()
+        app.state.continuer = continuer
         try:
             yield
         finally:
+            await continuer.stop()
             await app.state.ci.stop()
             await services.shutdown()
 

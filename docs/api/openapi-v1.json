@@ -3542,6 +3542,31 @@
     ],
     "type": "object"
    },
+   "PausePolicy": {
+    "properties": {
+     "auto_continue": {
+      "default": false,
+      "type": "boolean"
+     },
+     "enabled": {
+      "default": true,
+      "type": "boolean"
+     },
+     "max_attempts": {
+      "default": 3,
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "max_hours": {
+      "default": 24,
+      "maximum": 168.0,
+      "minimum": 1.0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "Permissions": {
     "properties": {
      "commands": {
@@ -5237,6 +5262,26 @@
       "anyOf": [
        {
         "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "paused": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "object"
        },
        {
         "type": "null"
@@ -10580,6 +10625,41 @@
     }
    }
   },
+  "/api/v1/runs/{run_id}/pause": {
+   "post": {
+    "operationId": "pause_run_api_v1_runs__run_id__pause_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runs/{run_id}/resume": {
    "post": {
     "operationId": "resume_run_api_v1_runs__run_id__resume_post",
@@ -10615,6 +10695,55 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/pause": {
+   "get": {
+    "operationId": "get_pause_policy_api_v1_settings_pause_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PausePolicy"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "set_pause_policy_api_v1_settings_pause_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PausePolicy"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PausePolicy"
         }
        }
       }

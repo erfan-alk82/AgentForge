@@ -23,7 +23,7 @@ from agentforge.app import create_app
 from agentforge.config import Settings
 from agentforge.providers import AssistantTurn, Message, ToolCall, ToolSpec
 
-POLL_S = 10.0
+POLL_S = 30.0  # a team run has taken 7 s on a busy machine; CI runners are slower
 PLAN = {"steps": [{"title": "First", "detail": "a"}, {"title": "Second", "detail": "b"}]}
 REVIEW = {"verdict": "approve", "summary": "Looks good", "issues": []}
 
@@ -108,11 +108,15 @@ def _start_team_run(api: TestClient, workspace: Path) -> str:
 
 
 def _finished(api: TestClient, run_id: str) -> dict[str, Any]:
-    def done() -> dict[str, Any] | None:
+    deadline = time.monotonic() + POLL_S
+    while True:
         run = api.get(f"/api/v1/runs/{run_id}").json()
-        return run if run["status"] in ("completed", "failed", "cancelled") else None
-
-    return _until(done)
+        if run["status"] in ("completed", "failed", "cancelled"):
+            return run
+        if time.monotonic() > deadline:  # say where it got stuck
+            events = api.get(f"/api/v1/runs/{run_id}/events.json").json()
+            raise AssertionError(f"waiting for the run to end: {run} {events[-10:]}")
+        time.sleep(0.02)
 
 
 def _interrupt(settings: Settings, tmp_path: Path, hang: str) -> tuple[str, Team]:

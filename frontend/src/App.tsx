@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { toast } from "./lib/toast";
 import { api, NETWORK_ERROR_MESSAGE } from "./api/client";
 import { ACTIVE_STATUSES } from "./api/types";
 import { ConfirmHost } from "./components/ConfirmHost";
@@ -58,6 +59,19 @@ export function App() {
   const runList = runs.data;
   useEffect(() => {
     setHasActiveRun(Boolean(runList?.some((run) => ACTIVE_STATUSES.has(run.status))));
+  }, [runList]);
+
+  // Say when a task starts waiting; those already waiting at load are only listed.
+  const seenPaused = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!runList) return;
+    const paused = runList.filter((run) => run.paused);
+    if (seenPaused.current) {
+      for (const run of paused) {
+        if (!seenPaused.current.has(run.id)) toast(`Task paused: ${run.task.slice(0, 60)}`);
+      }
+    }
+    seenPaused.current = new Set(paused.map((run) => run.id));
   }, [runList]);
 
   const closeNav = useCallback(() => setNavOpen(false), []);
