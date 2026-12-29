@@ -29,6 +29,7 @@ _RECORD_SETTINGS = (
     ("task_runs", "tasks"),
     ("issue_runs", "runs"),
     ("finished_runs", "runs"),
+    ("run_marks", "runs"),
     ("acceptance", "specs"),
 )
 _SETTINGS_WHERE = " OR ".join(

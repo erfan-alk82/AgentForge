@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -191,3 +192,39 @@ def test_a_long_issue_says_what_was_left_out() -> None:
 
     assert "Left out: part of the description, 5 earlier comments." in text
     assert len(text) < 16_000
+
+
+def test_a_follow_up_of_a_follow_up_is_still_held_to_private_text(
+    api: TestClient, world: IssueWorld
+) -> None:
+    provider = _setup(api)
+    auto = {"files": "auto", "commands": "auto", "github": "auto"}
+    body: dict[str, Any] = {"task": "Summarise", "provider_id": provider, "permissions": auto}
+    first = {**body, "issues": [{"repo": "octo/app", "number": 3}]}
+    one = api.post("/api/v1/runs", json=first).json()["id"]
+    _events_until(api, one, "run.completed")
+    two = api.post("/api/v1/runs", json={**body, "parent_run_id": one}).json()["id"]
+    _events_until(api, two, "run.completed")
+    world.calls = [("github_comment", {"repo": "octo/public", "number": 1, "body": "x"})]
+
+    third = {**body, "context_run_ids": [two]}
+    three = api.post("/api/v1/runs", json=third).json()["id"]
+
+    events = _events_until(api, three, "approval.requested")
+    [call] = [e["data"] for e in events if e["type"] == "tool.call"]
+    assert call["requires_approval"] is True and world.posted == []
+    api.post(f"/api/v1/runs/{three}/cancel")
+
+
+@pytest.mark.anyio
+async def test_marks_are_inherited_and_kept(tmp_path: Path) -> None:
+    from agentforge import run_marks
+    from agentforge.storage import SqliteStorage
+
+    storage = SqliteStorage(tmp_path / "marks.db")
+    try:
+        await run_marks.keep(storage, "a", run_marks.RunMarks(private=True))
+        marks = await run_marks.inherit(storage, [None, "b", "a"])
+        assert marks.private and not (await run_marks.of(storage, "b")).private
+    finally:
+        storage.close()

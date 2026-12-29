@@ -13,7 +13,8 @@
   unchecked. Comment text is a bounded, labelled, untrusted block.
 - **The follow-up** is a continuation with the same permissions and checks, on the same branch.
 - **Pushing and replying** go through the same preview as ADR 0054. Each reply carries a hidden
-  marker and is sent once. Threads are never resolved by AgentForge.
+  marker and is sent once. The pushed commit is recorded at once, so a retry after a failed reply is
+  not mistaken for someone else's push. Threads are never resolved by AgentForge.
 - **A branch someone else pushed to** (or a closed pull request) is handed back: no follow-up and
   no push.
 

@@ -222,3 +222,20 @@ def test_a_new_tasks_agent_is_held_to_the_rule(api: TestClient, world: Connectab
         assert time.monotonic() < deadline, events
         time.sleep(0.02)
     assert results[0]["rejected"] is True and "turns that off" in results[0]["output"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("actions", "expected"),
+    [({}, None), ({"read": "allowed"}, None), ({"read": "ask"}, "ask"), ({"read": "off"}, "off")],
+)
+async def test_a_repository_rule_never_lets_a_clone_skip_the_tasks_permissions(
+    clone: Path, actions: dict, expected: str | None
+) -> None:
+    link = ConnectedRepo(repo="octo/app", settings=RepoSettings(actions=actions))
+    [tool] = [t for t in GITHUB_TOOLS if t.name == "git_clone"]
+    assert tool.gate is not None and tool.requires_approval
+
+    rule = await tool.gate(_workspace(clone, Repositories(repos=[link])), {"repo": "octo/app"})
+
+    assert rule == expected

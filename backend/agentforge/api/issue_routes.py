@@ -80,6 +80,8 @@ class PlanOut(BaseModel):
     message: str
     files: list[str]
     commits: list[str]
+    file_count: int
+    commit_count: int | None
     title: str
     body: str
     draft: bool
