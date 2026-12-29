@@ -4212,6 +4212,16 @@
      "comment": {
       "type": "string"
      },
+     "commit_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "commits": {
       "items": {
        "type": "string"
@@ -4223,6 +4233,9 @@
      },
      "draft": {
       "type": "boolean"
+     },
+     "file_count": {
+      "type": "integer"
      },
      "files": {
       "items": {

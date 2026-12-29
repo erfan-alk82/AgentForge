@@ -893,6 +893,9 @@ export interface FinishPlan {
   message: string;
   files: string[];
   commits: string[];
+  /** How many there really are; the lists may be cut. */
+  file_count: number;
+  commit_count: number | null;
   title: string;
   body: string;
   draft: boolean;

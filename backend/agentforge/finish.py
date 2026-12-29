@@ -62,6 +62,9 @@ class Plan:
     open_pull: bool
     tree: str  # exactly the files that would be committed
     replies: tuple[tuple[int, str], ...] = ()
+    # The lists above are cut at MAX_FILES_SHOWN; these say how many there really are.
+    file_count: int = 0
+    commit_count: int | None = 0  # None: the base branch can't be read here
 
     @property
     def digest(self) -> str:
@@ -94,6 +97,9 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
             client = await signed_in(services)
             await git(folder, "push", "-u", "origin", plan.head, env=client.git_env())
             sha = await git(folder, "rev-parse", "HEAD")
+            # Written down at once: if what follows fails, a retry must know this push was ours.
+            mine = await _remember_push(services, run_id, plan.head, committed, sha)
+            url, pull = mine.url, mine.number
             if plan.open_pull:
                 url, pull = await _open_pull(client, plan)
             if pull is not None:
@@ -104,6 +110,29 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
         outcome = Outcome(plan.head, committed, plan.push, url, pull, sha)
         await services.storage.set_setting(f"{SETTING_PREFIX}:{run_id}", asdict(outcome))
         return outcome
+
+
+async def _remember_push(
+    services: Services, run_id: str, branch: str, committed: bool, sha: str
+) -> Outcome:
+    """Record the branch's new head for this task and those it follows up on."""
+    mine = await state_of(services, run_id) or Outcome(branch, committed, True, None)
+    mine = replace(mine, branch=branch, pushed=True, sha=sha)
+    run = await services.storage.get_run(run_id)
+    parent = run.parent_run_id if run else None
+    while parent:
+        earlier = await state_of(services, parent)
+        if earlier is None or earlier.branch != branch:
+            break
+        await services.storage.set_setting(
+            f"{SETTING_PREFIX}:{parent}", asdict(replace(earlier, sha=sha))
+        )
+        if mine.number is None:
+            mine = replace(mine, url=earlier.url, number=earlier.number)
+        run = await services.storage.get_run(parent)
+        parent = run.parent_run_id if run else None
+    await services.storage.set_setting(f"{SETTING_PREFIX}:{run_id}", asdict(mine))
+    return mine
 
 
 async def state_of(services: Services, run_id: str) -> Outcome | None:
@@ -149,7 +178,7 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     message = pr_body.defuse(redact(message))
     tree, files = await _changes(folder)
     commits = await _commits(folder, base)
-    if not files and not commits:
+    if not files and commits == ():
         raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
     keyword = "Closes" if options.close else "Refs"
     summary = pr_body.inline(run.result or "", redact, 1500)
@@ -162,8 +191,10 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         head=head,
         base=base,
         message=message,
-        files=files,
-        commits=commits,
+        files=files[:MAX_FILES_SHOWN],
+        commits=(commits or ())[:MAX_FILES_SHOWN],
+        file_count=len(files),
+        commit_count=None if commits is None else len(commits),
         title=subject,
         body=body,
         draft=bool(rules.pr_draft),
@@ -203,7 +234,7 @@ async def _changes(folder: Path) -> tuple[str, tuple[str, ...]]:
             await git(folder, "rm", "--cached", "-q", "--", ".gitignore", index=index)
         tree = await git(folder, "write-tree", index=index)
         names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
-    return tree, tuple(names.splitlines()[:MAX_FILES_SHOWN])
+    return tree, tuple(names.splitlines())
 
 
 async def _only_our_ignores(folder: Path) -> bool:
@@ -215,12 +246,12 @@ async def _only_our_ignores(folder: Path) -> bool:
     return all(line.startswith((f"{MEMORY_DIR}/", "#")) or not line for line in lines)
 
 
-async def _commits(folder: Path, base: str) -> tuple[str, ...]:
+async def _commits(folder: Path, base: str) -> tuple[str, ...] | None:
     try:
         found = await git(folder, "log", "--format=%h %s", f"origin/{base}..HEAD")
     except AppError:
-        return ()
-    return tuple(found.splitlines()[:MAX_FILES_SHOWN])
+        return None  # not the same as "none": the preview says so
+    return tuple(found.splitlines())
 
 
 async def _commit(folder: Path, plan: Plan) -> bool:
@@ -271,17 +302,23 @@ async def _open_pull(client: GitHubClient, plan: Plan) -> tuple[str, int]:
     return str(pull["html_url"]), int(pull["number"])
 
 
+async def _already_said(client: GitHubClient, path: str, marker: str) -> bool:
+    for page in range(1, 21):
+        found = await send(client, "GET", path, params={"per_page": 100, "page": page})
+        if any(marker in (c.get("body") or "") for c in found):
+            return True
+        if len(found) < 100:
+            break
+    return False
+
+
 async def _comment_once(
     client: GitHubClient, repo: str, number: int, run_id: str, text: str
 ) -> None:
     marker = f"<!-- agentforge:{run_id} -->"
     path = f"/repos/{repo}/issues/{number}/comments"
-    for page in range(1, 21):
-        found = await send(client, "GET", path, params={"per_page": 100, "page": page})
-        if any(marker in (c.get("body") or "") for c in found):
-            return
-        if len(found) < 100:
-            break
+    if await _already_said(client, path, marker):
+        return
     body = f"{pr_body.defuse(text)}\n\n{marker}"
     await send(client, "POST", path, json={"body": body})
 
@@ -302,7 +339,6 @@ async def _reply_once(
 ) -> None:
     marker = f"<!-- agentforge:{run_id}:{thread} -->"
     path = f"/repos/{repo}/pulls/{number}/comments"
-    existing = await send(client, "GET", path, params={"per_page": 100})
-    if any(marker in (c.get("body") or "") for c in existing):
+    if await _already_said(client, path, marker):
         return
     await send(client, "POST", f"{path}/{thread}/replies", json={"body": f"{text}\n\n{marker}"})

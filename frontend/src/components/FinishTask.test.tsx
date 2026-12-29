@@ -13,6 +13,8 @@ const PLAN = {
   message: "Fix it",
   files: ["app.py"],
   commits: [],
+  file_count: 3,
+  commit_count: null,
   title: "Fix it",
   body: "Closes #3",
   draft: false,
@@ -42,6 +44,8 @@ describe("finishing a task", () => {
     await userEvent.click(screen.getByRole("button", { name: /Commit and open/ }));
     await userEvent.click(screen.getByRole("button", { name: "Show preview" }));
     expect(await screen.findByText("Closes #3")).toBeTruthy();
+    expect(screen.getByText(/2 more files are not listed/)).toBeTruthy();
+    expect(screen.getByText(/origin\/main can't be read/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
     const sent = fetchMock.mock.calls

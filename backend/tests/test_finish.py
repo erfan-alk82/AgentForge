@@ -24,6 +24,7 @@ class FinishWorld(IssueWorld):
         self.lose_reply = False
         self.review: list[dict[str, Any]] = []
         self.replies_sent: list[dict[str, Any]] = []
+        self.fail_reply = False
         self.head: Any = lambda: ""
 
     def github(self, request: httpx.Request) -> httpx.Response:
@@ -39,6 +40,9 @@ class FinishWorld(IssueWorld):
             sent = [{"id": 90, "in_reply_to_id": 11, **c, **writer} for c in self.replies_sent]
             return httpx.Response(200, json=said + sent)
         if path == "/repos/octo/app/pulls/7/comments/11/replies":
+            if self.fail_reply:
+                self.fail_reply = False
+                return httpx.Response(502, json={"message": "bad gateway"})
             self.replies_sent.append(__import__("json").loads(request.content))
             return httpx.Response(201, json={})
         if path == "/repos/octo/app/pulls/7/reviews":
@@ -180,10 +184,16 @@ def test_a_comment_is_addressed_pushed_and_answered_once(
     again = api.post(f"/api/v1/runs/{second}/finish/preview", json=options).json()
     assert again["head"] == plan["head"], again
 
-    for _ in range(2):  # a second click must not reply or push anything more
-        fresh = api.post(f"/api/v1/runs/{second}/finish/preview", json=options).json()
-        if "digest" in fresh:
-            api.post(f"/api/v1/runs/{second}/finish", json={**options, "digest": fresh["digest"]})
+    url = f"/api/v1/runs/{second}/finish"
+    world.fail_reply = True
+    failed = api.post(url, json={**options, "digest": again["digest"]})
+    assert failed.status_code == 502, failed.text  # pushed, but the reply was lost
+    assert world.replies_sent == []
+    for attempt in ("retry", "once more"):  # the second click must not send anything more
+        fresh = api.post(f"{url}/preview", json=options)
+        assert fresh.status_code == 200, f"{attempt}: {fresh.text}"
+        done = api.post(url, json={**options, "digest": fresh.json()["digest"]})
+        assert done.status_code == 200, f"{attempt}: {done.text}"
 
     assert len(world.pulls) == 1 and len(world.replies_sent) == 1
     assert "@o." not in world.replies_sent[0]["body"]
@@ -198,3 +208,25 @@ def _head(repository: Path, branch: str) -> str:
         text=True,
     )
     return done.stdout.strip()
+
+
+def test_the_preview_says_what_it_does_not_show(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    _remote(settings, tmp_path)
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    root = settings.default_workspace
+    for number in range(103):
+        (root / f"f{number:03}.txt").write_text("x\n", encoding="utf-8")
+    url = f"/api/v1/runs/{run_id}/finish/preview"
+
+    plan = api.post(url, json={}).json()
+    _git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    unknown = api.post(url, json={}).json()
+
+    assert len(plan["files"]) == 100 and plan["file_count"] == 103, plan
+    assert plan["commit_count"] == 0 and unknown["commit_count"] is None
