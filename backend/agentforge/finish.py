@@ -20,8 +20,10 @@ from agentforge.errors import AppError, ConflictError
 from agentforge.github_service import GitHubClient, GitHubError
 from agentforge.gitops import git, identity
 from agentforge.models import RunRecord, RunStatus
+from agentforge.projectmem import MEMORY_DIR
 from agentforge.services import Services
 from agentforge.specs import slug
+from agentforge.task_worktrees import LEFT_OUT
 
 SETTING_PREFIX = "finished_runs"
 MAX_FILES_SHOWN = 100
@@ -196,10 +198,21 @@ async def _changes(folder: Path) -> tuple[str, tuple[str, ...]]:
     with tempfile.TemporaryDirectory() as scratch:
         index = Path(scratch) / "index"
         await git(folder, "read-tree", "HEAD", index=index)
-        await git(folder, "add", "-A", index=index)
+        await git(folder, "add", "-A", "--", ".", *LEFT_OUT, index=index)
+        if await _only_our_ignores(folder):
+            await git(folder, "rm", "--cached", "-q", "--", ".gitignore", index=index)
         tree = await git(folder, "write-tree", index=index)
         names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
     return tree, tuple(names.splitlines()[:MAX_FILES_SHOWN])
+
+
+async def _only_our_ignores(folder: Path) -> bool:
+    """A new .gitignore that only hides AgentForge's own notes is not part of the work."""
+    path = folder / ".gitignore"
+    if not path.is_file() or await git(folder, "ls-files", "--", ".gitignore"):
+        return False
+    lines = [line.strip() for line in path.read_text("utf-8", errors="replace").splitlines()]
+    return all(line.startswith((f"{MEMORY_DIR}/", "#")) or not line for line in lines)
 
 
 async def _commits(folder: Path, base: str) -> tuple[str, ...]:
@@ -218,9 +231,9 @@ async def _commit(folder: Path, plan: Plan) -> bool:
         )
     if not plan.files:
         return False
-    await git(folder, "add", "-A")
-    if await git(folder, "write-tree") != plan.tree:
+    if (await _changes(folder))[0] != plan.tree:
         raise ConflictError("preview_stale", "The files changed since you read them. Look again.")
+    await git(folder, "read-tree", plan.tree)  # exactly what was shown, nothing staged besides
     await git(folder, *await identity(folder), "commit", "-q", "-m", plan.message)
     return True
 
