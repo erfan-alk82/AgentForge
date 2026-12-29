@@ -57,3 +57,10 @@ After the pull request is open, **Review comments** on the task shows the thread
 line. Comments by people with write access are preselected. **Address comments** starts a follow-up
 on the same branch; when it finishes, write a short reply per thread and preview before sending.
 AgentForge does not resolve threads. If someone else pushed to the branch, it stays theirs.
+
+## GitHub Enterprise Server
+
+Set `AGENTFORGE_GITHUB_URL` to the server's `https://` address before starting AgentForge, and
+`AGENTFORGE_GITHUB_CA_FILE` if it uses a private certificate authority. Certificate checks cannot
+be switched off. When a token expires or is withdrawn, disconnect and connect again in
+**Integrations**.

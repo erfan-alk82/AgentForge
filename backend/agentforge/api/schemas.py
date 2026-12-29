@@ -525,6 +525,7 @@ class GitHubStatus(BaseModel):
     connected: bool
     login: str | None
     token_hint: str | None
+    url: str = "https://github.com"
 
 
 class ContinueIn(BaseModel):

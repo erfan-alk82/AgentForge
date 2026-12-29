@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,6 +41,10 @@ class Settings:
     # When non-empty, every workspace must live under one of these folders.
     workspace_roots: tuple[Path, ...] = ()
     github_api: str = "https://api.github.com"
+    # GitHub Enterprise Server's address, used for the API, git and links (#203). Empty: github.com.
+    github_url: str = ""
+    # A PEM file for a private certificate authority. Certificates are always checked.
+    github_ca_file: str = ""
     # Skill catalogue (ECC, https://ecc.tools): a GitHub repo with skills/<name>/SKILL.md.
     skills_repo: str = "affaan-m/ECC"
     skills_ref: str = "main"
@@ -103,7 +108,9 @@ class Settings:
             projectmem_auto=env.get("AGENTFORGE_PROJECTMEM", "1").strip().lower()
             not in ("0", "false", "no", "off"),
             in_container=env.get("AGENTFORGE_IN_CONTAINER", "") == "1",
-            github_api=env.get("AGENTFORGE_GITHUB_API", defaults.github_api),
+            github_api=env.get("AGENTFORGE_GITHUB_API") or _api_of(env) or defaults.github_api,
+            github_url=_github_url(env),
+            github_ca_file=env.get("AGENTFORGE_GITHUB_CA_FILE", "").strip(),
             skills_repo=env.get("AGENTFORGE_SKILLS_REPO", defaults.skills_repo),
             skills_ref=env.get("AGENTFORGE_SKILLS_REF", defaults.skills_ref),
             skills_raw_base=env.get("AGENTFORGE_SKILLS_RAW_BASE", defaults.skills_raw_base),
@@ -120,3 +127,16 @@ class Settings:
             session_hours=max(1, int(env.get("AGENTFORGE_SESSION_HOURS", defaults.session_hours))),
             workspace_roots=tuple(Path(p) for p in _csv(env.get("AGENTFORGE_WORKSPACE_ROOTS", ""))),
         )
+
+
+def _github_url(env: Mapping[str, str]) -> str:
+    url = env.get("AGENTFORGE_GITHUB_URL", "").strip().rstrip("/")
+    if url and not url.startswith("https://"):
+        # A token is sent there, so never in clear text.
+        raise ValueError("AGENTFORGE_GITHUB_URL must start with https://.")
+    return url
+
+
+def _api_of(env: Mapping[str, str]) -> str:
+    url = _github_url(env)
+    return f"{url}/api/v3" if url else ""

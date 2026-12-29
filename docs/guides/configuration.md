@@ -42,7 +42,9 @@ Avoid storing secrets in files committed to source control. Copy `.env.example` 
 | `AGENTFORGE_MEMORY_ENGINE` | `auto` | Memory ranking: `auto` (Rust if installed), `python` or `rust`. |
 | `AGENTFORGE_MEMORY_EXTRACT` | `1` | After a task, suggest memories for you to confirm (`0` turns it off). |
 | `AGENTFORGE_PROJECTMEM` | `1` | Add the projectmem MCP server on first start and create `.projectmem/` in task folders (`0` disables). |
-| `AGENTFORGE_GITHUB_API` | `https://api.github.com` | GitHub API base URL. |
+| `AGENTFORGE_GITHUB_URL` | (github.com) | GitHub Enterprise Server's `https://` address, used for the API, git and links. |
+| `AGENTFORGE_GITHUB_CA_FILE` | (system) | PEM file of a private certificate authority. Certificates are always checked. |
+| `AGENTFORGE_GITHUB_API` | `https://api.github.com` | GitHub API base URL, if it isn't the address plus `/api/v3`. |
 | `AGENTFORGE_SKILLS_REPO` | `affaan-m/ECC` | Skill catalogue GitHub repo (ECC, https://ecc.tools). |
 | `AGENTFORGE_SKILLS_REF` | `main` | Branch/ref of the skill catalogue repo. |
 | `AGENTFORGE_SKILLS_RAW_BASE` | `https://raw.githubusercontent.com` | Base URL for raw skill files. |

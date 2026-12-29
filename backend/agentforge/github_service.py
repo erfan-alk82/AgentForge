@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import base64
 import re
+import ssl
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -29,6 +31,7 @@ def _setting_key() -> str:
 
 
 DEFAULT_API = "https://api.github.com"
+DEFAULT_WEB = "https://github.com"
 API_VERSION = "2022-11-28"
 REQUEST_TIMEOUT_S = 30.0
 MAX_ERROR_CHARS = 300
@@ -58,7 +61,12 @@ class GitHubClient:
     http: httpx.AsyncClient
     token: str
     api_base: str = DEFAULT_API
-    web_host: str = "github.com"
+    web_url: str = DEFAULT_WEB
+    ca_file: str = ""
+
+    @property
+    def web_host(self) -> str:
+        return urlsplit(self.web_url).netloc
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -122,8 +130,9 @@ class GitHubClient:
         """Git config via environment: authenticates HTTPS to GitHub without exposing the token."""
         basic = base64.b64encode(f"x-access-token:{self.token}".encode()).decode()
         return {
+            **({"GIT_SSL_CAINFO": self.ca_file} if self.ca_file else {}),
             "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": f"http.https://{self.web_host}/.extraheader",
+            "GIT_CONFIG_KEY_0": f"http.{self.web_url}/.extraheader",
             "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
             "GIT_TERMINAL_PROMPT": "0",
         }
@@ -152,7 +161,7 @@ def _error_text(response: httpx.Response) -> str:
     except ValueError:
         message = ""
     hints = {
-        401: "the token is invalid or expired",
+        401: "the token is invalid or expired; reconnect GitHub in Integrations",
         403: "the token lacks permission",
         404: "not found or no access",
     }
@@ -163,24 +172,38 @@ def _error_text(response: httpx.Response) -> str:
 
 class GitHubService:
     def __init__(
-        self, storage: StorageBackend, http: httpx.AsyncClient, api_base: str = DEFAULT_API
+        self,
+        storage: StorageBackend,
+        http: httpx.AsyncClient,
+        api_base: str = DEFAULT_API,
+        web_url: str = "",
+        ca_file: str = "",
     ):
         self._storage = storage
-        self._http = http
+        self.web_url = web_url or DEFAULT_WEB
+        self._ca_file = ca_file
+        # A private authority is trusted for GitHub only, not for model providers.
+        self._own = (
+            httpx.AsyncClient(verify=ssl.create_default_context(cafile=ca_file))
+            if ca_file
+            else None
+        )
+        self._http = self._own or http
         self._api_base = api_base.rstrip("/")
 
     async def status(self) -> dict[str, Any]:
         stored = await self._storage.get_setting(_setting_key())
         if not stored:
-            return {"connected": False, "login": None, "token_hint": None}
+            return {"connected": False, "login": None, "token_hint": None, "url": self.web_url}
         return {
             "connected": True,
             "login": stored["login"],
             "token_hint": f"…{stored['token'][-4:]}",
+            "url": self.web_url,
         }
 
     async def connect(self, token: str) -> dict[str, Any]:
-        client = GitHubClient(self._http, token, self._api_base)
+        client = self._client(token)
         try:
             user = await client.request("GET", "/user")
         except GitHubError as exc:
@@ -195,4 +218,11 @@ class GitHubService:
         stored = await self._storage.get_setting(_setting_key())
         if not stored:
             return None
-        return GitHubClient(self._http, stored["token"], self._api_base)
+        return self._client(stored["token"])
+
+    def _client(self, token: str) -> GitHubClient:
+        return GitHubClient(self._http, token, self._api_base, self.web_url, self._ca_file)
+
+    async def aclose(self) -> None:
+        if self._own is not None:
+            await self._own.aclose()

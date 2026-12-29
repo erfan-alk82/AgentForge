@@ -93,6 +93,7 @@ class WorkspaceService:
         folder: str,
         name: str,
         git_env: dict[str, str] | None,
+        web_url: str = "https://github.com",
     ) -> WorkspaceRecord:
         """Clone a GitHub repository into `parent/folder` and save it as a workspace."""
         if not FOLDER_NAME.match(folder) or folder in {".", ".."}:
@@ -104,7 +105,7 @@ class WorkspaceService:
         if shutil.which("git") is None:
             raise AppError("git_missing", "Git is not installed on this computer.")
         await self._check_no_overlap(target.resolve())
-        url = f"https://github.com/{repo}.git"
+        url = f"{web_url}/{repo}.git"
         error = await asyncio.to_thread(_git_clone, url, target, git_env or {})
         if error:
             raise AppError("clone_failed", error)
