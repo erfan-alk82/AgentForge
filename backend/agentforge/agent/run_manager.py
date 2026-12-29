@@ -486,7 +486,9 @@ class RunManager:
         if runner_id is not None:
             members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
         run = await self._storage.get_run(run_id) if github else None
-        connected_repos = await repos.load(self._storage, run.project_id) if run else None
+        # A new run isn't stored yet: it belongs to the project that is asking for it.
+        project_id = run.project_id if run else project_for_new_rows()
+        connected_repos = await repos.load(self._storage, project_id) if github else None
         return _Crew(members, toolkit, github, recorder, spend, telemetry, connected_repos)
 
     async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:

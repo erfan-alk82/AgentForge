@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,14 @@ class ConnectableWorld(World):
     def __init__(self) -> None:
         super().__init__()
         self.added: list[tuple[str, Any]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        # A reply written out in full is a model message that calls tools.
+        reply = self.replies[0] if self.replies else None
+        if request.method == "POST" and request.url.host == "m.test" and isinstance(reply, dict):
+            if "choices" in reply:
+                return httpx.Response(200, json=self.replies.pop(0))
+        return super().__call__(request)
 
     def github(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -188,3 +197,28 @@ async def test_an_action_has_the_rule_of_the_repository_it_names(clone: Path) ->
     assert comment.gate is not None
     assert await comment.gate(workspace, {"repo": "Octo/App"}) == "off"
     assert await comment.gate(workspace, {"repo": "octo/other"}) is None
+
+
+def test_a_new_tasks_agent_is_held_to_the_rule(api: TestClient, world: ConnectableWorld) -> None:
+    _connect_github(api)
+    assert api.post(f"{REPOS}/repos", json={"repo": "octo/app"}).status_code == 201
+    own = {"actions": {"comment": "off"}}
+    assert api.put(f"{REPOS}/repos/octo/app", json={"settings": own}).status_code == 200
+    arguments = json.dumps({"repo": "octo/app", "number": 1, "body": "hi"})
+    call = {"id": "c1", "type": "function"}
+    call["function"] = {"name": "github_comment", "arguments": arguments}
+    world.replies = [{"choices": [{"message": {"content": None, "tool_calls": [call]}}]}]
+    body = {"name": "a", "kind": "openai_compatible", "base_url": "http://m.test/v1", "model": "a"}
+    provider = api.post("/api/v1/providers", json=body).json()["id"]
+
+    run = api.post("/api/v1/runs", json={"task": "Comment", "provider_id": provider}).json()
+
+    deadline = time.monotonic() + 30
+    while True:
+        events = api.get(f"/api/v1/runs/{run['id']}/events.json").json()
+        results = [e["data"] for e in events if e["type"] == "tool.result"]
+        if results:
+            break
+        assert time.monotonic() < deadline, events
+        time.sleep(0.02)
+    assert results[0]["rejected"] is True and "turns that off" in results[0]["output"]
