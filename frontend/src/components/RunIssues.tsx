@@ -8,7 +8,9 @@ import { issueName } from "../lib/issues";
 type Shown = AttachedIssue & { changed: boolean };
 
 /** The issues this task was given, and whether they changed since the agent read them. */
-export function RunIssues({ runId, isDone }: { runId: string; isDone: boolean }) {
+type Props = { runId: string; parentId: string | null; isDone: boolean };
+
+export function RunIssues({ runId, parentId, isDone }: Props) {
   const [issues, setIssues] = useState<Shown[]>([]);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function RunIssues({ runId, isDone }: { runId: string; isDone: boolean })
         </li>
       ))}
     </ul>
-      {isDone && new Set(issues.map((i) => i.repo)).size === 1 && <FinishTask runId={runId} />}
+      {isDone && new Set(issues.map((i) => i.repo)).size === 1 && <FinishTask runId={runId} parentId={parentId} />}
     </div>
   );
 }

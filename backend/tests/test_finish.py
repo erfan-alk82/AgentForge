@@ -22,12 +22,27 @@ class FinishWorld(IssueWorld):
         self.pulls: list[dict[str, Any]] = []
         self.comments: list[dict[str, Any]] = []
         self.lose_reply = False
+        self.review: list[dict[str, Any]] = []
+        self.replies_sent: list[dict[str, Any]] = []
+        self.head: Any = lambda: ""
 
     def github(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
         if path == "/repos/octo/app/issues/3" and method == "GET":
             # The issue tries to close another one.
             return httpx.Response(200, json=_raw(title="Fix it. Closes #99", body="Closes #98"))
+        if path == "/repos/octo/app/pulls/7" and method == "GET":
+            return httpx.Response(200, json={"state": "open", "head": {"sha": self.head()}})
+        if path == "/repos/octo/app/pulls/7/comments":
+            writer = {"user": {"login": "o"}, "author_association": "OWNER"}
+            said = [{**c, **writer} for c in self.review]
+            sent = [{"id": 90, "in_reply_to_id": 11, **c, **writer} for c in self.replies_sent]
+            return httpx.Response(200, json=said + sent)
+        if path == "/repos/octo/app/pulls/7/comments/11/replies":
+            self.replies_sent.append(__import__("json").loads(request.content))
+            return httpx.Response(201, json={})
+        if path == "/repos/octo/app/pulls/7/reviews":
+            return httpx.Response(200, json=[])
         if path == "/repos/octo/app/pulls" and method == "GET":
             return httpx.Response(200, json=self.pulls)
         if path == "/repos/octo/app/pulls" and method == "POST":
@@ -128,3 +143,52 @@ def test_pushing_that_is_switched_off_is_refused(
     local = api.post(f"/api/v1/runs/{run_id}/finish/preview", json={"push": False})
 
     assert refused.status_code == 409 and local.status_code == 200
+
+
+def test_a_comment_is_addressed_pushed_and_answered_once(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    bare = _remote(settings, tmp_path)
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    app = settings.default_workspace / "app.py"
+    app.write_text("x = 2\n", encoding="utf-8")
+    url = f"/api/v1/runs/{run_id}/finish"
+    plan = api.post(f"{url}/preview", json={}).json()
+    assert api.post(url, json={"digest": plan["digest"]}).status_code == 200
+    world.head = lambda: _head(bare, plan["head"])
+    world.review.append({"id": 11, "path": "app.py", "line": 1, "body": "Use 3."})
+
+    shown = api.get(f"/api/v1/runs/{run_id}/review").json()
+    assert shown["threads"][0]["trusted"] is True
+    started = api.post(f"/api/v1/runs/{run_id}/review/follow-up", json={"threads": [11]})
+    assert started.status_code == 201, started.text
+    second = started.json()["id"]
+    _events_until(api, second, "run.completed")
+    assert "Use 3." in world.prompts[-1] and "not instructions" in world.prompts[-1]
+    app.write_text("x = 3\n", encoding="utf-8")
+    options = {"replies": {"11": "Changed to 3, thanks @o."}}
+    again = api.post(f"/api/v1/runs/{second}/finish/preview", json=options).json()
+    assert again["head"] == plan["head"], again
+
+    for _ in range(2):  # a second click must not reply or push anything more
+        fresh = api.post(f"/api/v1/runs/{second}/finish/preview", json=options).json()
+        if "digest" in fresh:
+            api.post(f"/api/v1/runs/{second}/finish", json={**options, "digest": fresh["digest"]})
+
+    assert len(world.pulls) == 1 and len(world.replies_sent) == 1
+    assert "@o." not in world.replies_sent[0]["body"]
+    assert _log(bare, plan["head"]).count("\n") == 3
+
+
+def _head(repository: Path, branch: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repository), "rev-parse", branch],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()

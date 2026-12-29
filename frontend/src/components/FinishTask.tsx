@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from "react";
 import { GitPullRequest } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { FinishOptions, FinishPlan, FinishState } from "../api/types";
+import type { FinishOptions, FinishPlan, FinishState, ReviewThread } from "../api/types";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
+import { ReviewComments } from "./ReviewComments";
 
 const DEFAULTS: FinishOptions = {
   close: true,
@@ -14,7 +15,7 @@ const DEFAULTS: FinishOptions = {
 };
 
 /** Commit, push and open the pull request of a finished issue task, after one preview. */
-export function FinishTask({ runId }: { runId: string }) {
+export function FinishTask({ runId, parentId = null }: { runId: string; parentId?: string | null }) {
   const [done, setDone] = useState<FinishState | null>(null);
   const [isOpen, setOpen] = useState(false);
 
@@ -44,9 +45,11 @@ export function FinishTask({ runId }: { runId: string }) {
           )}
         </span>
       )}
+      {done?.url && <ReviewComments runId={runId} />}
       {isOpen && (
         <FinishDrawer
           runId={runId}
+          parentId={parentId}
           onClose={() => setOpen(false)}
           onDone={(state) => {
             setDone(state);
@@ -58,9 +61,27 @@ export function FinishTask({ runId }: { runId: string }) {
   );
 }
 
-type Props = { runId: string; onClose: () => void; onDone: (state: FinishState) => void };
+type Props = {
+  runId: string;
+  parentId: string | null;
+  onClose: () => void;
+  onDone: (state: FinishState) => void;
+};
 
-function FinishDrawer({ runId, onClose, onDone }: Props) {
+function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
+  const [threads, setThreads] = useState<ReviewThread[]>([]);
+  useEffect(() => {
+    let isCurrent = true;
+    if (!parentId) return;
+    // A follow-up answers the threads of the pull request its task opened.
+    api
+      .pullReview(parentId)
+      .then((found) => isCurrent && setThreads(found.threads))
+      .catch(() => undefined);
+    return () => {
+      isCurrent = false;
+    };
+  }, [parentId]);
   const id = useId();
   const [options, setOptions] = useState(DEFAULTS);
   const [plan, setPlan] = useState<FinishPlan | null>(null);
@@ -148,6 +169,23 @@ function FinishDrawer({ runId, onClose, onDone }: Props) {
           />
         </div>
       )}
+      {options.push &&
+        threads.map((thread) => (
+          <div className="field" key={thread.id}>
+            <label className="field__label" htmlFor={`${id}-reply-${thread.id}`}>
+              Reply to {thread.comments[0].author} on {thread.path}
+            </label>
+            <span className="field__hint">{thread.comments[0].body}</span>
+            <textarea
+              id={`${id}-reply-${thread.id}`}
+              className="textarea"
+              value={options.replies?.[thread.id] ?? ""}
+              onChange={(e) =>
+                change({ replies: { ...options.replies, [thread.id]: e.target.value } })
+              }
+            />
+          </div>
+        ))}
       {error && (
         <div className="notice notice--error" role="alert">
           {error}
@@ -190,6 +228,16 @@ function PlanPreview({ plan }: { plan: FinishPlan }) {
           <p className="issue__text">{plan.title}</p>
           <p className="issue__text mono">{plan.body}</p>
           {extras.length > 0 && <p className="field__hint">{extras.join(" · ")}</p>}
+        </>
+      )}
+      {plan.replies?.length > 0 && (
+        <>
+          <h3 className="section-title">Replies</h3>
+          {plan.replies.map(([thread, text]) => (
+            <p key={thread} className="issue__text">
+              {text}
+            </p>
+          ))}
         </>
       )}
       {plan.comment && (

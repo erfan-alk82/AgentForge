@@ -7,7 +7,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from agentforge import finish
+from agentforge import finish, reviews
+from agentforge.api.routes import start_run
+from agentforge.api.schemas import RunCreate, RunOut
 from agentforge.issues import AttachedIssue, IssueDetail, IssuePage
 from agentforge.services import Services, get_services
 
@@ -58,9 +60,13 @@ class FinishIn(BaseModel):
     push: bool = True
     open_pull: bool = True
     comment: str = Field(default="", max_length=4000)
+    replies: dict[int, str] = Field(default_factory=dict, max_length=50)
 
     def options(self) -> finish.Options:
-        return finish.Options(self.close, self.message, self.push, self.open_pull, self.comment)
+        replies = tuple(sorted((k, v[:4000]) for k, v in self.replies.items()))
+        return finish.Options(
+            self.close, self.message, self.push, self.open_pull, self.comment, replies
+        )
 
 
 class FinishApply(FinishIn):
@@ -81,6 +87,7 @@ class PlanOut(BaseModel):
     reviewers: list[str]
     assignees: list[str]
     comment: str
+    replies: list[tuple[int, str]]
     note: str
     push: bool
     open_pull: bool
@@ -112,3 +119,30 @@ async def finish_state(run_id: str, services: ServicesDep) -> OutcomeOut | None:
     await services.runs.get(run_id)  # only a task of this project
     done = await finish.state_of(services, run_id)
     return OutcomeOut.model_validate(done.__dict__) if done else None
+
+
+class FollowUpIn(BaseModel):
+    threads: list[int] = Field(min_length=1, max_length=50)
+    instructions: str = Field(default="", max_length=2000)
+
+
+@router.get("/api/v1/runs/{run_id}/review", response_model=reviews.PullReview)
+async def pull_review(run_id: str, services: ServicesDep) -> reviews.PullReview:
+    return await reviews.read(services, run_id)
+
+
+@router.post("/api/v1/runs/{run_id}/review/follow-up", response_model=RunOut, status_code=201)
+async def address_comments(run_id: str, body: FollowUpIn, services: ServicesDep) -> RunOut:
+    """A task on the same branch, with the same permissions, for the chosen comment threads."""
+    task, context = await reviews.follow_up(services, run_id, body.threads, body.instructions)
+    parent = await services.runs.get(run_id)
+    attached = await services.issues.of_run(run_id)
+    request = RunCreate(
+        task=task,
+        provider_id=parent.provider_id,
+        mode=parent.mode,
+        parent_run_id=run_id,
+        permissions=parent.permissions,
+        issues=[{"repo": a.repo, "number": a.number} for a in attached],
+    )
+    return await start_run(request, services, extra_context=context)

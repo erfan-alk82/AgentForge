@@ -96,6 +96,7 @@ import type {
   Continuation,
   ContinueOptions,
   PausePolicy,
+  PullReview,
   FinishOptions,
   FinishPlan,
   FinishState,
@@ -445,6 +446,9 @@ export const api = {
     request<FinishPlan>(`/api/v1/runs/${id}/finish/preview`, json("POST", options)),
   finishRun: (id: string, options: FinishOptions, digest: string) =>
     request<FinishState>(`/api/v1/runs/${id}/finish`, json("POST", { ...options, digest })),
+  pullReview: (id: string) => request<PullReview>(`/api/v1/runs/${id}/review`),
+  addressComments: (id: string, threads: number[], instructions: string) =>
+    request<Run>(`/api/v1/runs/${id}/review/follow-up`, json("POST", { threads, instructions })),
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),

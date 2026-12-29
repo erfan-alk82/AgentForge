@@ -36,6 +36,8 @@ class Options:
     push: bool = True
     open_pull: bool = True
     comment: str = ""
+    # Answers to review threads: (thread id, text).
+    replies: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class Plan:
     push: bool
     open_pull: bool
     tree: str  # exactly the files that would be committed
+    replies: tuple[tuple[int, str], ...] = ()
 
     @property
     def digest(self) -> str:
@@ -69,6 +72,8 @@ class Outcome:
     committed: bool
     pushed: bool
     url: str | None
+    number: int | None = None
+    sha: str = ""  # the head AgentForge last pushed
 
 
 async def preview(services: Services, run_id: str, options: Options) -> Plan:
@@ -82,15 +87,19 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
         if plan.digest != digest:
             raise ConflictError("preview_stale", "Something changed since you read it. Look again.")
         committed = await _commit(folder, plan)
-        url = None
+        url, pull, sha = None, None, ""
         if plan.push:
-            client = await _client(services)
+            client = await signed_in(services)
             await git(folder, "push", "-u", "origin", plan.head, env=client.git_env())
+            sha = await git(folder, "rev-parse", "HEAD")
             if plan.open_pull:
-                url = await _open_pull(client, plan)
+                url, pull = await _open_pull(client, plan)
+            if pull is not None:
+                for thread, text in plan.replies:
+                    await _reply_once(client, plan.repo, pull, thread, run_id, text)
             if plan.comment:
                 await _comment_once(client, plan.repo, number, run_id, plan.comment)
-        outcome = Outcome(plan.head, committed, plan.push, url)
+        outcome = Outcome(plan.head, committed, plan.push, url, pull, sha)
         await services.storage.set_setting(f"{SETTING_PREFIX}:{run_id}", asdict(outcome))
         return outcome
 
@@ -103,7 +112,7 @@ async def state_of(services: Services, run_id: str) -> Outcome | None:
 async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan, Path, int]:
     run = await services.runs.get(run_id)
     issue = await _issue_of(services, run)
-    client = await _client(services)
+    client = await signed_in(services)
     connected = await repos.load(services.storage, run.project_id)
     link = connected.find(issue.repo)
     rules = connected.effective(issue.repo)
@@ -124,7 +133,12 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
 
     default = link.default_branch or "main"
     base = rules.base_branch or default
+    # A follow-up goes on with the branch its task was published on.
+    earlier = await state_of(services, run.parent_run_id) if run.parent_run_id else None
     head = rules.branch(slug(issue.title), run.id[:6])
+    if earlier is not None and earlier.number is not None:
+        await refuse_foreign_commits(services, link.repo, earlier)
+        head = earlier.branch
     if head.lower() in {base.lower(), default.lower()}:
         raise AppError("invalid_branch", "The work branch can't be the base branch.")
     redact = await pull_requests.redactor(services, client, run.workspace)
@@ -159,6 +173,9 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         push=options.push,
         open_pull=open_pull,
         tree=tree,
+        replies=tuple((i, pr_body.defuse(t.strip())) for i, t in options.replies if t.strip())
+        if open_pull
+        else (),
     )
     if not open_pull:
         plan = replace(plan, title="", body="", labels=(), reviewers=(), assignees=())
@@ -208,37 +225,37 @@ async def _commit(folder: Path, plan: Plan) -> bool:
     return True
 
 
-async def _client(services: Services) -> GitHubClient:
+async def signed_in(services: Services) -> GitHubClient:
     client = await services.github.client()
     if client is None:
         raise ConflictError("github_not_connected", "Connect GitHub in Integrations first.")
     return client
 
 
-async def _send(client: GitHubClient, method: str, path: str, **kwargs: Any) -> Any:
+async def send(client: GitHubClient, method: str, path: str, **kwargs: Any) -> Any:
     try:
         return await client.request(method, path, **kwargs)
     except GitHubError as exc:
         raise AppError("github_error", str(exc), status_code=502) from exc
 
 
-async def _open_pull(client: GitHubClient, plan: Plan) -> str:
+async def _open_pull(client: GitHubClient, plan: Plan) -> tuple[str, int]:
     """The branch's pull request, opened only when there is none yet."""
     params = {"head": f"{plan.repo.split('/')[0]}:{plan.head}", "state": "open"}
-    found = await _send(client, "GET", f"/repos/{plan.repo}/pulls", params=params)
+    found = await send(client, "GET", f"/repos/{plan.repo}/pulls", params=params)
     if found:
-        return str(found[0]["html_url"])
+        return str(found[0]["html_url"]), int(found[0]["number"])
     payload = {"title": plan.title, "body": plan.body, "head": plan.head, "base": plan.base}
     if plan.draft:
         payload["draft"] = True
-    pull = await _send(client, "POST", f"/repos/{plan.repo}/pulls", json=payload)
+    pull = await send(client, "POST", f"/repos/{plan.repo}/pulls", json=payload)
     rules = repos.RepoSettings(
         labels=list(plan.labels),
         reviewers=list(plan.reviewers),
         assignees=list(plan.assignees),
     )
     await add_to_pull(client, plan.repo, int(pull["number"]), rules)
-    return str(pull["html_url"])
+    return str(pull["html_url"]), int(pull["number"])
 
 
 async def _comment_once(
@@ -247,10 +264,32 @@ async def _comment_once(
     marker = f"<!-- agentforge:{run_id} -->"
     path = f"/repos/{repo}/issues/{number}/comments"
     for page in range(1, 21):
-        found = await _send(client, "GET", path, params={"per_page": 100, "page": page})
+        found = await send(client, "GET", path, params={"per_page": 100, "page": page})
         if any(marker in (c.get("body") or "") for c in found):
             return
         if len(found) < 100:
             break
     body = f"{pr_body.defuse(text)}\n\n{marker}"
-    await _send(client, "POST", path, json={"body": body})
+    await send(client, "POST", path, json={"body": body})
+
+
+async def refuse_foreign_commits(services: Services, repo: str, done: Outcome) -> None:
+    """A branch someone else pushed to is the owner's again."""
+    client = await signed_in(services)
+    pull = await send(client, "GET", f"/repos/{repo}/pulls/{done.number}")
+    if pull.get("state") != "open":
+        raise ConflictError("pull_closed", "The pull request is closed.")
+    head = pull["head"]
+    if head["sha"] != done.sha or (head.get("repo") or {}).get("full_name", repo) != repo:
+        raise ConflictError("foreign_commits", "Someone else pushed to this pull request.")
+
+
+async def _reply_once(
+    client: GitHubClient, repo: str, number: int, thread: int, run_id: str, text: str
+) -> None:
+    marker = f"<!-- agentforge:{run_id}:{thread} -->"
+    path = f"/repos/{repo}/pulls/{number}/comments"
+    existing = await send(client, "GET", path, params={"per_page": 100})
+    if any(marker in (c.get("body") or "") for c in existing):
+        return
+    await send(client, "POST", f"{path}/{thread}/replies", json={"body": f"{text}\n\n{marker}"})

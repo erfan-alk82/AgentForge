@@ -156,6 +156,7 @@ async def start_run(
     writes_tests: bool = False,
     publish_branch: str | None = None,
     worktree: Path | None = None,
+    extra_context: str = "",
 ) -> RunOut:
     """Start a task. A tracked task asks a model tier of its executors, and says why.
 
@@ -210,6 +211,7 @@ async def start_run(
             build_context(context_runs, continues=parent),
             await files_brief(root, files),
             issue_text,
+            extra_context,
         )
         if part
     )
