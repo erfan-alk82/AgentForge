@@ -341,12 +341,14 @@
 
 .agent-tile__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
 .agent-tile__name {
-  flex: 1;
+  /* Keep a readable width: the buttons move to their own line first. */
+  flex: 1 1 12ch;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-md);
@@ -355,6 +357,7 @@
 
 .agent-tile__actions {
   display: flex;
+  margin-left: auto;
   gap: 2px;
 }
 
