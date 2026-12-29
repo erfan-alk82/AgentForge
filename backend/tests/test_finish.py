@@ -134,3 +134,25 @@ def test_pushing_that_is_switched_off_is_refused(
     local = api.post(f"/api/v1/runs/{run_id}/finish/preview", json={"push": False})
 
     assert refused.status_code == 409 and local.status_code == 200
+
+
+def test_the_preview_says_what_it_does_not_show(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    _remote(settings, tmp_path)
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    root = settings.default_workspace
+    for number in range(103):
+        (root / f"f{number:03}.txt").write_text("x\n", encoding="utf-8")
+    url = f"/api/v1/runs/{run_id}/finish/preview"
+
+    plan = api.post(url, json={}).json()
+    _git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    unknown = api.post(url, json={}).json()
+
+    assert len(plan["files"]) == 100 and plan["file_count"] == 103, plan
+    assert plan["commit_count"] == 0 and unknown["commit_count"] is None

@@ -59,6 +59,9 @@ class Plan:
     push: bool
     open_pull: bool
     tree: str  # exactly the files that would be committed
+    # The lists above are cut at MAX_FILES_SHOWN; these say how many there really are.
+    file_count: int = 0
+    commit_count: int | None = 0  # None: the base branch can't be read here
 
     @property
     def digest(self) -> str:
@@ -135,7 +138,7 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     message = pr_body.defuse(redact(message))
     tree, files = await _changes(folder)
     commits = await _commits(folder, base)
-    if not files and not commits:
+    if not files and commits == ():
         raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
     keyword = "Closes" if options.close else "Refs"
     summary = pr_body.inline(run.result or "", redact, 1500)
@@ -148,8 +151,10 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         head=head,
         base=base,
         message=message,
-        files=files,
-        commits=commits,
+        files=files[:MAX_FILES_SHOWN],
+        commits=(commits or ())[:MAX_FILES_SHOWN],
+        file_count=len(files),
+        commit_count=None if commits is None else len(commits),
         title=subject,
         body=body,
         draft=bool(rules.pr_draft),
@@ -186,7 +191,7 @@ async def _changes(folder: Path) -> tuple[str, tuple[str, ...]]:
             await git(folder, "rm", "--cached", "-q", "--", ".gitignore", index=index)
         tree = await git(folder, "write-tree", index=index)
         names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
-    return tree, tuple(names.splitlines()[:MAX_FILES_SHOWN])
+    return tree, tuple(names.splitlines())
 
 
 async def _only_our_ignores(folder: Path) -> bool:
@@ -198,12 +203,12 @@ async def _only_our_ignores(folder: Path) -> bool:
     return all(line.startswith((f"{MEMORY_DIR}/", "#")) or not line for line in lines)
 
 
-async def _commits(folder: Path, base: str) -> tuple[str, ...]:
+async def _commits(folder: Path, base: str) -> tuple[str, ...] | None:
     try:
         found = await git(folder, "log", "--format=%h %s", f"origin/{base}..HEAD")
     except AppError:
-        return ()
-    return tuple(found.splitlines()[:MAX_FILES_SHOWN])
+        return None  # not the same as "none": the preview says so
+    return tuple(found.splitlines())
 
 
 async def _commit(folder: Path, plan: Plan) -> bool:

@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from agentforge import pausing, repos
+from agentforge import pausing, repos, run_marks
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -200,7 +200,12 @@ class RunManager:
         )
         if verify:
             crew = await self._with_checks(crew, runner_id)
-        if private_source and crew.connected_repos is not None:
+        marks = await run_marks.inherit(
+            self._storage,
+            [parent_run_id, *(context_run_ids or [])],
+            private=private_source,
+        )
+        if marks.private and crew.connected_repos is not None:
             crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if spec is not None:
             gate: SpecGate | None = await SpecGate.open(
@@ -252,11 +257,10 @@ class RunManager:
             else [],
         )
         run = await self._storage.add_run(run)
+        await run_marks.keep(self._storage, run.id, marks)
         if external is None:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
-            if private_source:
-                setup["private_source"] = True
             if not pause:
                 setup["pause"] = False
             await self._storage.save_checkpoint_setup(run.id, setup)
@@ -326,7 +330,8 @@ class RunManager:
             home=root,
         )
         crew = await self._with_checks(crew, None)
-        if setup.get("private_source") and crew.connected_repos is not None:
+        marks = await run_marks.of(self._storage, run.id)
+        if marks.private and crew.connected_repos is not None:
             crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if over.max_steps is not None:
             crew = self._with_max_steps(crew, lineup, over)
@@ -1178,9 +1183,8 @@ class RunManager:
         if self._memory is None or not self._settings.memory_extract:
             return Usage()
         events = await self._storage.list_events(run.id)
-        saved = await self._storage.get_checkpoint(run.id)
         # A private repository's text stays out of memory, which other work can read.
-        if saved and saved[0].get("private_source"):
+        if (await run_marks.of(self._storage, run.id)).private:
             return Usage()
         if any(e.type == "memory.written" for e in events):
             return Usage()
