@@ -3001,6 +3001,66 @@
     ],
     "type": "object"
    },
+   "LabelRule": {
+    "properties": {
+     "enabled": {
+      "default": false,
+      "type": "boolean"
+     },
+     "label": {
+      "default": "agentforge",
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "per_day": {
+      "default": 3,
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "provider_id": {
+      "default": "",
+      "maxLength": 64,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LabelStatus": {
+    "properties": {
+     "enabled": {
+      "default": false,
+      "type": "boolean"
+     },
+     "label": {
+      "default": "agentforge",
+      "maxLength": 50,
+      "minLength": 1,
+      "type": "string"
+     },
+     "last": {
+      "default": "",
+      "type": "string"
+     },
+     "per_day": {
+      "default": 3,
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "provider_id": {
+      "default": "",
+      "maxLength": 64,
+      "type": "string"
+     },
+     "started_today": {
+      "default": 0,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "LinkCreate": {
     "properties": {
      "dst": {
@@ -12343,6 +12403,100 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/repos/{owner}/{name}/label": {
+   "get": {
+    "operationId": "label_rule_api_v1_settings_github_repos__owner___name__label_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LabelStatus"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "set_label_rule_api_v1_settings_github_repos__owner___name__label_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LabelRule"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LabelStatus"
         }
        }
       }

@@ -6,6 +6,7 @@ import { useResource } from "../hooks/useResource";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
+import { LabelStart } from "./LabelStart";
 import { fromDraft, RepoSettingsFields, toDraft, type Draft } from "./RepoSettingsFields";
 import { LoadError, LoadingState } from "./States";
 import { Select } from "./ui/Select";
@@ -119,6 +120,7 @@ export function Repositories() {
               >
                 <RefreshCw size={16} aria-hidden /> Check again
               </button>
+              <LabelStart repo={repo.repo} />
             </div>
           </li>
         ))}

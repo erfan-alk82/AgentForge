@@ -932,6 +932,18 @@ export interface PullReview {
   reviews: { author: string; state: string; body: string }[];
 }
 
+export interface LabelRule {
+  enabled: boolean;
+  label: string;
+  provider_id: string;
+  per_day: number;
+}
+
+export interface LabelStatus extends LabelRule {
+  started_today: number;
+  last: string;
+}
+
 export interface GitHubStatus {
   connected: boolean;
   login: string | null;

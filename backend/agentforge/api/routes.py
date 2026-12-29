@@ -157,6 +157,7 @@ async def start_run(
     publish_branch: str | None = None,
     worktree: Path | None = None,
     extra_context: str = "",
+    always_ask: bool = False,
 ) -> RunOut:
     """Start a task. A tracked task asks a model tier of its executors, and says why.
 
@@ -241,6 +242,7 @@ async def start_run(
         worktree=worktree,
         external=external,
         private_source=any(a.private for a in attached),
+        always_ask=always_ask,
     )
     if attached:
         await services.issues.remember(run.id, attached)

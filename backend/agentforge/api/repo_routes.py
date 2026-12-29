@@ -10,7 +10,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from agentforge import label_start
 from agentforge.errors import AppError
+from agentforge.identity import project_for_new_rows
 from agentforge.repos import AvailableRepo, RepoSettings, Repositories
 from agentforge.services import Services, get_services
 
@@ -79,3 +81,18 @@ async def check_repository(owner: str, name: str, services: ServicesDep) -> Repo
 @router.delete(RepoPath, response_model=Repositories)
 async def disconnect_repository(owner: str, name: str, services: ServicesDep) -> Repositories:
     return await services.repos.disconnect(f"{owner}/{name}")
+
+
+@router.get(RepoPath + "/label", response_model=label_start.LabelStatus)
+async def label_rule(owner: str, name: str, services: ServicesDep) -> label_start.LabelStatus:
+    return await label_start.status(services, project_for_new_rows(), f"{owner}/{name}")
+
+
+@router.put(RepoPath + "/label", response_model=label_start.LabelStatus)
+async def set_label_rule(
+    owner: str, name: str, body: label_start.LabelRule, services: ServicesDep
+) -> label_start.LabelStatus:
+    """Whoever saves this is the person whose rights the started tasks use."""
+    project, repo = project_for_new_rows(), f"{owner}/{name}"
+    await label_start.save(services, project, repo, body)
+    return await label_start.status(services, project, repo)

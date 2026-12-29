@@ -326,6 +326,9 @@ class AgentLoop:
             rule = await tool.gate(self._workspace, call.arguments)
         if rule == "allowed":
             gate = "auto"
+        # Nothing set up in the project lifts this: not permissions, rules or repositories.
+        if tool is not None and tool.requires_approval and self._workspace.always_ask:
+            gate = "ask"
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
         repeated = (

@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Start a task from a labelled issue, off by default: only labels from people with write access, with a daily limit (#207, ADR 0057).
 - GitHub Enterprise Server: one address for the API, git and links, with an optional private certificate authority (#203, ADR 0056).
 - Address review comments on a task's pull request: a follow-up on the same branch, then a previewed push and replies, each sent once (#206, ADR 0055).
 - Commit, push and open the pull request of a finished issue task after one preview; it closes or refers to the issue, and trying again never duplicates anything (#205, ADR 0054).
