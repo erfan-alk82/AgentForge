@@ -96,6 +96,9 @@ import type {
   Continuation,
   ContinueOptions,
   PausePolicy,
+  FinishOptions,
+  FinishPlan,
+  FinishState,
   AttachedIssue,
   IssueDetail,
   IssuePage,
@@ -437,6 +440,11 @@ export const api = {
   getIssue: (repo: string, number: number) =>
     request<IssueDetail>(`/api/v1/repos/${repo}/issues/${number}`),
   runIssues: (id: string) => request<AttachedIssue[]>(`/api/v1/runs/${id}/issues`),
+  finishState: (id: string) => request<FinishState | null>(`/api/v1/runs/${id}/finish`),
+  previewFinish: (id: string, options: FinishOptions) =>
+    request<FinishPlan>(`/api/v1/runs/${id}/finish/preview`, json("POST", options)),
+  finishRun: (id: string, options: FinishOptions, digest: string) =>
+    request<FinishState>(`/api/v1/runs/${id}/finish`, json("POST", { ...options, digest })),
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),

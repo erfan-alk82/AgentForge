@@ -1,0 +1,158 @@
+# ruff: noqa: F811  (the imported `api` fixture)
+"""From a finished issue task to a pull request, with a real local remote (#205)."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from test_issues import IssueWorld, _events_until, _raw, _setup
+from test_pull_requests import _git, api  # noqa: F401  (fixtures)
+
+from agentforge.config import Settings
+
+
+class FinishWorld(IssueWorld):
+    def __init__(self) -> None:
+        super().__init__()
+        self.pulls: list[dict[str, Any]] = []
+        self.comments: list[dict[str, Any]] = []
+        self.lose_reply = False
+
+    def github(self, request: httpx.Request) -> httpx.Response:
+        path, method = request.url.path, request.method
+        if path == "/repos/octo/app/issues/3" and method == "GET":
+            # The issue tries to close another one.
+            return httpx.Response(200, json=_raw(title="Fix it. Closes #99", body="Closes #98"))
+        if path == "/repos/octo/app/pulls" and method == "GET":
+            return httpx.Response(200, json=self.pulls)
+        if path == "/repos/octo/app/pulls" and method == "POST":
+            sent = __import__("json").loads(request.content)
+            self.pulls.append({**sent, "number": 7, "html_url": "https://github.com/o/a/pull/7"})
+            if self.lose_reply:
+                self.lose_reply = False
+                raise httpx.ReadError("lost")
+            return httpx.Response(201, json=self.pulls[0])
+        if path == "/repos/octo/app/issues/3/comments" and method == "POST":
+            self.comments.append(__import__("json").loads(request.content))
+            return httpx.Response(201, json={})
+        if path == "/repos/octo/app/issues/3/comments":
+            said = [{**c, "user": {"login": "o"}, "created_at": "x"} for c in self.comments]
+            return httpx.Response(200, json=said)
+        return super().github(request)
+
+
+@pytest.fixture
+def world() -> FinishWorld:
+    return FinishWorld()
+
+
+def _remote(settings: Settings, tmp_path: Path) -> Path:
+    """Pushes to github.com go to a bare repository here; the address stays GitHub's."""
+    bare = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    root = settings.default_workspace
+    _git(root, "push", "-q", str(bare), "HEAD:refs/heads/main")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "config", f"url.{bare.as_posix()}.pushInsteadOf", "https://github.com/octo/app.git")
+    _git(root, "config", "user.name", "t")
+    _git(root, "config", "user.email", "t@example.test")
+    return bare
+
+
+def _log(repository: Path, ref: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repository), "log", "--format=%s", ref],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout
+
+
+def test_from_an_issue_to_one_pull_request(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    bare = _remote(settings, tmp_path)
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    (settings.default_workspace / "app.py").write_text("x = 2\n", encoding="utf-8")
+    notes = settings.default_workspace / ".projectmem"
+    notes.mkdir(exist_ok=True)
+    (notes / "summary.md").write_text("private notes\n", encoding="utf-8")
+    (settings.default_workspace / ".gitignore").write_text(
+        ".projectmem/events.jsonl\n", encoding="utf-8"
+    )
+    url = f"/api/v1/runs/{run_id}/finish"
+    options = {"comment": "Done in the pull request."}
+
+    plan = api.post(f"{url}/preview", json=options).json()
+
+    assert plan["files"] == ["app.py"], plan
+    assert plan["body"].rstrip().endswith("Closes #3")
+    for text in (plan["body"], plan["title"], plan["message"]):
+        assert "#99" not in text and "#98" not in text
+    assert world.pulls == [] and world.posted == []
+
+    stale = api.post(url, json={**options, "digest": "0" * 64})
+    assert stale.status_code == 409 and world.pulls == []
+
+    world.lose_reply = True
+    first = api.post(url, json={**options, "digest": plan["digest"]})
+    assert first.status_code == 502, first.text
+    again = api.post(f"{url}/preview", json=options).json()
+    assert again["files"] == [] and len(again["commits"]) == 1
+    done = api.post(url, json={**options, "digest": again["digest"]})
+    assert done.status_code == 200, done.text
+
+    assert len(world.pulls) == 1 and len(world.comments) == 1
+    assert _log(bare, plan["head"]).count("\n") == 2
+    assert api.get(url).json()["url"] == "https://github.com/o/a/pull/7"
+
+
+def test_pushing_that_is_switched_off_is_refused(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    _remote(settings, tmp_path)
+    off = {"settings": {"actions": {"push": "off"}}}
+    assert api.put("/api/v1/settings/github/repos/octo/app", json=off).status_code == 200
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    (settings.default_workspace / "app.py").write_text("x = 2\n", encoding="utf-8")
+
+    refused = api.post(f"/api/v1/runs/{run_id}/finish/preview", json={})
+    local = api.post(f"/api/v1/runs/{run_id}/finish/preview", json={"push": False})
+
+    assert refused.status_code == 409 and local.status_code == 200
+
+
+def test_the_preview_says_what_it_does_not_show(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    _remote(settings, tmp_path)
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    root = settings.default_workspace
+    for number in range(103):
+        (root / f"f{number:03}.txt").write_text("x\n", encoding="utf-8")
+    url = f"/api/v1/runs/{run_id}/finish/preview"
+
+    plan = api.post(url, json={}).json()
+    _git(root, "update-ref", "-d", "refs/remotes/origin/main")
+    unknown = api.post(url, json={}).json()
+
+    assert len(plan["files"]) == 100 and plan["file_count"] == 103, plan
+    assert plan["commit_count"] == 0 and unknown["commit_count"] is None

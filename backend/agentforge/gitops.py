@@ -14,15 +14,19 @@ GIT_TIMEOUT_S = 60.0
 _SAFE = ("-c", "core.hooksPath=.agentforge-no-hooks", "-c", "core.fsmonitor=false")
 
 
-async def git(root: Path, *args: str, index: Path | None = None) -> str:
+async def git(
+    root: Path, *args: str, index: Path | None = None, env: dict[str, str] | None = None
+) -> str:
     """Run one git command in `root` and return its output.
 
     `index` is used instead of the repository's own, which is then left alone.
+    `env` adds to the environment, for example to sign in when pushing.
     """
-    return await asyncio.to_thread(_git, root, args, index)
+    extra = {**(env or {}), **({"GIT_INDEX_FILE": str(index)} if index else {})}
+    return await asyncio.to_thread(_git, root, args, extra)
 
 
-def _git(root: Path, args: tuple[str, ...], index: Path | None) -> str:
+def _git(root: Path, args: tuple[str, ...], extra: dict[str, str]) -> str:
     try:
         done = subprocess.run(
             ["git", *_SAFE, "-C", str(root), *args],
@@ -32,7 +36,7 @@ def _git(root: Path, args: tuple[str, ...], index: Path | None) -> str:
             errors="replace",
             timeout=GIT_TIMEOUT_S,
             check=False,
-            env={**os.environ, "GIT_INDEX_FILE": str(index)} if index else None,
+            env={**os.environ, **extra} if extra else None,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise AppError("git_failed", "Could not run git in this workspace.") from exc
