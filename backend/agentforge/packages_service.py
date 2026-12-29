@@ -94,9 +94,7 @@ def describe(opened: Opened) -> dict[str, Any]:
             for s in m.skills
         ],
         "needs_acknowledgement": any(s.needs_acknowledgement for s in scans.values()),
-        "workflows": [
-            {"key": w.key, "name": w.name, "steps": len(w.nodes)} for w in m.workflows
-        ],
+        "workflows": [{"key": w.key, "name": w.name, "steps": len(w.nodes)} for w in m.workflows],
     }
 
 
