@@ -1,0 +1,174 @@
+import { useId } from "react";
+import type { RepoAction, RepoMode, RepoSettings } from "../api/types";
+import { Select } from "./ui/Select";
+
+const ACTIONS: [RepoAction, string][] = [
+  ["read", "Read"],
+  ["comment", "Comment"],
+  ["open_issues", "Open issues"],
+  ["push", "Push a branch"],
+  ["open_prs", "Open pull requests"],
+];
+
+/** The form's own shape: lists as text, "" for "not said here". */
+export type Draft = Record<
+  | "base_branch"
+  | "branch_pattern"
+  | "commit_style"
+  | "pr_draft"
+  | "labels"
+  | "reviewers"
+  | "assignees"
+  | "ci_fix_attempts"
+  | "merge_policy"
+  | "protected_paths",
+  string
+> & { actions: Partial<Record<RepoAction, RepoMode>> };
+
+const list = (items?: string[] | null) => (items ?? []).join(", ");
+const items = (text: string) => {
+  const found = text
+    .split(/[,\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return found.length ? found : null;
+};
+
+export function toDraft(settings: RepoSettings): Draft {
+  return {
+    base_branch: settings.base_branch ?? "",
+    branch_pattern: settings.branch_pattern ?? "",
+    commit_style: settings.commit_style ?? "",
+    pr_draft: settings.pr_draft == null ? "" : String(settings.pr_draft),
+    labels: list(settings.labels),
+    reviewers: list(settings.reviewers),
+    assignees: list(settings.assignees),
+    ci_fix_attempts: settings.ci_fix_attempts == null ? "" : String(settings.ci_fix_attempts),
+    merge_policy: settings.merge_policy ?? "",
+    protected_paths: list(settings.protected_paths),
+    actions: settings.actions ?? {},
+  };
+}
+
+export function fromDraft(draft: Draft): RepoSettings {
+  return {
+    base_branch: draft.base_branch.trim() || null,
+    branch_pattern: draft.branch_pattern.trim() || null,
+    commit_style: draft.commit_style.trim() || null,
+    pr_draft: draft.pr_draft === "" ? null : draft.pr_draft === "true",
+    labels: items(draft.labels),
+    reviewers: items(draft.reviewers),
+    assignees: items(draft.assignees),
+    ci_fix_attempts: draft.ci_fix_attempts === "" ? null : Number(draft.ci_fix_attempts),
+    merge_policy: (draft.merge_policy || null) as RepoSettings["merge_policy"],
+    protected_paths: items(draft.protected_paths),
+    actions: draft.actions,
+  };
+}
+
+type Props = {
+  draft: Draft;
+  onChange: (draft: Draft) => void;
+  /** What an empty field falls back to: "project default" or "AgentForge's". */
+  inherited: string;
+};
+
+export function RepoSettingsFields({ draft, onChange, inherited }: Props) {
+  const id = useId();
+  const set = (key: keyof Draft, value: Draft[keyof Draft]) => onChange({ ...draft, [key]: value });
+  const text = (key: Exclude<keyof Draft, "actions">, label: string, hint?: string) => (
+    <div className="field">
+      <label className="field__label" htmlFor={`${id}-${key}`}>
+        {label}
+      </label>
+      <input
+        id={`${id}-${key}`}
+        className="input"
+        value={draft[key]}
+        placeholder={inherited}
+        onChange={(e) => set(key, e.target.value)}
+      />
+      {hint && <span className="field__hint">{hint}</span>}
+    </div>
+  );
+  const select = (
+    name: string,
+    label: string,
+    value: string,
+    options: [string, string][],
+    onPick: (value: string) => void,
+  ) => (
+    <div className="field" key={name}>
+      <label className="field__label" htmlFor={`${id}-${name}`}>
+        {label}
+      </label>
+      <Select
+        id={`${id}-${name}`}
+        className="input"
+        value={value}
+        options={[
+          { value: "", label: inherited },
+          ...options.map(([option, shown]) => ({ value: option, label: shown })),
+        ]}
+        onChange={onPick}
+      />
+    </div>
+  );
+  const example = (draft.commit_style || "{title}").replace("{title}", "Add the delete button");
+
+  return (
+    <>
+      <h3 className="section-title">Branches and commits</h3>
+      {text("base_branch", "Base branch")}
+      {text("branch_pattern", "Branch name pattern", "Uses {id}, and may use {slug}.")}
+      {text("commit_style", "Commit message style", `Uses {title}. Example: ${example}`)}
+      <h3 className="section-title">Pull requests</h3>
+      {select(
+        "pr_draft",
+        "Open as",
+        draft.pr_draft,
+        [
+          ["true", "Draft"],
+          ["false", "Ready for review"],
+        ],
+        (value) => set("pr_draft", value),
+      )}
+      {text("labels", "Labels", "Separate several with commas.")}
+      {text("reviewers", "Reviewers")}
+      {text("assignees", "Assignees")}
+      <h3 className="section-title">What agents may do</h3>
+      {ACTIONS.map(([action, label]) =>
+        select(
+          action,
+          label,
+          draft.actions[action] ?? "",
+          [
+            ["off", "Off"],
+            ["ask", "Ask first"],
+            ["allowed", "Allowed without asking"],
+          ],
+          (value) => {
+            const actions = { ...draft.actions };
+            if (value) actions[action] = value as RepoMode;
+            else delete actions[action];
+            set("actions", actions);
+          },
+        ),
+      )}
+      <p className="field__hint">Pushing to the base branch is never allowed.</p>
+      <h3 className="section-title">After a pull request</h3>
+      {text("ci_fix_attempts", "CI fix attempts", "0 to 5.")}
+      {select(
+        "merge_policy",
+        "Merge policy",
+        draft.merge_policy,
+        [
+          ["manual", "A person merges"],
+          ["low_risk", "Merge low-risk changes after checks pass"],
+        ],
+        (value) => set("merge_policy", value),
+      )}
+      {text("protected_paths", "Protected paths", "Never merged without a person.")}
+    </>
+  );
+}

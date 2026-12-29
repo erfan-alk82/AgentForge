@@ -321,20 +321,30 @@ class AgentLoop:
                 configured=configured,
                 rules=rules,
             )
+        rule = None
+        if tool is not None and tool.gate is not None:
+            rule = await tool.gate(self._workspace, call.arguments)
+        if rule == "allowed":
+            gate = "auto"
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
         repeated = (
             tool is not None and tool.requires_approval and call_key(call) in self._unconfirmed
         )
-        must_ask = denied is None and (
-            gate == "ask"
-            or repeated
-            or (unread and tool is not None and tool.name == "run_command")
-            or bool(decisions)
-            or (
-                tool is not None
-                and tool.name in FILE_CHANGE_TOOLS
-                and is_protected_path(root, call.arguments.get("path"))
+        must_ask = (
+            denied is None
+            and rule != "off"
+            and (
+                gate == "ask"
+                or rule == "ask"
+                or repeated
+                or (unread and tool is not None and tool.name == "run_command")
+                or bool(decisions)
+                or (
+                    tool is not None
+                    and tool.name in FILE_CHANGE_TOOLS
+                    and is_protected_path(root, call.arguments.get("path"))
+                )
             )
         )
         warnings = await self._warnings_about(tool, call) if must_ask and not preview_error else []
@@ -347,13 +357,21 @@ class AgentLoop:
                 "requires_approval": must_ask,
                 # Allowed by the task's permissions or a project rule without asking.
                 "auto_approved": bool(
-                    tool and tool.requires_approval and not must_ask and denied is None
+                    tool
+                    and tool.requires_approval
+                    and not must_ask
+                    and denied is None
+                    and rule != "off"
                 ),
                 "preview": preview,
                 **({"decisions": decisions} if decisions else {}),
                 **({"warnings": warnings} if warnings else {}),
             },
         )
+        if rule == "off":
+            record.outcome = "rejected"
+            refusal = "This project turns that off for this repository. Do not try another way."
+            return await self._result(call, False, refusal, rejected=True)
         if tool is None:
             available = ", ".join(self._tools)
             return await self._result(

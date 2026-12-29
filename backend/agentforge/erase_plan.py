@@ -18,6 +18,7 @@ _ITEMS = "(SELECT id FROM memory_items WHERE project_id=?)"
 _PROJECT_SETTINGS = (
     "permissions",
     "pause_policy",
+    "github_repos",
     "default_workflow",
     "default_workspace",
     "retention",

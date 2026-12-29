@@ -19,13 +19,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from agentforge import pr_body
+from agentforge import pr_body, repos
+from agentforge.agent.github_tools import add_to_pull
 from agentforge.agent.graph import UNUSABLE_REVIEW
 from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError
 from agentforge.github_service import GitHubClient, GitHubError, check_repo
 from agentforge.gitops import git
 from agentforge.models import RunEvent, RunRecord, SpecRecord, TaskRecord
+from agentforge.repos import RepoSettings
 from agentforge.services import Services
 from agentforge.specs import slug
 
@@ -55,11 +57,14 @@ class Preview:
         return hashlib.sha256(json.dumps(shown).encode("utf-8")).hexdigest()
 
 
-def branch_name(granularity: str, spec: SpecRecord, task: TaskRecord) -> str:
+def branch_name(
+    granularity: str, spec: SpecRecord, task: TaskRecord, rules: RepoSettings | None = None
+) -> str:
     """The branch agents are asked to push, and the one a preview looks for."""
+    rules = rules or RepoSettings()
     if granularity == "spec":
-        return f"agentforge/spec-{spec.id[:8]}"
-    return f"agentforge/{slug(task.title)}-{task.id[:6]}"
+        return rules.branch("spec", spec.id[:8])
+    return rules.branch(slug(task.title), task.id[:6])
 
 
 def task_runs_key(task_id: str) -> str:
@@ -92,8 +97,13 @@ async def publish(
             )
         client = await _client(services)
         if found.number is None:
+            connected = await repos.load(services.storage)
+            rules = connected.effective(found.repo)
             payload = {"title": found.title, "body": found.body, "head": head, "base": base}
+            if rules and rules.pr_draft:
+                payload["draft"] = True
             pull = await _github(client, "POST", f"/repos/{found.repo}/pulls", json=payload)
+            await add_to_pull(client, found.repo, int(pull["number"]), rules)
         else:
             payload = {"title": found.title, "body": found.body}
             path = f"/repos/{found.repo}/pulls/{found.number}"
@@ -130,7 +140,11 @@ async def _build(
     existing, follows = await _own_pull(client, repo, covered)
     if existing is not None:
         head, base = existing["head"]["ref"], existing["base"]["ref"]
-    head = head or branch_name(granularity, spec, task)
+    connected = await repos.load(services.storage, spec.project_id)
+    rules = connected.effective(repo)
+    head = head or branch_name(granularity, spec, task, rules)
+    if base is None and rules is not None:
+        base = rules.base_branch
     if base is None:
         base = str((await _github(client, "GET", f"/repos/{repo}"))["default_branch"])
     for branch in (head, base):

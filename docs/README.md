@@ -11,6 +11,7 @@
 | [Agent packages](guides/agent-packages.md) | Sharing agents, skills and workflows |
 | [Examples](../examples/README.md) | Ready-made workflows and skills |
 | [Projects and roles](guides/projects.md) | Sharing one server with a team |
+| [GitHub](guides/github.md) | Connecting repositories and what agents may do in them |
 | [Data and privacy](guides/data-and-privacy.md) | What is stored and what leaves your machine |
 
 ## Setting up

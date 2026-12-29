@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from agentforge import pausing
+from agentforge import pausing, repos
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -485,7 +485,9 @@ class RunManager:
         }
         if runner_id is not None:
             members = {key: self._on_runner(member, runner_id) for key, member in members.items()}
-        return _Crew(members, toolkit, github, recorder, spend, telemetry)
+        run = await self._storage.get_run(run_id) if github else None
+        connected_repos = await repos.load(self._storage, run.project_id) if run else None
+        return _Crew(members, toolkit, github, recorder, spend, telemetry, connected_repos)
 
     async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:
         """Hold every member to the project's test and lint commands, if it has any."""
@@ -543,6 +545,7 @@ class RunManager:
             search_engine=self.search_engine,
             scanner=self.scanner,
             github=github,
+            repos=crew.connected_repos,
         )
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
@@ -1100,7 +1103,16 @@ class RunManager:
                 if message := await gate.finish():
                     await self._note(run.id, message)
                 if gate.worktree is not None and gate.branch:
-                    await self._note(run.id, await _keep(gate.worktree, gate.branch, run.task))
+                    await self._note(
+                        run.id,
+                        await _keep(
+                            gate.worktree,
+                            gate.branch,
+                            run.task,
+                            await repos.load(self._storage, run.project_id),
+                            run.workspace,
+                        ),
+                    )
         except asyncio.CancelledError:
             if self._closing:
                 # Left active on purpose: the next start marks it interrupted (resumable).
@@ -1278,6 +1290,7 @@ class _Crew:
     # Shared by the run's model clients, for per-task budgets.
     spend: RunSpend
     telemetry: RunTelemetry
+    connected_repos: repos.Repositories | None = None
 
 
 def _must_stay_local(assignment: Assignment) -> bool:
@@ -1312,10 +1325,12 @@ def _with_guard(crew: _Crew, gate: SpecGate) -> _Crew:
     return replace(crew, members=members)
 
 
-async def _keep(worktree: Path, branch: str, task: str) -> str:
+async def _keep(
+    worktree: Path, branch: str, task: str, connected: repos.Repositories, workspace: str
+) -> str:
     """Put a finished task's work on its branch, where later tasks and the owner see it."""
     title = next((line[6:] for line in task.splitlines() if line.startswith("Task: ")), branch)
-    await commit_work(worktree, branch, title)
+    await commit_work(worktree, branch, connected.effective_in(workspace).commit_message(title))
     return (
         f"This task worked in its own copy of the project. Its work is on the branch "
         f"`{branch}`, not in your folder, until you merge it."

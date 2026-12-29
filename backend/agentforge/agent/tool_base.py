@@ -39,6 +39,9 @@ class Tool:
     read_only: bool = False
     # Carried out on a device runner, whose shell and folders the server cannot see.
     remote: bool = False
+    # What the connected repository allows for this call: "off", "ask", "allowed" or None (no
+    # rule). "off" refuses it, "ask" asks even where permissions would not.
+    gate: Callable[[Workspace, dict[str, Any]], Awaitable[str | None]] | None = None
 
     @property
     def spec(self) -> ToolSpec:

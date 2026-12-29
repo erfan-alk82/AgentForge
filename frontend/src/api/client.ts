@@ -96,6 +96,8 @@ import type {
   Continuation,
   ContinueOptions,
   PausePolicy,
+  Repositories,
+  RepoSettings,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -431,6 +433,26 @@ export const api = {
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),
   githubDisconnect: () => request<void>("/api/v1/integrations/github", json("DELETE")),
+  listRepositories: () => request<Repositories>("/api/v1/settings/github/repos"),
+  availableRepositories: () =>
+    request<{ repo: string; private: boolean }[]>("/api/v1/settings/github/available"),
+  suggestedWorkspace: (repo: string) =>
+    request<string | null>(
+      `/api/v1/settings/github/suggested-workspace?repo=${encodeURIComponent(repo)}`,
+    ),
+  connectRepository: (repo: string, workspace: string | null) =>
+    request<Repositories>("/api/v1/settings/github/repos", json("POST", { repo, workspace })),
+  updateRepository: (repo: string, workspace: string | null, settings: RepoSettings) =>
+    request<Repositories>(
+      `/api/v1/settings/github/repos/${repo}`,
+      json("PUT", { workspace, settings }),
+    ),
+  setRepositoryDefaults: (settings: RepoSettings) =>
+    request<Repositories>("/api/v1/settings/github/defaults", json("PUT", settings)),
+  checkRepository: (repo: string) =>
+    request<Repositories>(`/api/v1/settings/github/repos/${repo}/check`, json("POST")),
+  disconnectRepository: (repo: string) =>
+    request<Repositories>(`/api/v1/settings/github/repos/${repo}`, json("DELETE")),
 
   listMcpServers: () => request<McpServer[]>("/api/v1/mcp/servers"),
   createMcpServer: (input: McpServerInput) =>

@@ -27,6 +27,7 @@ from agentforge.packages_service import PackageService
 from agentforge.projects import ProjectService
 from agentforge.provider_health import HealthMonitor
 from agentforge.provider_service import ProviderService
+from agentforge.repos import RepoService
 from agentforge.retention import RetentionService
 from agentforge.runners import RunnerHub
 from agentforge.skills_service import SkillService
@@ -52,6 +53,7 @@ class Services:
     agents: AgentService
     monitoring: MonitoringService
     github: GitHubService
+    repos: RepoService
     deployments: Deployments
     workflows: WorkflowService
     skills: SkillService
@@ -96,6 +98,7 @@ class Services:
             health=HealthMonitor(storage, http, providers.health, settings.health_interval_s),
             mcp=mcp,
             github=github,
+            repos=RepoService(storage, github),
             deployments=Deployments(storage, http, settings),
             agents=agents,
             workflows=workflows,
