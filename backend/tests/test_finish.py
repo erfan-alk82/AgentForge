@@ -99,6 +99,12 @@ def test_from_an_issue_to_one_pull_request(
     run_id = api.post("/api/v1/runs", json=body).json()["id"]
     _events_until(api, run_id, "run.completed")
     (settings.default_workspace / "app.py").write_text("x = 2\n", encoding="utf-8")
+    notes = settings.default_workspace / ".projectmem"
+    notes.mkdir(exist_ok=True)
+    (notes / "summary.md").write_text("private notes\n", encoding="utf-8")
+    (settings.default_workspace / ".gitignore").write_text(
+        ".projectmem/events.jsonl\n", encoding="utf-8"
+    )
     url = f"/api/v1/runs/{run_id}/finish"
     options = {"comment": "Done in the pull request."}
 

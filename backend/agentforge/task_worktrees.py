@@ -23,7 +23,7 @@ PREFIX = "agentforge/"
 # Held while a task starts, so two starts can't both pass the overlap check.
 STARTING = asyncio.Lock()
 # Never committed for the user, and not counted as work that could be lost.
-_LEFT_OUT = tuple(
+LEFT_OUT = tuple(
     f":(exclude,glob)**/{name}/**"
     for name in ("__pycache__", "node_modules", ".pytest_cache", ".projectmem")
 )
@@ -69,7 +69,7 @@ async def commit_work(folder: Path, branch: str, title: str) -> bool:
         return False
     if not await _dirty(top):
         return False
-    await git(top, "add", "-A", "--", ".", *_LEFT_OUT)
+    await git(top, "add", "-A", "--", ".", *LEFT_OUT)
     await git(top, *await identity(top), "commit", "-q", "-m", f"AgentForge: {title[:200]}")
     return True
 
@@ -169,7 +169,7 @@ async def _unregister(workspace: Path, target: Path) -> None:
 
 async def _dirty(folder: Path) -> bool:
     return bool(
-        await git(folder, "status", "--porcelain", "--untracked-files=all", "--", ".", *_LEFT_OUT)
+        await git(folder, "status", "--porcelain", "--untracked-files=all", "--", ".", *LEFT_OUT)
     )
 
 
