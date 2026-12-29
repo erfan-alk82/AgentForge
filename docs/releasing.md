@@ -64,14 +64,20 @@ The **Version** workflow (`.github/workflows/version.yml`) does the work:
 
 `python scripts/release.py next` prints the version the commits lead to.
 
-If CI on `main` failed for a reason outside the code, for example no free macOS runner, re-run
+If CI on `main` failed for a reason outside the code, for example a network error, re-run
 the failed jobs. Running the Version workflow by hand on `main` tags without waiting for CI.
+
+The macOS tests are a workflow of their own (**macOS**), because GitHub often has no free macOS
+machine. They run on the same changes, but a version is tagged without waiting for them. The
+Release workflow still builds the macOS wheels, and its draft release waits for them: if they were
+cancelled, re-run the failed jobs.
 
 ## Release checklist
 
 Before merging the release pull request:
 
-1. `main` is green, including the Install paths workflow.
+1. `main` is green, including the macOS and Install paths workflows. Re-run cancelled macOS jobs;
+   don't release over a macOS test that failed.
 2. Run the **Benchmarks** workflow and compare with `docs/benchmarks/`.
 3. No open critical or high findings in `docs/security/`.
 4. `SCHEMA_VERSION` in `backend/agentforge/db_upgrade.py` was raised if the database changed.

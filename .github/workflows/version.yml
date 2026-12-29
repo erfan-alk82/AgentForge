@@ -111,6 +111,7 @@ jobs:
           git push --force origin release/next
           # Pushes with the workflow's own token don't start CI.
           gh workflow run ci.yml --ref release/next
+          gh workflow run macos.yml --ref release/next
           title="chore(release): $VERSION"
           body="Merging this releases **$VERSION**: once CI is green on \`main\`, it is tagged \`v$VERSION\` and the Release workflow starts. The branch is rebuilt after every push to \`main\`, so change the changelog there and not here. Checklist: \`docs/releasing.md\`."
           number=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number')
