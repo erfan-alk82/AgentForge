@@ -71,6 +71,17 @@ the branch, the files, the commit message, the pull request with its `Closes #n`
 line and an optional comment. Nothing is sent before **Send**. Untick **Push the branch** to only
 commit locally. GitHub closes an issue only when the pull request goes into the default branch.
 
+Choose **One commit for each step of the task** to push the work as it grew. The preview lists
+the files of every commit; a file written in one step and removed later stays in the history.
+Without recorded steps (a single-agent task, or commits made since) you get one commit.
+
+Once the pull request is open, the task and the issue's panel show its checks, review and whether
+it is merged or closed. After the merge, **Clean up branch** deletes the local branch and its
+working copy. It keeps anything that was not merged, and leaves GitHub as it is.
+
+On an issue, **Say on GitHub that work started** can comment, assign you or add a label. All are
+off until you choose them, and are previewed before sending.
+
 ## Review comments
 
 After the pull request is open, **Review comments** on the task shows the threads with file and

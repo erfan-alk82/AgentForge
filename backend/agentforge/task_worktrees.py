@@ -7,6 +7,7 @@ uncommitted or unpushed work only when the owner says so.
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ from agentforge.acceptance import TEST_TASK_TITLE
 from agentforge.errors import AppError, ConflictError
 from agentforge.gitops import git, identity
 from agentforge.models import SpecRecord, TaskRecord
+from agentforge.projectmem import MEMORY_DIR
 
 if TYPE_CHECKING:
     from agentforge.services import Services
@@ -154,6 +156,30 @@ async def remove(
     return not exists
 
 
+async def remove_merged(
+    data_dir: Path, workspace: Path, folder: Path, branch: str, base: str, head: str
+) -> None:
+    """Delete a branch whose pull request is merged, and the worktree it was made in.
+
+    `head` is the commit that was merged: anything newer, or uncommitted, is kept.
+    """
+    if not await _exists(workspace, branch):
+        return
+    if await git(workspace, "rev-parse", f"refs/heads/{branch}") != head:
+        raise ConflictError("branch_ahead", f"{branch} has commits that were not merged.")
+    ours = folder != workspace
+    if ours and not await asyncio.to_thread(_is_ours, data_dir, folder):
+        raise ConflictError("worktree_not_ours", "AgentForge did not create that worktree.")
+    on_it = await git(folder, "rev-parse", "--abbrev-ref", "HEAD") == branch
+    if on_it and await _dirty(folder):
+        raise ConflictError("worktree_uncommitted", f"{folder} has changes that aren't committed.")
+    if ours:
+        await _unregister(workspace, folder)
+    elif on_it:
+        await git(workspace, "switch", base)
+    await git(workspace, "branch", "-D", branch)
+
+
 def _folder_of(data_dir: Path, branch: str) -> Path:
     return data_dir.resolve() / FOLDER / branch.removeprefix(PREFIX)
 
@@ -166,6 +192,28 @@ async def _unregister(workspace: Path, target: Path) -> None:
     # Forced for git's sake: callers have checked what matters. Never `worktree prune`,
     # which would also forget worktrees that AgentForge did not create.
     await git(workspace, "worktree", "remove", "--force", str(target))
+
+
+async def work_tree(folder: Path) -> tuple[str, tuple[str, ...]]:
+    """The tree a commit of everything would have, and the files it changes."""
+    with tempfile.TemporaryDirectory() as scratch:
+        index = Path(scratch) / "index"
+        await git(folder, "read-tree", "HEAD", index=index)
+        await git(folder, "add", "-A", "--", ".", *LEFT_OUT, index=index)
+        if await _only_our_ignores(folder):
+            await git(folder, "rm", "--cached", "-q", "--", ".gitignore", index=index)
+        tree = await git(folder, "write-tree", index=index)
+        names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
+    return tree, tuple(names.splitlines())
+
+
+async def _only_our_ignores(folder: Path) -> bool:
+    """A new .gitignore that only hides AgentForge's own notes is not part of the work."""
+    path = folder / ".gitignore"
+    if not path.is_file() or await git(folder, "ls-files", "--", ".gitignore"):
+        return False
+    lines = [line.strip() for line in path.read_text("utf-8", errors="replace").splitlines()]
+    return all(line.startswith((f"{MEMORY_DIR}/", "#")) or not line for line in lines)
 
 
 async def _dirty(folder: Path) -> bool:

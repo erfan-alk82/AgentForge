@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ExternalLink, Play } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { Issue, IssueDetail, IssueWork, Provider } from "../api/types";
+import { ClaimIssue } from "../components/ClaimIssue";
 import { Drawer } from "../components/Drawer";
 import { LoadError, LoadingState } from "../components/States";
 import { Select } from "../components/ui/Select";
@@ -10,6 +11,7 @@ import { useResource } from "../hooks/useResource";
 import { saveDraft } from "../lib/draft";
 import { issueName } from "../lib/issues";
 import { toast } from "../lib/toast";
+import { PullStatus } from "../components/PullStatus";
 
 const STATES = [
   { value: "open", label: "Open" },
@@ -395,6 +397,7 @@ function IssueDrawer({ repo, number, providers, provider, onProvider, onClose }:
           )}
           <ProviderChoice providers={providers} value={provider} onChange={onProvider} />
           {belonging.data && <Belonging work={belonging.data} />}
+          <ClaimIssue repo={repo} number={number} />
           <p className="issue__text">{found.body || "No description."}</p>
           {found.discussion.map((comment, index) => (
             <div key={index}>
@@ -433,6 +436,7 @@ function Belonging({ work }: { work: IssueWork }) {
           {work.runs.map((run) => (
             <li key={run.id}>
               <a href={routeHref.run(run.id)}>{run.task}</a> · {run.status}
+              {run.status === "completed" && <PullStatus runId={run.id} />}
             </li>
           ))}
         </ul>

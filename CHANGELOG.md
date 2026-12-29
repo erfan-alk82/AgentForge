@@ -10,6 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
 - Per repository: default agent, workflow and model tier, test and lint commands, following its pull request template, and a page of its own (#202).
 - Tasks from issues without a specification, planning an issue with the product owner, a size suggestion, several issues onto the task board in "blocked by" order, and an issue's tasks on its panel (#204).
+- One commit per task step as a choice, saying on an issue that work started, the state of checks, review and merge on a task and its issue, and cleanup after the merge (#205).
 
 ### Changed
 - With a repository connected, `git push` in a command is refused; agents push with `git_push` (#202).

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from agentforge import finish, issue_work, reviews
+from agentforge import after_pull, finish, issue_work, reviews
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate, RunOut
 from agentforge.issues import AttachedIssue, IssueDetail, IssuePage
@@ -138,11 +138,18 @@ class FinishIn(BaseModel):
     open_pull: bool = True
     comment: str = Field(default="", max_length=4000)
     replies: dict[int, str] = Field(default_factory=dict, max_length=50)
+    per_step: bool = False
 
     def options(self) -> finish.Options:
         replies = tuple(sorted((k, v[:4000]) for k, v in self.replies.items()))
         return finish.Options(
-            self.close, self.message, self.push, self.open_pull, self.comment, replies
+            self.close,
+            self.message,
+            self.push,
+            self.open_pull,
+            self.comment,
+            replies,
+            self.per_step,
         )
 
 
@@ -152,6 +159,7 @@ class FinishApply(FinishIn):
 
 class PlanOut(BaseModel):
     repo: str
+    steps: list[tuple[str, str, list[str]]] = Field(default_factory=list)
     head: str
     base: str
     message: str
@@ -198,6 +206,38 @@ async def finish_state(run_id: str, services: ServicesDep) -> OutcomeOut | None:
     await services.runs.get(run_id)  # only a task of this project
     done = await finish.state_of(services, run_id)
     return OutcomeOut.model_validate(done.__dict__) if done else None
+
+
+class ClaimApply(after_pull.Claim):
+    digest: str = Field(min_length=64, max_length=64)
+
+
+@router.post("/api/v1/repos/{owner}/{name}/issues/{number}/claim/preview")
+async def preview_claim(
+    owner: str, name: str, number: int, body: after_pull.Claim, services: ServicesDep
+) -> dict[str, object]:
+    """What "work started" would send to the issue. Nothing is sent."""
+    plan = await after_pull.preview_claim(services, f"{owner}/{name}", number, body)
+    return {**plan.model_dump(), "digest": plan.digest}
+
+
+@router.post("/api/v1/repos/{owner}/{name}/issues/{number}/claim")
+async def claim_issue(
+    owner: str, name: str, number: int, body: ClaimApply, services: ServicesDep
+) -> after_pull.ClaimPlan:
+    chosen = after_pull.Claim(comment=body.comment, assign=body.assign, label=body.label)
+    repo = f"{owner}/{name}"
+    return await after_pull.claim(services, repo, number, chosen, body.digest)
+
+
+@router.get("/api/v1/runs/{run_id}/finish/status")
+async def pull_status(run_id: str, services: ServicesDep) -> after_pull.PullStatus:
+    return await after_pull.status(services, run_id)
+
+
+@router.post("/api/v1/runs/{run_id}/finish/cleanup", status_code=204)
+async def clean_up(run_id: str, services: ServicesDep) -> None:
+    await after_pull.clean_up(services, run_id)
 
 
 class FollowUpIn(BaseModel):

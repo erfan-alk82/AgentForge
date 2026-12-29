@@ -1219,6 +1219,52 @@
     ],
     "type": "object"
    },
+   "Claim": {
+    "properties": {
+     "assign": {
+      "default": false,
+      "type": "boolean"
+     },
+     "comment": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "label": {
+      "default": "",
+      "maxLength": 50,
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ClaimApply": {
+    "properties": {
+     "assign": {
+      "default": false,
+      "type": "boolean"
+     },
+     "comment": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "digest": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     },
+     "label": {
+      "default": "",
+      "maxLength": 50,
+      "type": "string"
+     }
+    },
+    "required": [
+     "digest"
+    ],
+    "type": "object"
+   },
    "ClaimIn": {
     "properties": {
      "runner_id": {
@@ -1233,6 +1279,39 @@
       ]
      }
     },
+    "type": "object"
+   },
+   "ClaimPlan": {
+    "properties": {
+     "assign": {
+      "default": false,
+      "type": "boolean"
+     },
+     "assignee": {
+      "default": "",
+      "type": "string"
+     },
+     "comment": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "label": {
+      "default": "",
+      "maxLength": 50,
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number"
+    ],
     "type": "object"
    },
    "CloneIn": {
@@ -2301,6 +2380,10 @@
       "default": true,
       "type": "boolean"
      },
+     "per_step": {
+      "default": false,
+      "type": "boolean"
+     },
      "push": {
       "default": true,
       "type": "boolean"
@@ -2336,6 +2419,10 @@
      },
      "open_pull": {
       "default": true,
+      "type": "boolean"
+     },
+     "per_step": {
+      "default": false,
       "type": "boolean"
      },
      "push": {
@@ -4371,6 +4458,28 @@
       },
       "type": "array"
      },
+     "steps": {
+      "items": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
      "title": {
       "type": "string"
      }
@@ -5530,6 +5639,50 @@
      "url",
      "threads",
      "reviews"
+    ],
+    "type": "object"
+   },
+   "PullStatus": {
+    "properties": {
+     "checks": {
+      "enum": [
+       "passed",
+       "failed",
+       "pending",
+       "not_run",
+       "none"
+      ],
+      "type": "string"
+     },
+     "issue_state": {
+      "type": "string"
+     },
+     "review": {
+      "enum": [
+       "approved",
+       "changes_requested",
+       "none"
+      ],
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "open",
+       "merged",
+       "closed"
+      ],
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "state",
+     "checks",
+     "review",
+     "issue_state"
     ],
     "type": "object"
    },
@@ -11720,6 +11873,129 @@
     }
    }
   },
+  "/api/v1/repos/{owner}/{name}/issues/{number}/claim": {
+   "post": {
+    "operationId": "claim_issue_api_v1_repos__owner___name__issues__number__claim_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClaimApply"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClaimPlan"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/issues/{number}/claim/preview": {
+   "post": {
+    "operationId": "preview_claim_api_v1_repos__owner___name__issues__number__claim_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Claim"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/repos/{owner}/{name}/issues/{number}/plan": {
    "post": {
     "operationId": "plan_issue_api_v1_repos__owner___name__issues__number__plan_post",
@@ -12320,6 +12596,33 @@
     }
    }
   },
+  "/api/v1/runs/{run_id}/finish/cleanup": {
+   "post": {
+    "operationId": "clean_up_api_v1_runs__run_id__finish_cleanup_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runs/{run_id}/finish/preview": {
    "post": {
     "operationId": "preview_finish_api_v1_runs__run_id__finish_preview_post",
@@ -12349,6 +12652,41 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PlanOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/finish/status": {
+   "get": {
+    "operationId": "pull_status_api_v1_runs__run_id__finish_status_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PullStatus"
         }
        }
       }

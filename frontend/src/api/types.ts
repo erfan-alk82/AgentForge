@@ -904,6 +904,7 @@ export interface FinishOptions {
   open_pull: boolean;
   comment: string;
   replies?: Record<string, string>;
+  per_step?: boolean;
 }
 
 /** Everything that would be committed and sent, as the person approves it. */
@@ -926,6 +927,8 @@ export interface FinishPlan {
   comment: string;
   replies: [number, string][];
   note: string;
+  /** Commits made before the last one: tree, message, files. */
+  steps?: [string, string, string[]][];
   push: boolean;
   open_pull: boolean;
   digest: string;
@@ -936,6 +939,27 @@ export interface FinishState {
   committed: boolean;
   pushed: boolean;
   url: string | null;
+}
+
+export interface PullStatus {
+  url: string;
+  state: "open" | "merged" | "closed";
+  checks: "pending" | "passed" | "failed" | "not_run" | "none";
+  review: "approved" | "changes_requested" | "none";
+  issue_state: string;
+}
+
+export interface IssueClaim {
+  comment: string;
+  assign: boolean;
+  label: string;
+}
+
+export interface IssueClaimPlan extends IssueClaim {
+  repo: string;
+  number: number;
+  assignee: string;
+  digest: string;
 }
 
 export interface ReviewThread {

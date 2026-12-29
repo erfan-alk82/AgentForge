@@ -35,6 +35,7 @@ _RECORD_SETTINGS = (
     ("acceptance", "specs"),
     ("spec_issue", "specs"),
     ("quick_task", "tasks"),
+    ("step_trees", "runs"),
 )
 _SETTINGS_WHERE = " OR ".join(
     [f"key IN ({', '.join('?' for _ in _PROJECT_SETTINGS)})"]

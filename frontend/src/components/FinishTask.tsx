@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { FinishOptions, FinishPlan, FinishState, ReviewThread } from "../api/types";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
+import { PullStatus } from "./PullStatus";
 import { ReviewComments } from "./ReviewComments";
 
 const DEFAULTS: FinishOptions = {
@@ -45,6 +46,7 @@ export function FinishTask({ runId, parentId = null }: { runId: string; parentId
           )}
         </span>
       )}
+      {done?.url && <PullStatus runId={runId} />}
       {done?.url && <ReviewComments runId={runId} />}
       {isOpen && (
         <FinishDrawer
@@ -111,11 +113,11 @@ function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
       setBusy(false);
     }
   };
-  const check = (key: "close" | "push" | "open_pull", label: string) => (
+  const check = (key: "close" | "push" | "open_pull" | "per_step", label: string) => (
     <label className="check">
       <input
         type="checkbox"
-        checked={options[key]}
+        checked={options[key] ?? false}
         onChange={(e) => change({ [key]: e.target.checked })}
       />
       <span className="check__label">{label}</span>
@@ -142,6 +144,7 @@ function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
       }
     >
       {check("close", "This finishes the issue (Closes); otherwise it only refers to it")}
+      {check("per_step", "One commit for each step of the task")}
       {check("push", "Push the branch")}
       {options.push && check("open_pull", "Open a pull request")}
       <div className="field">
@@ -228,6 +231,12 @@ function PlanPreview({ plan }: { plan: FinishPlan }) {
       {cutNotes(plan).map((note) => (
         <div key={note} className="notice" role="status">
           {note}
+        </div>
+      ))}
+      {plan.steps?.map(([tree, message, files]) => (
+        <div key={tree + message}>
+          <p className="issue__text mono">{message}</p>
+          <p className="field__hint mono">{files.join(", ")}</p>
         </div>
       ))}
       <p className="issue__text mono">{plan.files.length ? plan.message : "Already committed."}</p>
