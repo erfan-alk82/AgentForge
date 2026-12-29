@@ -200,7 +200,7 @@ class RunManager:
             home=root,
         )
         if verify:
-            crew = await self._with_checks(crew, runner_id)
+            crew = await self._with_checks(crew, runner_id, root)
         marks = await run_marks.inherit(
             self._storage,
             [parent_run_id, *(context_run_ids or [])],
@@ -332,7 +332,7 @@ class RunManager:
             over.provider_id or run.provider_id,
             home=root,
         )
-        crew = await self._with_checks(crew, None)
+        crew = await self._with_checks(crew, None, root)
         marks = await run_marks.of(self._storage, run.id)
         crew = replace(crew, always_ask=marks.always_ask)
         if marks.private and crew.connected_repos is not None:
@@ -507,12 +507,17 @@ class RunManager:
         connected_repos = await repos.load(self._storage, project_id) if github else None
         return _Crew(members, toolkit, github, recorder, spend, telemetry, connected_repos)
 
-    async def _with_checks(self, crew: _Crew, runner_id: str | None) -> _Crew:
-        """Hold every member to the project's test and lint commands, if it has any."""
+    async def _with_checks(self, crew: _Crew, runner_id: str | None, home: Path) -> _Crew:
+        """Hold every member to the test and lint commands of the folder's repository,
+        else the project's, if there are any."""
         project = await self._storage.get_project(project_for_new_rows())
         if project is None:
             return crew
-        configured = (("test", project.test_command), ("lint", project.lint_command))
+        linked = (await repos.load(self._storage, project.id)).effective_in(str(home))
+        configured = (
+            ("test", linked.test_command or project.test_command),
+            ("lint", linked.lint_command or project.lint_command),
+        )
         commands = tuple((label, command) for label, command in configured if command)
         if not commands:
             return crew

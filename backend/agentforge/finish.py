@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from agentforge import pr_body, pull_requests, repos
+from agentforge import pr_body, pr_template, pull_requests, repos
 from agentforge.agent.github_tools import add_to_pull
 from agentforge.errors import AppError, ConflictError
 from agentforge.github_service import GitHubClient, GitHubError
@@ -182,7 +182,16 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
     keyword = "Closes" if options.close else "Refs"
     summary = pr_body.inline(run.result or "", redact, 1500)
-    body = "\n\n".join(p for p in (summary, f"{keyword} #{issue.number}") if p)
+    closing = f"{keyword} #{issue.number}"
+    template = None
+    if rules.pr_template and open_pull:
+        try:
+            template = await pr_template.fetch(client, link.repo, base)
+        except GitHubError as exc:
+            raise AppError("github_error", str(exc), status_code=502) from exc
+    if template:
+        summary = pr_template.fill(template, summary).strip()
+    body = "\n\n".join(p for p in (summary, closing) if p)
     note = ""
     if options.close and base != default:
         note = f"GitHub closes issues only for pull requests into {default}, not {base}."

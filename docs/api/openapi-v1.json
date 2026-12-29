@@ -5642,6 +5642,17 @@
       },
       "type": "object"
      },
+     "agent_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "assignees": {
       "anyOf": [
        {
@@ -5718,6 +5729,17 @@
        }
       ]
      },
+     "lint_command": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "merge_policy": {
       "anyOf": [
        {
@@ -5732,7 +5754,33 @@
        }
       ]
      },
+     "model_tier": {
+      "anyOf": [
+       {
+        "enum": [
+         "local",
+         "economy",
+         "mid",
+         "strong"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "pr_draft": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pr_template": {
       "anyOf": [
        {
         "type": "boolean"
@@ -5768,6 +5816,28 @@
         },
         "maxItems": 10,
         "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "test_command": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "workflow_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
        },
        {
         "type": "null"

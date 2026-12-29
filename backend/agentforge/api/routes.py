@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
-from agentforge import __version__, pausing, product_owner
+from agentforge import __version__, pausing, product_owner, repos
 from agentforge.agent import continuation, process_tree
 from agentforge.agent.continuation import Overrides
 from agentforge.agent.permissions import strictest
@@ -169,12 +169,19 @@ async def start_run(
     # A continuation works in the same folder unless another one is chosen.
     raw_path = body.workspace or (parent.workspace if parent and not body.workspace_id else None)
     root, workspace = await services.workspaces.resolve_for_run(body.workspace_id, raw_path)
+    # What the linked repository asks for, where this task says nothing itself (#202).
+    connected = await repos.load(services.storage, project_for_new_rows())
+    linked = connected.effective_in(workspace.path if workspace else str(root))
+    if tier == "default" and linked.model_tier:
+        tier, why = linked.model_tier, why or "The repository's setting."
     lineup = None
     if body.mode is RunMode.TEAM and not body.team:
-        lineup = await services.workflows.resolve(body.workflow_id, body.provider_id)
+        wanted = body.workflow_id or linked.workflow_id
+        lineup = await services.workflows.resolve(wanted, body.provider_id)
     if lineup is None:
         team = {role.value: agent for role, agent in (body.team or {}).items()}
-        lineup = await services.agents.resolve(body.mode, body.provider_id, body.agent_id, team)
+        agent_id = body.agent_id or (linked.agent_id if body.mode is RunMode.SINGLE else None)
+        lineup = await services.agents.resolve(body.mode, body.provider_id, agent_id, team)
     lineup = await services.agents.retier(lineup, tier, body.provider_id, why)
     permissions = await _run_permissions(services, body.permissions)
     external = _external_worker(services, body, permissions)

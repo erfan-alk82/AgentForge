@@ -1,12 +1,11 @@
 import { useId, useState } from "react";
-import { FolderGit2, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { FolderGit2, Plus } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { ConnectedRepo, Repositories as Stored, RepoSettings } from "../api/types";
+import type { ConnectedRepo, RepoSettings } from "../api/types";
+import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
-import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
-import { LabelStart } from "./LabelStart";
 import { fromDraft, RepoSettingsFields, toDraft, type Draft } from "./RepoSettingsFields";
 import { LoadError, LoadingState } from "./States";
 import { Select } from "./ui/Select";
@@ -21,7 +20,7 @@ const RIGHTS: [keyof NonNullable<ConnectedRepo["rights"]>, string][] = [
   ["read_checks", "checks"],
 ];
 
-function rightsInWords({ rights }: ConnectedRepo): string {
+export function rightsInWords({ rights }: ConnectedRepo): string {
   if (!rights) return "Rights not checked yet.";
   const can = RIGHTS.filter(([key]) => rights[key]).map(([, word]) => word);
   const missing = RIGHTS.filter(([key]) => !rights[key]).map(([, word]) => word);
@@ -33,7 +32,7 @@ function rightsInWords({ rights }: ConnectedRepo): string {
     .trim();
 }
 
-function healthInWords({ health }: ConnectedRepo): string {
+export function healthInWords({ health }: ConnectedRepo): string {
   if (!health) return "";
   const parts = [`Checked ${new Date(health.checked_at).toLocaleString()}`];
   if (health.rate_remaining !== null) parts.push(`${health.rate_remaining} requests left`);
@@ -46,25 +45,11 @@ export function Repositories() {
   const id = useId();
   const stored = useResource(api.listRepositories);
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<ConnectedRepo | "defaults" | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
-  const check = async (repo: string) => {
-    setChecking(repo);
-    setError(null);
-    try {
-      await api.checkRepository(repo);
-      await stored.reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setChecking(null);
-    }
-  };
   const saved = async (message: string) => {
     setAdding(false);
-    setEditing(null);
+    setEditing(false);
     toast(message);
     await stored.reload();
   };
@@ -82,11 +67,6 @@ export function Repositories() {
       {stored.error && !stored.data && (
         <LoadError message={stored.error} onRetry={() => void stored.reload()} />
       )}
-      {error && (
-        <div className="notice notice--error" role="alert">
-          {error}
-        </div>
-      )}
       {stored.data?.repos.length === 0 && (
         <p className="field__hint">
           None connected. Agents then go by each folder&rsquo;s Git remote.
@@ -95,33 +75,11 @@ export function Repositories() {
       <ul className="tool-list">
         {stored.data?.repos.map((repo) => (
           <li key={repo.repo} className="stack">
-            <span className="mono">
+            <a className="mono" href={routeHref.repository(repo.repo)}>
               {repo.repo}
               {repo.rights && ` (${repo.rights.private ? "private" : "public"})`}
-            </span>
-            <span className="field__hint">{repo.workspace ?? "No folder linked."}</span>
+            </a>
             <span className="field__hint">{rightsInWords(repo)}</span>
-            <span className="field__hint">{healthInWords(repo)}</span>
-            {repo.health?.error && (
-              <span className="field__hint" role="status">
-                Last check failed: {repo.health.error}
-              </span>
-            )}
-            <div className="form-actions">
-              <button type="button" className="btn" onClick={() => setEditing(repo)}>
-                <SlidersHorizontal size={16} aria-hidden /> Settings
-              </button>
-              <button
-                type="button"
-                className="btn"
-                disabled={checking === repo.repo}
-                aria-busy={checking === repo.repo}
-                onClick={() => void check(repo.repo)}
-              >
-                <RefreshCw size={16} aria-hidden /> Check again
-              </button>
-              <LabelStart repo={repo.repo} />
-            </div>
           </li>
         ))}
       </ul>
@@ -130,17 +88,16 @@ export function Repositories() {
           <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
             <Plus size={16} aria-hidden /> Connect repository
           </button>
-          <button type="button" className="btn" onClick={() => setEditing("defaults")}>
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
             Project defaults
           </button>
         </div>
       )}
       {adding && <ConnectDrawer onClose={() => setAdding(false)} onDone={saved} />}
       {editing && stored.data && (
-        <SettingsDrawer
-          repo={editing}
-          stored={stored.data}
-          onClose={() => setEditing(null)}
+        <DefaultsDrawer
+          settings={stored.data.defaults}
+          onClose={() => setEditing(false)}
           onDone={saved}
         />
       )}
@@ -279,47 +236,21 @@ function ConnectDrawer({ onClose, onDone }: DrawerProps) {
   );
 }
 
-function SettingsDrawer({
-  repo,
-  stored,
-  onClose,
-  onDone,
-}: DrawerProps & { repo: ConnectedRepo | "defaults"; stored: Stored }) {
-  const isDefaults = repo === "defaults";
-  const settings: RepoSettings = isDefaults ? stored.defaults : repo.settings;
+function DefaultsDrawer({ settings, onClose, onDone }: DrawerProps & { settings: RepoSettings }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const run = async (step: () => Promise<unknown>, message: string) => {
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await step();
-      await onDone(message);
+      await api.setRepositoryDefaults(fromDraft(draft));
+      await onDone("Saved");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
-    }
-  };
-  const save = () =>
-    run(
-      () =>
-        isDefaults
-          ? api.setRepositoryDefaults(fromDraft(draft))
-          : api.updateRepository(repo.repo, repo.workspace, fromDraft(draft)),
-      "Saved",
-    );
-  const disconnect = async () => {
-    if (isDefaults) return;
-    const confirmed = await confirmAction({
-      message: `Disconnect ${repo.repo}? Its settings here are forgotten. Nothing on GitHub or on disk is deleted.`,
-      confirmLabel: "Disconnect repository",
-      tone: "danger",
-    });
-    if (confirmed) {
-      await run(() => api.disconnectRepository(repo.repo), `Disconnected ${repo.repo}`);
     }
   };
 
@@ -327,21 +258,12 @@ function SettingsDrawer({
     <Drawer
       isOpen
       size="lg"
-      title={isDefaults ? "Project defaults" : repo.repo}
-      description={
-        isDefaults
-          ? "Used by every repository that does not say otherwise."
-          : "An empty field uses the project default."
-      }
+      title="Project defaults"
+      description="Used by every repository that does not say otherwise."
       onClose={onClose}
       onSubmit={() => void save()}
       footer={
         <>
-          {!isDefaults && (
-            <button type="button" className="btn btn--danger" onClick={() => void disconnect()}>
-              Disconnect
-            </button>
-          )}
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
@@ -351,11 +273,7 @@ function SettingsDrawer({
         </>
       }
     >
-      <RepoSettingsFields
-        draft={draft}
-        onChange={setDraft}
-        inherited={isDefaults ? "AgentForge default" : "Project default"}
-      />
+      <RepoSettingsFields draft={draft} onChange={setDraft} inherited="AgentForge default" />
       {error && (
         <div className="notice notice--error" role="alert">
           {error}

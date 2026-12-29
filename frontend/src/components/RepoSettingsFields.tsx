@@ -1,5 +1,8 @@
 import { useId } from "react";
+import { api } from "../api/client";
 import type { RepoAction, RepoMode, RepoSettings } from "../api/types";
+import { useResource } from "../hooks/useResource";
+import { TIERS } from "../lib/tiers";
 import { Select } from "./ui/Select";
 
 const ACTIONS: [RepoAction, string][] = [
@@ -21,7 +24,13 @@ export type Draft = Record<
   | "assignees"
   | "ci_fix_attempts"
   | "merge_policy"
-  | "protected_paths",
+  | "protected_paths"
+  | "agent_id"
+  | "workflow_id"
+  | "model_tier"
+  | "test_command"
+  | "lint_command"
+  | "pr_template",
   string
 > & { actions: Partial<Record<RepoAction, RepoMode>> };
 
@@ -46,6 +55,12 @@ export function toDraft(settings: RepoSettings): Draft {
     ci_fix_attempts: settings.ci_fix_attempts == null ? "" : String(settings.ci_fix_attempts),
     merge_policy: settings.merge_policy ?? "",
     protected_paths: list(settings.protected_paths),
+    agent_id: settings.agent_id ?? "",
+    workflow_id: settings.workflow_id ?? "",
+    model_tier: settings.model_tier ?? "",
+    test_command: settings.test_command ?? "",
+    lint_command: settings.lint_command ?? "",
+    pr_template: settings.pr_template == null ? "" : String(settings.pr_template),
     actions: settings.actions ?? {},
   };
 }
@@ -62,6 +77,12 @@ export function fromDraft(draft: Draft): RepoSettings {
     ci_fix_attempts: draft.ci_fix_attempts === "" ? null : Number(draft.ci_fix_attempts),
     merge_policy: (draft.merge_policy || null) as RepoSettings["merge_policy"],
     protected_paths: items(draft.protected_paths),
+    agent_id: draft.agent_id || null,
+    workflow_id: draft.workflow_id || null,
+    model_tier: (draft.model_tier || null) as RepoSettings["model_tier"],
+    test_command: draft.test_command.trim() || null,
+    lint_command: draft.lint_command.trim() || null,
+    pr_template: draft.pr_template === "" ? null : draft.pr_template === "true",
     actions: draft.actions,
   };
 }
@@ -75,6 +96,8 @@ type Props = {
 
 export function RepoSettingsFields({ draft, onChange, inherited }: Props) {
   const id = useId();
+  const agents = useResource(api.listAgents);
+  const workflows = useResource(api.listWorkflows);
   const set = (key: keyof Draft, value: Draft[keyof Draft]) => onChange({ ...draft, [key]: value });
   const text = (key: Exclude<keyof Draft, "actions">, label: string, hint?: string) => (
     <div className="field">
@@ -136,6 +159,40 @@ export function RepoSettingsFields({ draft, onChange, inherited }: Props) {
       {text("labels", "Labels", "Separate several with commas.")}
       {text("reviewers", "Reviewers")}
       {text("assignees", "Assignees")}
+      {select(
+        "pr_template",
+        "The repository’s pull request template",
+        draft.pr_template,
+        [
+          ["true", "Follow it"],
+          ["false", "Ignore it"],
+        ],
+        (value) => set("pr_template", value),
+      )}
+      <h3 className="section-title">Tasks in its folder</h3>
+      {select(
+        "agent_id",
+        "Agent for a single task",
+        draft.agent_id,
+        (Array.isArray(agents.data) ? agents.data : []).map((a) => [a.id, a.name]),
+        (value) => set("agent_id", value),
+      )}
+      {select(
+        "workflow_id",
+        "Workflow for a team",
+        draft.workflow_id,
+        (Array.isArray(workflows.data) ? workflows.data : []).map((w) => [w.id, w.name]),
+        (value) => set("workflow_id", value),
+      )}
+      {select(
+        "model_tier",
+        "Model tier",
+        draft.model_tier,
+        TIERS.map((t) => [t.value, t.label]),
+        (value) => set("model_tier", value),
+      )}
+      {text("test_command", "Test command", "Run before an agent’s work counts as done.")}
+      {text("lint_command", "Lint command")}
       <h3 className="section-title">What agents may do</h3>
       {ACTIONS.map(([action, label]) =>
         select(

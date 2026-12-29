@@ -19,6 +19,7 @@ from agentforge.config import Settings
 class FinishWorld(IssueWorld):
     def __init__(self) -> None:
         super().__init__()
+        self.template = ""
         self.pulls: list[dict[str, Any]] = []
         self.comments: list[dict[str, Any]] = []
         self.lose_reply = False
@@ -45,6 +46,9 @@ class FinishWorld(IssueWorld):
                 return httpx.Response(502, json={"message": "bad gateway"})
             self.replies_sent.append(__import__("json").loads(request.content))
             return httpx.Response(201, json={})
+        if "/contents/" in path and self.template:
+            content = __import__("base64").b64encode(self.template.encode()).decode()
+            return httpx.Response(200, json={"content": content})
         if path == "/repos/octo/app/pulls/7/reviews":
             return httpx.Response(200, json=[])
         if path == "/repos/octo/app/pulls" and method == "GET":
@@ -230,3 +234,24 @@ def test_the_preview_says_what_it_does_not_show(
 
     assert len(plan["files"]) == 100 and plan["file_count"] == 103, plan
     assert plan["commit_count"] == 0 and unknown["commit_count"] is None
+
+
+def test_finishing_follows_the_repositorys_template(
+    api: TestClient, world: FinishWorld, settings: Settings, tmp_path: Path
+) -> None:
+    provider = _setup(api)
+    _remote(settings, tmp_path)
+    world.template = "## Description\n\n## Checklist\n- [ ] Tested by @octo\n"
+    defaults = {"pr_template": True}
+    assert api.put("/api/v1/settings/github/defaults", json=defaults).status_code == 200
+    body = {"task": "Do it", "provider_id": provider}
+    body["issues"] = [{"repo": "octo/app", "number": 3}]
+    run_id = api.post("/api/v1/runs", json=body).json()["id"]
+    _events_until(api, run_id, "run.completed")
+    (settings.default_workspace / "app.py").write_text("x = 2\n", encoding="utf-8")
+
+    plan = api.post(f"/api/v1/runs/{run_id}/finish/preview", json={}).json()
+
+    assert plan["body"].startswith("## Description"), plan
+    assert "## Checklist" in plan["body"] and "@octo" not in plan["body"]
+    assert plan["body"].rstrip().endswith("Closes #3")

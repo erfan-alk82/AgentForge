@@ -10,14 +10,15 @@ repositories agents may touch. It is stored on this machine and never shown to a
 Under **Repositories**, choose **Connect repository**, pick one your account can reach or type
 `owner/name`, and link it to a folder: a workspace that is already a clone of it (suggested from
 its remote), or a new clone. AgentForge shows what your token may do there and what is missing.
+Each repository has its own page under Integrations.
 **Check again** asks GitHub for the current rights, remaining requests and token expiry.
 
 Disconnecting forgets the link and its settings. Nothing on GitHub or on disk is deleted.
 
 ## Settings
 
-**Project defaults** apply to every repository; a repository's **Settings** override them field by
-field. Only the project owner changes them.
+**Project defaults** apply to every repository; the settings on a repository's page override them
+field by field. Only the project owner changes them.
 
 | Setting | What it does |
 | --- | --- |
@@ -26,9 +27,17 @@ field. Only the project owner changes them.
 | Commit message style | Commits of finished tasks. Needs `{title}`, such as `feat: {title}`. |
 | Draft, labels, reviewers, assignees | Applied to pull requests AgentForge opens. |
 | What agents may do | Off, ask first, or allowed without asking. |
+| Pull request template | Follow the repository's own template, read from the base branch. |
+| Agent, workflow, model tier | Used by tasks in the linked folder that choose none. |
+| Test and lint commands | Replace the project's commands for work in this repository. |
 | CI fix attempts, merge policy, protected paths | Override the project's own settings. |
 
-Agents can never push to the base branch or the default branch with `git_push`.
+Agents can never push to the base branch or the default branch with `git_push`. With a repository
+connected, a plain `git push` in `run_command` is refused too, so a push goes through these rules.
+This does not catch a disguised push; command approval still applies to every command.
+
+With a template, the description of the change goes under its Summary (or Description) heading,
+and names and issue numbers in the template are broken so they notify nobody.
 
 Without a connected repository, everything behaves as before: the repository comes from the
 folder's `origin` remote.

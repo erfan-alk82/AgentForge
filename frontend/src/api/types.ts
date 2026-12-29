@@ -825,6 +825,12 @@ export interface RepoSettings {
   ci_fix_attempts?: number | null;
   merge_policy?: "manual" | "low_risk" | null;
   protected_paths?: string[] | null;
+  agent_id?: string | null;
+  workflow_id?: string | null;
+  model_tier?: TierName | null;
+  test_command?: string | null;
+  lint_command?: string | null;
+  pr_template?: boolean | null;
 }
 
 export interface ConnectedRepo {

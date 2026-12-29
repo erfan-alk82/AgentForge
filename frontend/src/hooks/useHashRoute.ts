@@ -6,7 +6,7 @@ export type Route =
   | { name: "workspaces" }
   | { name: "agents" }
   | { name: "monitoring" }
-  | { name: "integrations" }
+  | { name: "integrations"; repo?: string }
   | { name: "skills" }
   | { name: "memory" }
   | { name: "settings" }
@@ -25,6 +25,8 @@ export function parseHash(hash: string): Route {
   if (path === "/agents") return { name: "agents" };
   if (path === "/monitoring") return { name: "monitoring" };
   if (path === "/integrations") return { name: "integrations" };
+  const repoMatch = /^\/integrations\/([\w.-]+\/[\w.-]+)$/.exec(path);
+  if (repoMatch) return { name: "integrations", repo: repoMatch[1] };
   if (path === "/skills") return { name: "skills" };
   if (path === "/memory") return { name: "memory" };
   if (path === "/settings") return { name: "settings" };
@@ -44,6 +46,7 @@ export const routeHref = {
   agents: "#/agents",
   monitoring: "#/monitoring",
   integrations: "#/integrations",
+  repository: (repo: string) => `#/integrations/${repo}`,
   skills: "#/skills",
   memory: "#/memory",
   settings: "#/settings",
