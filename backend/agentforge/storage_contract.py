@@ -22,12 +22,14 @@ from agentforge.models import (
     ImportBundle,
     McpServerRecord,
     MemberRecord,
+    Permissions,
     ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
     PruneCounts,
     RoutingRecord,
+    RunAgent,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -171,7 +173,9 @@ class StorageBackend(Protocol):
     async def fail_interrupted_runs(self) -> list[str]:
         """Mark runs and approvals left active by a previous process as finished."""
 
-    async def reopen_run(self, run_id: str) -> None:
+    async def reopen_run(
+        self, run_id: str, agents: list[RunAgent], permissions: Permissions
+    ) -> bool:
         """Set an interrupted run running again (resume)."""
 
     async def save_checkpoint_setup(self, run_id: str, setup: dict[str, Any]) -> None: ...

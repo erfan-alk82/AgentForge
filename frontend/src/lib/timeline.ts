@@ -59,7 +59,7 @@ const MEMORY_TOOLS = new Set(["remember", "recall"]);
 export type TimelineEntry =
   | { kind: "start"; key: string; workspace: string }
   /** A team task continued after a restart; `kept` counts the steps it did not redo. */
-  | { kind: "resumed"; key: string; kept: number }
+  | { kind: "resumed"; key: string; kept: number; model: string }
   | { kind: "message"; key: string; text: string; agent: string | null }
   | { kind: "phase"; key: string; agent: string; title: string }
   | { kind: "model"; key: string; agentName: string; model: string; reason: string }
@@ -175,7 +175,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
       });
     } else if (type === "run.resumed") {
       const kept = Array.isArray(data.completed_nodes) ? data.completed_nodes.length : 0;
-      entries.push({ kind: "resumed", key, kept });
+      entries.push({ kind: "resumed", key, kept, model: str(data.model) });
     } else if (type === "agent.started") {
       entries.push({ kind: "phase", key, agent: str(data.agent), title: str(data.title) });
     } else if (type === "review.completed") {

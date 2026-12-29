@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, Bot, CheckCircle2, Circle, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowRight, Bot, CheckCircle2, Circle, Loader2, XCircle } from "lucide-react";
 import { routeHref } from "../hooks/useHashRoute";
 import { agentKey, type AgentState } from "../lib/agents";
 import { formatTokens, modelLabel } from "../lib/format";
@@ -9,6 +9,7 @@ const ACTIVITY = {
   waiting: { icon: Circle, label: "Waiting" },
   working: { icon: Loader2, label: "Working" },
   done: { icon: CheckCircle2, label: "Done" },
+  stopped: { icon: XCircle, label: "Stopped" },
 } as const;
 
 type Props = {

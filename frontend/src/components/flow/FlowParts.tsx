@@ -16,7 +16,7 @@ import { ROLE_LABEL } from "../../lib/plan";
 import { NODE_WIDTH } from "../../lib/workflow";
 import { modelLabel } from "../../lib/format";
 
-export type NodeActivity = "waiting" | "working" | "done";
+export type NodeActivity = "waiting" | "working" | "done" | "stopped";
 
 export type AgentNodeData = {
   step: number;
@@ -38,6 +38,7 @@ export type HandoffFlowEdge = Edge<HandoffData, "handoff">;
 const ACTIVITY_LABEL: Record<NodeActivity, string> = {
   waiting: "Waiting",
   working: "Working",
+  stopped: "Stopped",
   done: "Done",
 };
 
@@ -64,6 +65,7 @@ function AgentNode({ id, data, selected }: NodeProps<AgentFlowNode>) {
         <span className="flow-node__name">{data.agentName}</span>
         {data.activity === "working" && <Loader2 className="spin" size={14} aria-hidden />}
         {data.activity === "done" && <Check size={14} aria-hidden className="flow-node__done" />}
+        {data.activity === "stopped" && <X size={14} aria-hidden className="flow-node__stopped" />}
         {data.onEdit && (
           <button
             type="button"

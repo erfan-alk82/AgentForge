@@ -165,6 +165,16 @@ def runs(api: Api, args: argparse.Namespace) -> int:
         return follow(api, args.id, as_json=args.json, reject_all=False)
     if args.action == "cancel":
         run = api.post(f"/api/v1/runs/{args.id}/cancel")
+    elif args.action == "resume":
+        body = {
+            "scope": "failing" if args.failing_only else "all",
+            "instruction": args.instruction,
+            "accept_changes": args.accept_changes,
+            "max_steps": args.max_steps,
+            "provider_id": _provider_id(api, args.provider) if args.provider else None,
+        }
+        run = api.post(f"/api/v1/runs/{args.id}/resume", json=body)
+        return follow(api, run["id"], as_json=args.json, reject_all=False)
     else:
         previous = api.get(f"/api/v1/runs/{args.id}")
         body = {

@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from agentforge.acceptance import REJECTED, SpecGate
+from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
+from agentforge.agent.continuation import Overrides
 from agentforge.agent.escalation import Client, TierLadder
 from agentforge.agent.graph import GraphWorkflow, PickReviewer, Stage
 from agentforge.agent.loop import (
@@ -250,50 +252,122 @@ class RunManager:
         )
         return run
 
-    async def resume(self, run_id: str, lineup: Lineup) -> RunRecord:
-        """Continue a team run interrupted by a restart from its last checkpoint."""
-        run = await self.get(run_id)
-        saved = await self._storage.get_checkpoint(run_id)
-        if (
-            run.mode is not RunMode.TEAM
-            or run.status is not RunStatus.FAILED
-            or saved is None
-            or run_id in self._tasks
-        ):
-            raise ConflictError("run_not_resumable", "Only interrupted team tasks can resume.")
+    async def why_not_resumable(self, run: RunRecord) -> tuple[str, str] | None:
+        """(code, message) when a run can't continue from saved progress."""
+        if run.status is RunStatus.COMPLETED:
+            return "run_not_resumable", "This task finished. Use 'Continue this task' to follow up."
+        if not run.status.is_terminal or run.id in self._tasks:
+            return "run_not_resumable", "This task is still running."
+        if run.mode is not RunMode.TEAM:
+            return "run_not_resumable", "Only team tasks save their progress so far."
+        if await self._storage.get_checkpoint(run.id) is None:
+            return "run_not_resumable", "This task has no saved progress; start it again."
         if run.runner_id:
+            return "run_not_resumable", "A task on a device runner can't resume; start it again."
+        home = Path(run.workspace)
+        if not await asyncio.to_thread(home.is_dir):
+            return "workspace_missing", "The task's folder no longer exists."
+        if await self._worktree_of(run.id, home) is None:
+            if (await self._gate_state(run.id)).get("worktree"):
+                return "worktree_removed", "The task's worktree was removed."
+        return None
+
+    async def changed_since_stop(self, run: RunRecord) -> list[str] | None:
+        """Files changed since the task stopped; None when that can't be told."""
+        saved = await self._storage.get_checkpoint(run.id)
+        before = (saved[1].get("stopped") or {}).get("files") if saved else None
+        if before is None:
+            return None
+        home = Path(run.workspace)
+        work = await self._worktree_of(run.id, home) or home
+        after = await asyncio.to_thread(continuation.fingerprint, work)
+        return None if after is None else continuation.changed_files(before, after)
+
+    async def resume(
+        self, run_id: str, lineup: Lineup, overrides: Overrides | None = None
+    ) -> RunRecord:
+        """Continue a stopped team run after its last finished step."""
+        over = overrides or Overrides()
+        run = await self.get(run_id)
+        if reason := await self.why_not_resumable(run):
+            raise ConflictError(*reason)
+        saved = await self._storage.get_checkpoint(run_id)
+        assert saved is not None  # why_not_resumable checked it
+        setup, state = saved
+        changed = await self.changed_since_stop(run)
+        if changed and not over.accept_changes:
+            names = ", ".join(changed[:5])
             raise ConflictError(
-                "run_not_resumable", "A task on a device runner can't resume; start it again."
+                "folder_changed",
+                f"{len(changed)} file(s) changed since the task stopped ({names}). "
+                "Confirm to continue anyway.",
             )
         root = Path(run.workspace)
-        if not await asyncio.to_thread(root.is_dir):
-            raise ConflictError("workspace_missing", "The task's folder no longer exists.")
-        setup, state = saved
-        work = await self._worktree_of(run.id, root)
-        if work is None and (await self._gate_state(run.id)).get("worktree"):
-            raise ConflictError("worktree_removed", "The task's worktree was removed.")
-        work = work or root
+        work = await self._worktree_of(run.id, root) or root
+        permissions = over.permissions or run.permissions
         crew = await self._crew(
             lineup.assignments,
             run.id,
             work,
-            run.permissions,
+            permissions,
             run.task,
-            run.provider_id,
+            over.provider_id or run.provider_id,
             home=root,
         )
         crew = await self._with_checks(crew, None)
+        if over.max_steps is not None:
+            crew = self._with_max_steps(crew, lineup, over)
+        crew.spend.load((state.get("stopped") or {}).get("spend") or {})
         gate = await self._gate_of(run.id, work, run.task, None)
         if gate is not None:
             crew = _with_guard(crew, gate)
         # Usage is stored when a run ends; an interrupted one has it only in its events.
         spent = await self._spent_so_far(run)
+        note = continuation.EARLIER_ATTEMPT.format(reason=continuation.stopped_reason(run))
+        extra = f"The person added: {over.instruction}" if over.instruction else ""
+        context = "\n\n".join(p for p in (str(setup.get("context", "")), note, extra) if p)
+        agents = [a.snapshot() for a in lineup.assignments]
+        # One statement decides who continues when two people press the button at once.
+        if not await self._storage.reopen_run(run.id, agents, permissions):
+            if crew.toolkit is not None:
+                await crew.toolkit.close()
+            raise ConflictError("run_not_resumable", "This task is already being continued.")
         await self._storage.update_run_usage(run.id, spent.input_tokens, spent.output_tokens)
-        await self._storage.reopen_run(run.id)
         run = await self.get(run.id)
-        context, kind = str(setup.get("context", "")), str(setup.get("kind", ""))
-        self._launch(run, lineup, work, context, crew, [], resume=state, kind=kind, gate=gate)
+        self._launch(
+            run,
+            lineup,
+            work,
+            context,
+            crew,
+            [],
+            resume=state,
+            kind=str(setup.get("kind", "")),
+            gate=gate,
+            changes=over.changes,
+        )
         return run
+
+    def _with_max_steps(self, crew: _Crew, lineup: Lineup, over: Overrides) -> _Crew:
+        limit = min(over.max_steps or 1, self._settings.max_agent_steps)
+        chosen = {
+            a.key for a in lineup.assignments if over.nodes is None or a.node_id in over.nodes
+        }
+        members = {
+            key: replace(member, max_steps=limit) if key in chosen else member
+            for key, member in crew.members.items()
+        }
+        return replace(crew, members=members)
+
+    async def _mark_stopped(self, run_id: str, spend: RunSpend | None) -> None:
+        """Remember what the folder looked like, to warn before continuing."""
+        saved = await self._storage.get_checkpoint(run_id)
+        root = self._roots.get(run_id)
+        if saved is None or root is None:
+            return
+        files = await asyncio.to_thread(continuation.fingerprint, root)
+        stopped = {"files": files, "spend": spend.dump() if spend else {}}
+        await self._storage.save_checkpoint_state(run_id, {**saved[1], "stopped": stopped})
 
     async def _gate_of(
         self, run_id: str | None, root: Path, task: str, runner_id: str | None
@@ -449,6 +523,7 @@ class RunManager:
         kind: str = "",
         gate: SpecGate | None = None,
         external: WorkerSpec | None = None,
+        changes: dict[str, object] | None = None,
     ) -> None:
         assignments, members, github = lineup.assignments, crew.members, crew.github
         if crew.toolkit is not None:
@@ -527,6 +602,7 @@ class RunManager:
                 recalled,
                 harvester,
                 resume=resume,
+                changes=changes,
                 # Routing figures are about models, which an external CLI does not report.
                 telemetry=None if external else crew.telemetry,
                 kind=kind,
@@ -858,10 +934,11 @@ class RunManager:
         gate: SpecGate | None = None,
         checks: list[str] | None = None,
         spend: RunSpend | None = None,
+        changes: dict[str, object] | None = None,
     ) -> None:
         if resume is not None:
             done = [node for node in resume.get("outputs", {})]
-            await self.emit(run.id, "run.resumed", {"completed_nodes": done})
+            await self.emit(run.id, "run.resumed", {"completed_nodes": done, **(changes or {})})
         else:
             await self._announce(run, recalled, gate, checks or [])
         try:
@@ -882,6 +959,8 @@ class RunManager:
             if outcome[0] is not RunStatus.CANCELLED:
                 # After _harvest, which skips runs that already wrote a memory.
                 await self._note_pitfalls(run)
+            if outcome[0] is not RunStatus.COMPLETED:
+                await self._mark_stopped(run.id, spend)
             await self._finish(run.id, *outcome, usage=usage)
         finally:
             self._tasks.pop(run.id, None)
@@ -998,14 +1077,18 @@ class RunManager:
                 # Left active on purpose: the next start marks it interrupted (resumable).
                 await self.emit(run.id, "run.interrupted", {"reason": "server_shutdown"})
                 raise
-            return RunStatus.CANCELLED, "run.cancelled", {}
+            return RunStatus.CANCELLED, "run.cancelled", {"error_code": "cancelled"}
         except (ProviderError, StepLimitError, VerificationError, AppError) as exc:
             message = exc.message if isinstance(exc, ProviderError | AppError) else str(exc)
-            return RunStatus.FAILED, "run.failed", {"error": message}
+            if isinstance(exc, ProviderError | AppError):
+                code = exc.code
+            else:
+                code = "step_limit" if isinstance(exc, StepLimitError) else "check_failed"
+            return RunStatus.FAILED, "run.failed", {"error": message, "error_code": code}
         except Exception:
             logger.exception("Run %s crashed", run.id)
             error = "Internal error while running the agent. See server logs."
-            return RunStatus.FAILED, "run.failed", {"error": error}
+            return RunStatus.FAILED, "run.failed", {"error": error, "error_code": "internal"}
         return RunStatus.COMPLETED, "run.completed", {"result": summary}
 
     async def _harvest(self, run: RunRecord, provider: ChatProvider, summary: str) -> Usage:
@@ -1076,7 +1159,8 @@ class RunManager:
     ) -> None:
         await self._storage.update_run_usage(run_id, usage.input_tokens, usage.output_tokens)
         await self.emit(run_id, kind, data, closes=status)
-        await self._storage.drop_checkpoint(run_id)  # only interrupted runs resume
+        if status is RunStatus.COMPLETED:  # a stopped task keeps its progress to continue
+            await self._storage.drop_checkpoint(run_id)
 
     async def _request_approval(self, run_id: str, call: ToolCall) -> Decision:
         approval = ApprovalRecord(

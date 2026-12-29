@@ -1261,6 +1261,161 @@
     ],
     "type": "object"
    },
+   "ContinuationOut": {
+    "properties": {
+     "can_continue": {
+      "type": "boolean"
+     },
+     "changed_count": {
+      "type": "integer"
+     },
+     "changed_files": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "folder_checked": {
+      "type": "boolean"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/ContinuationStep"
+      },
+      "type": "array"
+     },
+     "suggestion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "why_not": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "can_continue",
+     "why_not",
+     "error_code",
+     "error",
+     "suggestion",
+     "steps",
+     "changed_files",
+     "changed_count",
+     "folder_checked"
+    ],
+    "type": "object"
+   },
+   "ContinuationStep": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "finished",
+       "stopped",
+       "pending"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "node",
+     "name",
+     "state"
+    ],
+    "type": "object"
+   },
+   "ContinueIn": {
+    "properties": {
+     "accept_changes": {
+      "default": false,
+      "type": "boolean"
+     },
+     "instruction": {
+      "default": "",
+      "maxLength": 4000,
+      "type": "string"
+     },
+     "max_steps": {
+      "anyOf": [
+       {
+        "maximum": 200.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "permissions": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Permissions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "provider_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "scope": {
+      "default": "all",
+      "enum": [
+       "all",
+       "failing"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "DeployIn": {
     "properties": {
      "auto": {
@@ -5050,6 +5205,16 @@
        }
       ]
      },
+     "error_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "files": {
       "items": {
        "type": "string"
@@ -5119,6 +5284,16 @@
      },
      "status": {
       "$ref": "#/components/schemas/RunStatus"
+     },
+     "suggestion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "task": {
       "type": "string"
@@ -10264,6 +10439,41 @@
     }
    }
   },
+  "/api/v1/runs/{run_id}/continuation": {
+   "get": {
+    "operationId": "continuation_preview_api_v1_runs__run_id__continuation_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ContinuationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runs/{run_id}/events": {
    "get": {
     "operationId": "run_events_api_v1_runs__run_id__events_get",
@@ -10383,6 +10593,22 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ContinueIn"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

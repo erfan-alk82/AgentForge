@@ -189,8 +189,31 @@ export interface Run {
   permissions: Permissions;
   /** Workflow hand-offs as the run used them: [source node, target node]. */
   edges: [string, string][];
-  /** Interrupted by a restart with a checkpoint; POST .../resume continues it. */
+  /** Stopped with saved progress; POST .../resume continues it. */
   resumable?: boolean;
+  error_code?: string | null;
+  suggestion?: string | null;
+}
+
+export interface ContinueOptions {
+  provider_id?: string;
+  scope?: "all" | "failing";
+  max_steps?: number;
+  instruction?: string;
+  permissions?: Permissions;
+  accept_changes?: boolean;
+}
+
+export interface Continuation {
+  can_continue: boolean;
+  why_not: string | null;
+  error_code: string | null;
+  error: string | null;
+  suggestion: string | null;
+  steps: { node: string; name: string; state: "finished" | "stopped" | "pending" }[];
+  changed_files: string[];
+  changed_count: number;
+  folder_checked: boolean;
 }
 
 export interface RunAgent {

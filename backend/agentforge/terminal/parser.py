@@ -43,11 +43,22 @@ def register(commands: argparse._SubParsersAction) -> None:  # type: ignore[type
         "--reject-approvals", action="store_true", help="reject instead of asking (for CI)"
     )
 
-    runs = commands.add_parser("runs", help="list, show, cancel or continue tasks")
+    runs = commands.add_parser("runs", help="list, show, cancel, resume or continue tasks")
     actions = runs.add_subparsers(dest="action", required=True)
     add(actions, "list", "recent tasks")
     add(actions, "show", "a task's timeline").add_argument("id")
     add(actions, "cancel", "stop a task").add_argument("id")
+    resume = add(actions, "resume", "continue a failed or cancelled team task")
+    resume.add_argument("id")
+    resume.add_argument("--provider", default="", help="continue with this provider (name or id)")
+    resume.add_argument(
+        "--failing-only", action="store_true", help="only the stopped agent gets the changes"
+    )
+    resume.add_argument("--max-steps", type=int, help="new step limit")
+    resume.add_argument("--instruction", default="", help="extra instruction for the agents")
+    resume.add_argument(
+        "--accept-changes", action="store_true", help="continue although files changed"
+    )
     follow_up = add(actions, "continue", "follow up on a finished task")
     follow_up.add_argument("id")
     follow_up.add_argument("task")

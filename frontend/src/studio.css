@@ -324,6 +324,10 @@
   color: var(--ok);
 }
 
+.flow-node__stopped {
+  color: var(--danger);
+}
+
 .flow-node__edit {
   display: grid;
   place-items: center;

@@ -208,6 +208,10 @@
   color: var(--ok);
 }
 
+.agent-card[data-activity="stopped"] .agent-card__status {
+  color: var(--danger);
+}
+
 .agent-card__name {
   font-weight: 600;
 }

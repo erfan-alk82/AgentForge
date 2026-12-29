@@ -1,6 +1,6 @@
 # ADR 0013: Resume team runs after a restart
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [ADR 0049](0049-continue-stopped-tasks.md)
 - **Date:** 2026-12-13
 - **Builds on:** [ADR 0005](0005-local-first-storage.md), [ADR 0009](0009-workflow-graphs-and-delegation.md), [ADR 0012](0012-parallel-workflow-branches.md)
 - **Issue:** [#9](https://github.com/erfan-alk82/AgentForge/issues/9)

@@ -20,6 +20,7 @@ from agentforge.projects import required_role
 from agentforge.retention import TABLE_POLICY
 from agentforge.schema import DATA_TABLES
 from agentforge.storage import CLOSING_EVENTS
+from agentforge.storage_contract import INTERRUPTED
 
 
 def _call(client: TestClient, method: str, *args: Any, **kwargs: Any) -> Any:
@@ -224,6 +225,8 @@ def test_retention_keeps_running_and_resumable_runs(client: TestClient) -> None:
     _run(client, "new", age=1)
     _run(client, "busy", age=100, status="running")
     _run(client, "resumable", age=100, status="failed")
+    # Interrupted by a restart: kept until someone continues it.
+    _call(client, "update_run_status", "resumable", RunStatus.FAILED, error=INTERRUPTED)
     _call(client, "save_checkpoint_setup", "resumable", {})
     _chat(client, "stale", age=100)
     _chat(client, "fresh", age=1)

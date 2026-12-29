@@ -26,6 +26,7 @@ import { Timeline } from "../components/Timeline";
 import { navigate, routeHref } from "../hooks/useHashRoute";
 import { saveDraft } from "../lib/draft";
 import { agentStates } from "../lib/agents";
+import { ContinueDrawer } from "../components/ContinueDrawer";
 import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
@@ -48,7 +49,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCancelling, setCancelling] = useState(false);
-  const [isResuming, setResuming] = useState(false);
+  const [isContinuing, setContinuing] = useState(false);
   // Bumped to read the task again after a failed load.
   const [attempt, setAttempt] = useState(0);
   // Bumped after a resume, to follow the run's live events again.
@@ -123,9 +124,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   };
 
   const cancel = async () => {
-    // A stopped task cannot be taken up again.
     const confirmed = await confirmAction({
-      message: "Stop this task? It cannot be resumed; changes already made stay.",
+      message: "Stop this task? Changes already made stay.",
       confirmLabel: "Stop task",
       tone: "danger",
     });
@@ -141,17 +141,10 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     }
   };
 
-  const resume = async () => {
-    setResuming(true);
-    setActionError(null);
-    try {
-      setRun(await api.resumeRun(run.id));
-      setStream((n) => n + 1);
-    } catch (err) {
-      setActionError(errorMessage(err));
-    } finally {
-      setResuming(false);
-    }
+  const continued = (next: Run) => {
+    setContinuing(false);
+    setRun(next);
+    setStream((n) => n + 1);
   };
 
   return (
@@ -173,11 +166,10 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             <button
               type="button"
               className="btn btn--primary"
-              onClick={resume}
-              disabled={isResuming}
+              onClick={() => setContinuing(true)}
               aria-describedby="resume-note"
             >
-              <Play size={14} aria-hidden /> {isResuming ? "Resuming…" : "Resume"}
+              <Play size={14} aria-hidden /> Continue
             </button>
           ) : (
             <button type="button" className="btn" onClick={runAgain}>
@@ -200,9 +192,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           <p className="notice" id="resume-note">
             <Play size={16} aria-hidden />
             <span>
-              A restart stopped this task. <strong>Resume</strong> picks it up after the last finished
-              step; the agent that was working starts its turn again, and any approval it was
-              waiting for is asked again.
+              {run.suggestion ?? "This task stopped."} <strong>Continue</strong> picks it up after
+              the last finished step, with another model if you like.
             </span>
           </p>
         )}
@@ -321,6 +312,9 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
       {!isActive && <ContinueBox run={run} onStarted={onStatusChange} />}
       </div>
       </div>
+      {isContinuing && (
+        <ContinueDrawer run={run} onClose={() => setContinuing(false)} onContinued={continued} />
+      )}
     </div>
   );
 }

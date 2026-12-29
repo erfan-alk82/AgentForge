@@ -1,6 +1,6 @@
 import type { RunAgent, RunEvent } from "../api/types";
 
-export type AgentActivity = "waiting" | "working" | "done";
+export type AgentActivity = "waiting" | "working" | "done" | "stopped";
 
 export interface AgentState extends RunAgent {
   activity: AgentActivity;
@@ -43,7 +43,7 @@ export function agentStates(
       state.turns += 1;
       state.currentTitle = typeof data.title === "string" ? data.title : null;
     } else if (type === "agent.finished") {
-      state.activity = "done";
+      state.activity = data.failed ? "stopped" : "done";
       state.currentTitle = null;
       state.inputTokens += Number(data.input_tokens) || 0;
       state.outputTokens += Number(data.output_tokens) || 0;
@@ -57,7 +57,8 @@ export function agentStates(
   }
   if (!isRunActive) {
     for (const state of states.values()) {
-      if (state.activity === "working") state.activity = "done";
+      // Still working when the run ended: it was interrupted, not finished.
+      if (state.activity === "working") state.activity = "stopped";
     }
   }
   return [...states.values()];

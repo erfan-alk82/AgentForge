@@ -93,6 +93,8 @@ import type {
   PackageExportInput,
   EvalCase,
   PackageInstallOptions,
+  Continuation,
+  ContinueOptions,
 } from "./types";
 
 export const NETWORK_ERROR_MESSAGE = "Cannot reach the AgentForge backend. Is it running?";
@@ -274,7 +276,9 @@ export const api = {
   listWorkers: () => request<Worker[]>("/api/v1/workers"),
   createRun: (input: RunInput) => request<Run>("/api/v1/runs", json("POST", input)),
   cancelRun: (id: string) => request<Run>(`/api/v1/runs/${id}/cancel`, json("POST")),
-  resumeRun: (id: string) => request<Run>(`/api/v1/runs/${id}/resume`, json("POST")),
+  continuation: (id: string) => request<Continuation>(`/api/v1/runs/${id}/continuation`),
+  resumeRun: (id: string, options: ContinueOptions = {}) =>
+    request<Run>(`/api/v1/runs/${id}/resume`, json("POST", options)),
   runEventsUrl: (id: string) => `/api/v1/runs/${id}/events`,
 
   listWorkspaces: () => request<Workspace[]>("/api/v1/workspaces"),

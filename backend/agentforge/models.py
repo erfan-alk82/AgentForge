@@ -131,6 +131,8 @@ class RunRecord(BaseModel):
     status: RunStatus
     result: str | None = None
     error: str | None = None
+    # Stable reason a run stopped, e.g. "provider_quota" or "step_limit".
+    error_code: str | None = None
     created_at: datetime
     updated_at: datetime
     input_tokens: int = 0

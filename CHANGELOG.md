@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- A failed or cancelled team task can continue after its last finished step, with another model, a higher step limit or an extra instruction; runs now say why they stopped (#198, ADR 0049).
 - Packages show what an update changes and never overwrite your edits without asking; import only some agents or workflows, pick models, go back a version, look for updates, edit and run an agent's tests, and duplicate agents and workflows (#197).
 - Export a single agent or a workflow with its agents and skills, from where you see it or with `agentforge packages export`. A dialog shows what is inside, what does not travel and what looks private (#196).
 

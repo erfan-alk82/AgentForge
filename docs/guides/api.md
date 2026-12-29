@@ -68,7 +68,10 @@ Errors have one shape:
 3. Follow it with `GET /api/v1/runs/{run_id}/events` (Server-Sent Events), or poll
    `GET /api/v1/runs/{run_id}` and `GET /api/v1/runs/{run_id}/events.json`.
 4. `POST /api/v1/runs/{run_id}/cancel` stops it. `POST /api/v1/runs/{run_id}/resume`
-   continues a team run that a restart interrupted.
+   continues a failed, cancelled or interrupted team run after its last finished step; an
+   optional body changes the model, step limit, permissions or adds an instruction.
+   `GET /api/v1/runs/{run_id}/continuation` shows what it would keep and repeat. A run that
+   stopped has a stable `error_code` and a `suggestion`.
 
 ### Decide approvals
 
