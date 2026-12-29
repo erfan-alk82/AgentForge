@@ -67,4 +67,13 @@ describe("agentStates", () => {
     expect([api.activity, api.inputTokens]).toEqual(["done", 5]);
     expect([docs.activity, docs.currentTitle]).toEqual(["working", "Docs"]);
   });
+
+  it("does not call a failed agent done", () => {
+    const roster = [{ role: "planner" }] as unknown as Parameters<typeof agentStates>[0];
+    const events = [
+      ev("agent.started", { agent: "planner" }),
+      ev("agent.finished", { agent: "planner", failed: true }),
+    ];
+    expect(agentStates(roster, events, false)[0].activity).toBe("stopped");
+  });
 });

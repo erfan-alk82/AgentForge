@@ -55,12 +55,14 @@ from agentforge.models import (
     ImportBundle,
     McpServerRecord,
     MemberRecord,
+    Permissions,
     ProjectEvent,
     ProjectRecord,
     ProviderRecord,
     ProviderUsage,
     PruneCounts,
     RoutingRecord,
+    RunAgent,
     RunEvent,
     RunRecord,
     RunStatus,
@@ -810,8 +812,8 @@ class SqlStorage:
         now = utcnow().isoformat()
         rows = await self._run("SELECT id FROM runs WHERE status IN (?, ?)", ACTIVE_STATUSES)
         await self._run(
-            "UPDATE runs SET status=?, error=?, updated_at=? WHERE status IN (?, ?)",
-            (RunStatus.FAILED.value, INTERRUPTED, now, *ACTIVE_STATUSES),
+            "UPDATE runs SET status=?, error=?, error_code=?, updated_at=? WHERE status IN (?, ?)",
+            (RunStatus.FAILED.value, INTERRUPTED, "interrupted", now, *ACTIVE_STATUSES),
         )
         await self._run(
             "UPDATE approvals SET status=?, decided_at=? WHERE status=?",
@@ -819,12 +821,25 @@ class SqlStorage:
         )
         return [row["id"] for row in rows]
 
-    async def reopen_run(self, run_id: str) -> None:
-        """Set an interrupted run running again (resume)."""
-        await self._run(
-            "UPDATE runs SET status=?, error=NULL, updated_at=? WHERE id=?",
-            (RunStatus.RUNNING.value, utcnow().isoformat(), run_id),
+    async def reopen_run(
+        self, run_id: str, agents: list[RunAgent], permissions: Permissions
+    ) -> bool:
+        """Set a stopped run running again. False if it is not stopped (any more)."""
+        result = await asyncio.to_thread(
+            self._db.execute,
+            "UPDATE runs SET status=?, error=NULL, error_code=NULL, agents=?, permissions=?,"
+            " updated_at=? WHERE id=? AND status IN (?, ?)",
+            (
+                RunStatus.RUNNING.value,
+                json.dumps([agent.model_dump() for agent in agents]),
+                permissions.model_dump_json(),
+                utcnow().isoformat(),
+                run_id,
+                RunStatus.FAILED.value,
+                RunStatus.CANCELLED.value,
+            ),
         )
+        return result.rowcount == 1
 
     # -- checkpoints ---------------------------------------------------------
 
@@ -891,11 +906,13 @@ class SqlStorage:
                         if closes is not None:
                             tx.execute(
                                 "UPDATE runs SET status=?, result=COALESCE(?, result),"
-                                " error=COALESCE(?, error), updated_at=? WHERE id=?",
+                                " error=COALESCE(?, error), error_code=COALESCE(?, error_code),"
+                                " updated_at=? WHERE id=?",
                                 (
                                     closes.value,
                                     data.get("result"),
                                     data.get("error"),
+                                    data.get("error_code"),
                                     created,
                                     run_id,
                                 ),
@@ -1595,6 +1612,7 @@ def _run_values(run: RunRecord) -> dict[str, Any]:
         "status": run.status.value,
         "result": run.result,
         "error": run.error,
+        "error_code": run.error_code,
         "created_at": run.created_at.isoformat(),
         "updated_at": run.updated_at.isoformat(),
         "input_tokens": run.input_tokens,
@@ -1708,8 +1726,15 @@ def _prune_runs(
             (project_id,),
         ).rows
     }
-    # Running or resumable, and whatever those still read as context.
-    held = {row["run_id"] for row in tx.execute("SELECT run_id FROM run_checkpoints").rows}
+    # Running or interrupted by a restart, and whatever those still read as context. A task
+    # that failed or was cancelled expires like any other, with its saved progress.
+    held = {
+        row["id"]
+        for row in tx.execute(
+            "SELECT r.id FROM runs r JOIN run_checkpoints c ON c.run_id = r.id WHERE r.error=?",
+            (INTERRUPTED,),
+        ).rows
+    }
     held |= {run_id for run_id, row in runs.items() if row["status"] in ACTIVE_STATUSES}
     queue = [run_id for run_id in held if run_id in runs]
     while queue:

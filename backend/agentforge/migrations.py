@@ -60,6 +60,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(22, "team memory", schema.baseline),
     Migration(23, "merge policy", schema.baseline),
     Migration(24, "deployments", schema.baseline),
+    Migration(25, "run error code", schema.add_missing_columns),
 )
 LATEST_VERSION = MIGRATIONS[-1].version
 

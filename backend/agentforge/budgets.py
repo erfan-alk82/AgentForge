@@ -92,6 +92,13 @@ class RunSpend:
     def __init__(self) -> None:
         self._by_provider: dict[str, ProviderUsage] = {}
 
+    def dump(self) -> dict[str, dict[str, float]]:
+        return {key: used.model_dump() for key, used in self._by_provider.items()}
+
+    def load(self, saved: dict[str, dict[str, float]]) -> None:
+        """Carry on counting against per-task budgets when a task continues."""
+        self._by_provider = {k: ProviderUsage.model_validate(v) for k, v in saved.items()}
+
     def of(self, provider_id: str) -> ProviderUsage:
         return self._by_provider.get(provider_id, ProviderUsage())
 

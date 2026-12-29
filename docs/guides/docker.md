@@ -17,7 +17,7 @@ Stop with `docker compose down`. Your providers, runs and settings live in the
 `agentforge-data` volume and survive restarts and rebuilds.
 `docker compose down -v` deletes them.
 
-Team tasks that were running when the stack stopped show **Resume** on their page and
+Team tasks that were running when the stack stopped show **Continue** on their page and
 continue after their last finished step.
 
 ## What runs

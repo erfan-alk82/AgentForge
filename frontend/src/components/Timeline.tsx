@@ -77,7 +77,8 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           icon={Play}
           label={
             <>
-              <strong>Resumed</strong> after a restart
+              <strong>Continued</strong> after it stopped
+              {entry.model && ` · now on ${entry.model}`}
               {entry.kept > 0 && ` · kept ${entry.kept} finished ${entry.kept === 1 ? "agent" : "agents"}`}
             </>
           }

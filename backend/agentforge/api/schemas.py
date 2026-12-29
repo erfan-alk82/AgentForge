@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from agentforge.agent import continuation
 from agentforge.agents_service import AgentInput
 from agentforge.approval_inbox import MAX_BATCH, InboxItem
 from agentforge.identity import current_project, may_change_owned, session_user
@@ -281,14 +282,21 @@ class RunOut(BaseModel):
     edges: list[list[str]]
     resumable: bool = Field(
         default=False,
-        description="Interrupted by a restart, with a checkpoint: POST .../resume continues it.",
+        description="Stopped with saved progress: POST .../resume continues it.",
     )
+    error_code: str | None = Field(default=None, description="Why it stopped, as a stable code.")
+    suggestion: str | None = Field(default=None, description="What to do about it.")
 
     @classmethod
     def from_record(cls, record: RunRecord, checkpointed: bool = False) -> RunOut:
-        # Finished runs drop their checkpoint, so a failed run with one was interrupted.
-        resumable = checkpointed and record.status is RunStatus.FAILED
-        return cls(**record.model_dump(), resumable=resumable)
+        # Completed runs drop their checkpoint, so a stopped run with one can continue.
+        stopped = record.status in (RunStatus.FAILED, RunStatus.CANCELLED)
+        team = record.mode is RunMode.TEAM and record.runner_id is None
+        return cls(
+            **record.model_dump(),
+            resumable=checkpointed and stopped and team,
+            suggestion=continuation.suggestion(record.error_code),
+        )
 
 
 class RunEventOut(BaseModel):
@@ -508,3 +516,36 @@ class GitHubStatus(BaseModel):
     connected: bool
     login: str | None
     token_hint: str | None
+
+
+class ContinueIn(BaseModel):
+    """What to change when continuing a stopped task. All optional."""
+
+    provider_id: str | None = None
+    scope: Literal["all", "failing"] = Field(
+        default="all", description="Which agents get the new model or step limit."
+    )
+    max_steps: int | None = Field(default=None, ge=1, le=200)
+    instruction: str = Field(default="", max_length=4000)
+    permissions: Permissions | None = None
+    accept_changes: bool = Field(
+        default=False, description="Continue although files changed since the task stopped."
+    )
+
+
+class ContinuationStep(BaseModel):
+    node: str
+    name: str
+    state: Literal["finished", "stopped", "pending"]
+
+
+class ContinuationOut(BaseModel):
+    can_continue: bool
+    why_not: str | None
+    error_code: str | None
+    error: str | None
+    suggestion: str | None
+    steps: list[ContinuationStep]
+    changed_files: list[str]
+    changed_count: int
+    folder_checked: bool = Field(description="False when changes since the stop can't be told.")

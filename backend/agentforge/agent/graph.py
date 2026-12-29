@@ -568,8 +568,11 @@ class GraphWorkflow:
             on_check=member.on_check,
             guard=member.guard,
         )
+        finished = False
         try:
-            return await loop.run(brief)
+            output = await loop.run(brief)
+            finished = True
+            return output
         finally:
             used = self._meter.total
             await self._emit(
@@ -579,5 +582,6 @@ class GraphWorkflow:
                     "title": title,
                     "input_tokens": used.input_tokens - before.input_tokens,
                     "output_tokens": used.output_tokens - before.output_tokens,
+                    **({} if finished else {"failed": True}),
                 },
             )

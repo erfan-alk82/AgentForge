@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
 from agentforge import __version__, product_owner
-from agentforge.agent import process_tree
+from agentforge.agent import continuation, process_tree
+from agentforge.agent.continuation import Overrides
 from agentforge.agent.permissions import strictest
 from agentforge.agent.tools import TOOLS
 from agentforge.agent.workers import NATIVE, SPECS, WorkerSpec, installed
@@ -24,6 +25,9 @@ from agentforge.api.schemas import (
     BatchDecision,
     BatchResultOut,
     ConnectionTestOut,
+    ContinuationOut,
+    ContinuationStep,
+    ContinueIn,
     DirectoryEntryOut,
     DirectoryListingOut,
     GitHubConnect,
@@ -277,18 +281,86 @@ async def get_run(run_id: str, services: ServicesDep) -> RunOut:
     return RunOut.from_record(run, await services.storage.get_checkpoint(run_id) is not None)
 
 
-@router.post("/api/v1/runs/{run_id}/resume", response_model=RunOut)
-async def resume_run(run_id: str, services: ServicesDep) -> RunOut:
-    """Continue a team task interrupted by a restart from its last finished step."""
+@router.get("/api/v1/runs/{run_id}/continuation", response_model=ContinuationOut)
+async def continuation_preview(run_id: str, services: ServicesDep) -> ContinuationOut:
+    """What continuing would do: what is kept, what runs again, and what changed."""
     run = await services.runs.get(run_id)
+    blocked = await services.runs.why_not_resumable(run)
     saved = await services.storage.get_checkpoint(run_id)
-    if saved is None:
-        raise ConflictError("run_not_resumable", "Only interrupted team tasks can resume.")
-    setup, _ = saved
-    lineup = await services.agents.restore(
-        run.agents, run.edges, bool(setup.get("delegation", False))
+    finished = set((saved[1].get("outputs") or {}) if saved else {})
+    events = await services.storage.list_events(run_id)
+    stopped = set(continuation.unfinished_nodes(events, finished))
+    changed = await services.runs.changed_since_stop(run) if blocked is None else None
+    steps = []
+    for agent in run.agents:
+        node = agent.node_id or str(agent.role)
+        state: Literal["finished", "stopped", "pending"] = (
+            "finished" if node in finished else "stopped" if node in stopped else "pending"
+        )
+        steps.append(ContinuationStep(node=node, name=agent.name, state=state))
+    return ContinuationOut(
+        can_continue=blocked is None,
+        why_not=blocked[1] if blocked else None,
+        error_code=run.error_code,
+        error=run.error,
+        suggestion=continuation.suggestion(run.error_code),
+        steps=steps,
+        changed_files=(changed or [])[: continuation.MAX_CHANGED_SHOWN],
+        changed_count=len(changed or []),
+        folder_checked=changed is not None,
     )
-    return RunOut.from_record(await services.runs.resume(run_id, product_owner.restrict(lineup)))
+
+
+@router.post("/api/v1/runs/{run_id}/resume", response_model=RunOut)
+async def resume_run(run_id: str, services: ServicesDep, body: ContinueIn | None = None) -> RunOut:
+    """Continue a stopped team task after its last finished step, optionally with changes."""
+    body = body or ContinueIn()
+    run = await services.runs.get(run_id)
+    if blocked := await services.runs.why_not_resumable(run):
+        raise ConflictError(*blocked)
+    saved = await services.storage.get_checkpoint(run_id)
+    assert saved is not None  # why_not_resumable checked it
+    setup, state = saved
+    nodes: frozenset[str] | None = None
+    if body.scope == "failing":
+        events = await services.storage.list_events(run_id)
+        nodes = frozenset(continuation.unfinished_nodes(events, state.get("outputs") or {}))
+    agents = run.agents
+    changes: dict[str, object] = {}
+    if body.provider_id:
+        provider = await services.providers.get(body.provider_id)
+        update = {
+            "provider_id": provider.id,
+            "provider_name": provider.name,
+            "model": provider.model,
+            "selection": "",
+            "tier": "default",
+        }
+        agents = [
+            agent.model_copy(update=update) if nodes is None or agent.node_id in nodes else agent
+            for agent in agents
+        ]
+        changes.update(provider_name=provider.name, model=provider.model)
+    if body.max_steps:
+        changes["max_steps"] = body.max_steps
+    instruction = body.instruction.strip()
+    if instruction:
+        changes["instruction"] = instruction
+    lineup = await services.agents.restore(agents, run.edges, bool(setup.get("delegation", False)))
+    permissions = None
+    if body.permissions is not None:
+        permissions = await _run_permissions(services, body.permissions)
+    overrides = Overrides(
+        provider_id=body.provider_id if nodes is None else None,
+        nodes=nodes,
+        max_steps=body.max_steps,
+        instruction=instruction,
+        permissions=permissions,
+        accept_changes=body.accept_changes,
+        changes=changes,
+    )
+    resumed = await services.runs.resume(run_id, product_owner.restrict(lineup), overrides)
+    return RunOut.from_record(resumed)
 
 
 @router.post("/api/v1/runs/{run_id}/cancel", response_model=RunOut)

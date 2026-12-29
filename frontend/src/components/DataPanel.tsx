@@ -220,7 +220,7 @@ function RetentionSection() {
           Retention
         </h3>
         <p className="field__hint">
-          Leave a field empty to keep that history forever. Running tasks, tasks that can resume and
+          Leave a field empty to keep that history forever. Running tasks, tasks a restart interrupted and
           tasks the tracker points at are never deleted, and neither is the audit log. Backups made
           earlier still hold what was deleted.
         </p>
