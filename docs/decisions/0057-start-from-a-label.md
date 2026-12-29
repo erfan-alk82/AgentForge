@@ -10,7 +10,9 @@
   that person's rights until they lose the role.
 - **Polling every two minutes**, so nothing needs to reach the installation.
 - **The label counts only from a person with write access**, looked up when the task starts.
-- **The started task asks before it changes anything**, whatever the project's permissions say.
+- **The started task asks before it changes anything**, whatever the project's permissions, command
+  rules, MCP tool modes or repository rules say. The mark is stored with the task, so it holds after
+  continuing it and in every task that follows up on it.
   The issue text is untrusted, as in ADR 0053.
 - **Each label event is written down before the task starts**, so it runs at most once, also
   after a restart. A daily limit per repository, and one task at a time.

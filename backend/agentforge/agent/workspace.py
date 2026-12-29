@@ -65,6 +65,7 @@ class Workspace:
         scanner: Scanner | None = None,
         github: Any = None,
         repos: Any = None,
+        always_ask: bool = False,
     ) -> None:
         self.root = root.resolve()
         self._max_output_chars = max_output_chars
@@ -75,6 +76,8 @@ class Workspace:
         self.github = github
         # The project's connected repositories (repos.Repositories), if any.
         self.repos = repos
+        # A task nobody started by hand (#207): every changing action waits for a person.
+        self.always_ask = always_ask
 
     @property
     def command_timeout_s(self) -> float:

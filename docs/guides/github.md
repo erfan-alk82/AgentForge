@@ -70,4 +70,5 @@ be switched off. When a token expires or is withdrawn, disconnect and connect ag
 In **Integrations**, under Repositories, **Start from label** turns it on for one repository (link
 a folder first). Every two minutes AgentForge looks for open issues with the label. A task starts
 only when someone who can write to the repository set it, at most the chosen number a day and one
-at a time. It runs as you and asks before it changes anything.
+at a time. It runs as you and asks before every change, even where the repository or the project would allow
+it without asking. So does every task that continues it.

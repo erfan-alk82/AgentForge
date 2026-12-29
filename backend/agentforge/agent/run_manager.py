@@ -176,6 +176,7 @@ class RunManager:
         external: WorkerSpec | None = None,
         pause: bool = True,
         private_source: bool = False,
+        always_ask: bool = False,
     ) -> RunRecord:
         """Start a run in `root` (already validated) with the resolved agents.
 
@@ -204,7 +205,9 @@ class RunManager:
             self._storage,
             [parent_run_id, *(context_run_ids or [])],
             private=private_source,
+            always_ask=always_ask,
         )
+        crew = replace(crew, always_ask=marks.always_ask)
         if marks.private and crew.connected_repos is not None:
             crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if spec is not None:
@@ -331,6 +334,7 @@ class RunManager:
         )
         crew = await self._with_checks(crew, None)
         marks = await run_marks.of(self._storage, run.id)
+        crew = replace(crew, always_ask=marks.always_ask)
         if marks.private and crew.connected_repos is not None:
             crew = replace(crew, connected_repos=crew.connected_repos.for_private_source())
         if over.max_steps is not None:
@@ -560,6 +564,7 @@ class RunManager:
             scanner=self.scanner,
             github=github,
             repos=crew.connected_repos,
+            always_ask=crew.always_ask,
         )
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
@@ -1308,6 +1313,7 @@ class _Crew:
     spend: RunSpend
     telemetry: RunTelemetry
     connected_repos: repos.Repositories | None = None
+    always_ask: bool = False
 
 
 def _must_stay_local(assignment: Assignment) -> bool:

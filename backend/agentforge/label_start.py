@@ -205,7 +205,7 @@ class LabelStarter:
             workspace=link.workspace,
             permissions=Permissions(),  # nobody is watching: ask before anything changes
         )
-        return (await start_run(body, self._services)).id
+        return (await start_run(body, self._services, always_ask=True)).id
 
     async def _keep(self, project_id: str, repo: str, seen: _Seen) -> None:
         key = _key(SEEN_KEY, project_id)

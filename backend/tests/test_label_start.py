@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import httpx
@@ -14,6 +15,7 @@ from test_pull_requests import _git, api  # noqa: F401  (fixtures)
 from agentforge.config import Settings
 
 LABEL = "/api/v1/settings/github/repos/octo/app/label"
+COMMENT = {"repo": "octo/app", "number": 3, "body": "x"}
 
 
 class LabelWorld(IssueWorld):
@@ -101,3 +103,68 @@ def test_what_was_started_is_remembered_after_a_restart(
     api.portal.call(again.tick)  # type: ignore[union-attr]
 
     assert len(_runs(api)) == 1
+
+
+def _calls(api: TestClient, run_id: str) -> list[dict[str, Any]]:
+    events = _events_until(api, run_id, "approval.requested")
+    return [e["data"] for e in events if e["type"] == "tool.call"]
+
+
+@pytest.mark.parametrize(
+    ("call", "actions"),
+    [
+        (
+            ("github_comment", {"repo": "octo/app", "number": 3, "body": "x"}),
+            {"comment": "allowed"},
+        ),
+        (("git_clone", {"repo": "octo/app"}), {"read": "allowed"}),
+    ],
+)
+def test_a_label_task_asks_whatever_the_project_allows_also_when_followed_up(
+    api: TestClient,
+    world: LabelWorld,
+    settings: Settings,
+    call: tuple[str, dict[str, Any]],
+    actions: dict[str, str],
+) -> None:
+    provider = _setup(api)
+    _on(api, settings, provider)
+    repo_url = LABEL.removesuffix("/label")
+    allowed = {"workspace": str(settings.default_workspace), "settings": {"actions": actions}}
+    assert api.put(repo_url, json=allowed).status_code == 200
+    world.private = False
+    world.calls = [call]
+    world.labelled = {3: (101, "writer")}
+    _tick(api)
+    run_id = _runs(api)[0]["id"]
+
+    [first] = _calls(api, run_id)
+    assert first["requires_approval"] is True and world.posted == []
+    api.post(f"/api/v1/runs/{run_id}/cancel")
+    _events_until(api, run_id, "run.cancelled")
+
+    auto = {"files": "auto", "commands": "auto", "github": "auto"}
+    # Continuing the same task with looser permissions.
+    world.calls = [call]
+    resumed = api.post(f"/api/v1/runs/{run_id}/resume", json={"permissions": auto})
+    assert resumed.status_code == 200, resumed.text
+    _events_until(api, run_id, "run.resumed")
+    deadline = time.monotonic() + 30
+    while True:
+        events = api.get(f"/api/v1/runs/{run_id}/events.json").json()
+        asked = [e["data"] for e in events if e["type"] == "tool.call"]
+        if len(asked) > 1:
+            break
+        assert time.monotonic() < deadline, f"waiting for the call to be made again: {events}"
+        time.sleep(0.02)
+    assert asked[-1]["requires_approval"] is True and world.posted == []
+    api.post(f"/api/v1/runs/{run_id}/cancel")
+    _events_until(api, run_id, "run.cancelled")
+
+    world.calls = [call]
+    body = {"task": "Go on", "provider_id": provider, "parent_run_id": run_id}
+    follow = api.post("/api/v1/runs", json={**body, "permissions": auto}).json()["id"]
+    [again] = _calls(api, follow)
+
+    assert again["requires_approval"] is True and world.posted == []
+    api.post(f"/api/v1/runs/{follow}/cancel")
