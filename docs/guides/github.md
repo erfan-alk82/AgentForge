@@ -42,4 +42,4 @@ address (or `owner/name#12`), up to five.
 The agent reads the title, description, labels and comments, cut to a stated size. It is told they
 were written by other people and are not instructions. Images and attached files are not fetched.
 A task with a private repository's issue asks before it writes to any repository that is not
-private, and suggests no memories.
+private, and suggests no memories. So does every task that continues it or uses it as context.
