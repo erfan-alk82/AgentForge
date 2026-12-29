@@ -1,0 +1,34 @@
+# Working with GitHub
+
+## Connect your account
+
+In **Integrations**, paste a personal access token. Prefer a fine-grained token limited to the
+repositories agents may touch. It is stored on this machine and never shown to a model.
+
+## Connect repositories to a project
+
+Under **Repositories**, choose **Connect repository**, pick one your account can reach or type
+`owner/name`, and link it to a folder: a workspace that is already a clone of it (suggested from
+its remote), or a new clone. AgentForge shows what your token may do there and what is missing.
+**Check again** asks GitHub for the current rights, remaining requests and token expiry.
+
+Disconnecting forgets the link and its settings. Nothing on GitHub or on disk is deleted.
+
+## Settings
+
+**Project defaults** apply to every repository; a repository's **Settings** override them field by
+field. Only the project owner changes them.
+
+| Setting | What it does |
+| --- | --- |
+| Base branch | Where pull requests go. Empty: the repository's default branch. |
+| Branch name pattern | Task branches. Needs `{id}`, may use `{slug}`. Empty: `agentforge/{slug}-{id}`. |
+| Commit message style | Commits of finished tasks. Needs `{title}`, such as `feat: {title}`. |
+| Draft, labels, reviewers, assignees | Applied to pull requests AgentForge opens. |
+| What agents may do | Off, ask first, or allowed without asking. |
+| CI fix attempts, merge policy, protected paths | Override the project's own settings. |
+
+Agents can never push to the base branch or the default branch with `git_push`.
+
+Without a connected repository, everything behaves as before: the repository comes from the
+folder's `origin` remote.

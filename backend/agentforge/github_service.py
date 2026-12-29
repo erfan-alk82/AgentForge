@@ -68,6 +68,14 @@ class GitHubClient:
         }
 
     async def request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = await self._send(method, path, **kwargs)
+        return response.json() if response.content else None
+
+    async def get_with_headers(self, path: str) -> tuple[Any, httpx.Headers]:
+        response = await self._send("GET", path)
+        return response.json(), response.headers
+
+    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         headers = self._headers()
         try:
             response = await self.http.request(
@@ -81,7 +89,7 @@ class GitHubClient:
             raise GitHubError(f"Could not reach GitHub ({type(exc).__name__}).") from exc
         if response.status_code >= 400:
             raise self._failure(response)
-        return response.json() if response.content else None
+        return response
 
     async def tail(self, path: str, limit: int) -> str:
         """The last `limit` bytes of a text download, such as a job log.

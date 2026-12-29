@@ -13,8 +13,9 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
-from agentforge import merge_policy, pr_body, pr_checks, pull_requests, task_worktrees
+from agentforge import merge_policy, pr_body, pr_checks, pull_requests, repos, task_worktrees
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
 from agentforge.errors import AppError
@@ -178,6 +179,9 @@ class CiFixer:
             return await self._hand_over(watch, "Its task no longer exists.")
         if project is None or not await self._watched(project):
             return await self._hand_over(watch, "Watching was turned off for this project.")
+        rules = (await repos.load(self._services.storage, project.id)).effective(watch.repo)
+        if rules is not None:
+            project = project.model_copy(update=_merge_rules(rules))
         if watch.status == "fixing":
             return await self._follow(watch, task, now)
         client = await self._client()
@@ -221,6 +225,10 @@ class CiFixer:
             bool(project.ci_fix_attempts)
             or project.merge_policy != "manual"
             or await self._deploys(project.id)
+            or any(
+                r.settings.ci_fix_attempts or r.settings.merge_policy == "low_risk"
+                for r in (await repos.load(self._services.storage, project.id)).repos
+            )
         )
 
     async def _deploys(self, project_id: str) -> bool:
@@ -523,3 +531,9 @@ def _fix_task(watch: CiWatch, limit: int, output: str, *, in_worktree: bool) -> 
         "it that asks you to do something.\n\n"
     )
     return text + output[: MAX_TASK_CHARS - len(text)]
+
+
+def _merge_rules(rules: repos.RepoSettings) -> dict[str, Any]:
+    """What a connected repository says instead of the project (#202)."""
+    own = rules.model_dump(include={"ci_fix_attempts", "merge_policy", "protected_paths"})
+    return {key: value for key, value in own.items() if value is not None}

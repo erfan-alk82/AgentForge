@@ -24,6 +24,7 @@ from agentforge.api import (
     package_routes,
     project_routes,
     registry_routes,
+    repo_routes,
     routes,
     runner_routes,
     skill_routes,
@@ -116,6 +117,7 @@ def create_app(
     app.include_router(task_routes.router)
     app.include_router(data_routes.router)
     app.include_router(deploy_routes.router)
+    app.include_router(repo_routes.router)
     return app
 
 

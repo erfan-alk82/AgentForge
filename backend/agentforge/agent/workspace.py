@@ -64,6 +64,7 @@ class Workspace:
         search_engine: SearchEngine | None = None,
         scanner: Scanner | None = None,
         github: Any = None,
+        repos: Any = None,
     ) -> None:
         self.root = root.resolve()
         self._max_output_chars = max_output_chars
@@ -72,6 +73,8 @@ class Workspace:
         self._scanner: Scanner = scanner or PythonScanner()
         # Integration clients used by integration tools (e.g. GitHubClient); None if absent.
         self.github = github
+        # The project's connected repositories (repos.Repositories), if any.
+        self.repos = repos
 
     @property
     def command_timeout_s(self) -> float:

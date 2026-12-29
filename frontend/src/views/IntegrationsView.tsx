@@ -5,6 +5,7 @@ import { PasswordInput } from "../components/ui/PasswordInput";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { McpServers } from "../components/McpServers";
+import { Repositories } from "../components/Repositories";
 import { useResource } from "../hooks/useResource";
 
 const TOKEN_URL = "https://github.com/settings/personal-access-tokens/new";
@@ -149,6 +150,8 @@ export function IntegrationsView() {
           </div>
         )}
       </section>
+
+      {github?.connected && <Repositories />}
 
       <McpServers />
     </div>

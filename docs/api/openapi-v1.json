@@ -467,6 +467,21 @@
     ],
     "type": "object"
    },
+   "AvailableRepo": {
+    "properties": {
+     "private": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "private"
+    ],
+    "type": "object"
+   },
    "BackupSchedule": {
     "additionalProperties": false,
     "properties": {
@@ -1226,6 +1241,84 @@
     "required": [
      "effect",
      "pattern"
+    ],
+    "type": "object"
+   },
+   "ConnectIn": {
+    "properties": {
+     "repo": {
+      "maxLength": 140,
+      "minLength": 3,
+      "type": "string"
+     },
+     "workspace": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "repo"
+    ],
+    "type": "object"
+   },
+   "ConnectedRepo": {
+    "properties": {
+     "default_branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "health": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Health"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repo": {
+      "type": "string"
+     },
+     "rights": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Rights"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "settings": {
+      "$ref": "#/components/schemas/RepoSettings"
+     },
+     "workspace": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "repo"
     ],
     "type": "object"
    },
@@ -2235,6 +2328,48 @@
       "type": "array"
      }
     },
+    "type": "object"
+   },
+   "Health": {
+    "properties": {
+     "checked_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rate_remaining": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "token_expires": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "checked_at"
+    ],
     "type": "object"
    },
    "HealthResponse": {
@@ -4841,6 +4976,197 @@
     ],
     "type": "object"
    },
+   "RepoIn": {
+    "properties": {
+     "settings": {
+      "$ref": "#/components/schemas/RepoSettings"
+     },
+     "workspace": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "RepoSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "actions": {
+      "additionalProperties": {
+       "enum": [
+        "off",
+        "ask",
+        "allowed"
+       ],
+       "type": "string"
+      },
+      "propertyNames": {
+       "enum": [
+        "read",
+        "comment",
+        "open_issues",
+        "push",
+        "open_prs"
+       ]
+      },
+      "type": "object"
+     },
+     "assignees": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "base_branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "branch_pattern": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ci_fix_attempts": {
+      "anyOf": [
+       {
+        "maximum": 5.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "commit_style": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "merge_policy": {
+      "anyOf": [
+       {
+        "enum": [
+         "manual",
+         "low_risk"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "pr_draft": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "protected_paths": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reviewers": {
+      "anyOf": [
+       {
+        "items": {
+         "maxLength": 100,
+         "minLength": 1,
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Repositories": {
+    "properties": {
+     "defaults": {
+      "$ref": "#/components/schemas/RepoSettings"
+     },
+     "repos": {
+      "items": {
+       "$ref": "#/components/schemas/ConnectedRepo"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
    "ResultIn": {
     "properties": {
      "ok": {
@@ -4903,6 +5229,37 @@
       ]
      }
     },
+    "type": "object"
+   },
+   "Rights": {
+    "properties": {
+     "private": {
+      "type": "boolean"
+     },
+     "push": {
+      "type": "boolean"
+     },
+     "read_checks": {
+      "type": "boolean"
+     },
+     "read_code": {
+      "type": "boolean"
+     },
+     "read_issues": {
+      "type": "boolean"
+     },
+     "read_pulls": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "private",
+     "read_code",
+     "push",
+     "read_issues",
+     "read_pulls",
+     "read_checks"
+    ],
     "type": "object"
    },
    "RollbackIn": {
@@ -10695,6 +11052,311 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/available": {
+   "get": {
+    "operationId": "available_repositories_api_v1_settings_github_available_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 140,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AvailableRepo"
+         },
+         "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/defaults": {
+   "put": {
+    "operationId": "set_repository_defaults_api_v1_settings_github_defaults_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RepoSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/repos": {
+   "get": {
+    "operationId": "list_repositories_api_v1_settings_github_repos_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "connect_repository_api_v1_settings_github_repos_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConnectIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/repos/{owner}/{name}": {
+   "delete": {
+    "operationId": "disconnect_repository_api_v1_settings_github_repos__owner___name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "update_repository_api_v1_settings_github_repos__owner___name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RepoIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/repos/{owner}/{name}/check": {
+   "post": {
+    "operationId": "check_repository_api_v1_settings_github_repos__owner___name__check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Repositories"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/settings/github/suggested-workspace": {
+   "get": {
+    "operationId": "suggested_workspace_api_v1_settings_github_suggested_workspace_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "repo",
+      "required": true,
+      "schema": {
+       "maxLength": 140,
+       "minLength": 3,
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
         }
        }
       }

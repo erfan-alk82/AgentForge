@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Connect repositories to a project, see what your token may do in each, and set base branch, branch and commit style, pull request labels and reviewers, what agents may do and CI settings, per repository or for the project (#202, ADR 0052).
 - A task that a person or time can fix (quota, sign-in, outage, budget, step limit) is paused and listed with the approvals; you can pause by hand, and a project can let tasks continue by themselves (#200, ADR 0051).
 - Single-agent tasks can continue too, and the agent that stopped keeps its conversation; a call whose outcome is unknown is never repeated without asking (#199, ADR 0050).
 - A failed or cancelled team task can continue after its last finished step, with another model, a higher step limit or an extra instruction; runs now say why they stopped (#198, ADR 0049).

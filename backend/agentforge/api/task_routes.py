@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentforge import pull_requests, task_worktrees
+from agentforge import pull_requests, repos, task_worktrees
 from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
@@ -235,7 +235,9 @@ async def run_task(
     )
     project = await services.storage.get_project(spec.project_id)
     granularity = project.pr_granularity if project else "task"
-    branch = pull_requests.branch_name(granularity, spec, task)
+    connected = await repos.load(services.storage, spec.project_id)
+    rules = connected.effective_in(spec.workspace)
+    branch = pull_requests.branch_name(granularity, spec, task, rules)
     worktree = await task_worktrees.open_for(services, task, spec, branch)
     run = await start_run(
         body,

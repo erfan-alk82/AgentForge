@@ -793,6 +793,50 @@ export interface McpServerInput {
   enabled: boolean;
 }
 
+export type RepoAction = "read" | "comment" | "open_issues" | "push" | "open_prs";
+export type RepoMode = "off" | "ask" | "allowed";
+
+/** One set of choices for a repository; null or missing means the next level decides. */
+export interface RepoSettings {
+  base_branch?: string | null;
+  branch_pattern?: string | null;
+  commit_style?: string | null;
+  pr_draft?: boolean | null;
+  labels?: string[] | null;
+  reviewers?: string[] | null;
+  assignees?: string[] | null;
+  actions?: Partial<Record<RepoAction, RepoMode>>;
+  ci_fix_attempts?: number | null;
+  merge_policy?: "manual" | "low_risk" | null;
+  protected_paths?: string[] | null;
+}
+
+export interface ConnectedRepo {
+  repo: string;
+  workspace: string | null;
+  default_branch: string | null;
+  rights: {
+    private: boolean;
+    read_code: boolean;
+    push: boolean;
+    read_issues: boolean;
+    read_pulls: boolean;
+    read_checks: boolean;
+  } | null;
+  health: {
+    checked_at: string;
+    error: string | null;
+    rate_remaining: number | null;
+    token_expires: string | null;
+  } | null;
+  settings: RepoSettings;
+}
+
+export interface Repositories {
+  defaults: RepoSettings;
+  repos: ConnectedRepo[];
+}
+
 export interface GitHubStatus {
   connected: boolean;
   login: string | null;
