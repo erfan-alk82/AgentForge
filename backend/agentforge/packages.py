@@ -114,6 +114,19 @@ class PackagedWorkflow(_Strict):
     edges: list[PackagedEdge] = Field(default_factory=list, max_length=64)
 
 
+class NeededServer(_Strict):
+    """An MCP server the package expects. A name and tool names only: never a command or key."""
+
+    name: Name
+    tools: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] = Field(
+        default_factory=list, max_length=100
+    )
+
+
+class Needs(_Strict):
+    mcp_servers: list[NeededServer] = Field(default_factory=list, max_length=20)
+
+
 class ChangelogEntry(_Strict):
     version: Version
     notes: str = Field(max_length=4000)
@@ -130,6 +143,8 @@ class Manifest(_Strict):
     agents: list[PackagedAgent] = Field(min_length=1, max_length=20)
     skills: list[PackagedSkill] = Field(default_factory=list, max_length=40)
     workflows: list[PackagedWorkflow] = Field(default_factory=list, max_length=10)
+    # What the person has to set up themselves; nothing here is installed or started.
+    needs: Needs = Field(default_factory=Needs)
 
     @model_validator(mode="after")
     def _references(self) -> Manifest:

@@ -191,6 +191,9 @@ class GitHubService:
         self._http = self._own or http
         self._api_base = api_base.rstrip("/")
 
+    async def connected(self) -> bool:
+        return bool(await self._storage.get_setting(_setting_key()))
+
     async def status(self) -> dict[str, Any]:
         stored = await self._storage.get_setting(_setting_key())
         if not stored:
