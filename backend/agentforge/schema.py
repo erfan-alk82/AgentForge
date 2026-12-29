@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS run_checkpoints (
     state TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL
 );
+-- The conversation of an agent's unfinished turn (agent/turns.py, ADR 0050).
+CREATE TABLE IF NOT EXISTS run_turns (
+    run_id TEXT NOT NULL,
+    node TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (run_id, node)
+);
 CREATE TABLE IF NOT EXISTS events (
     run_id TEXT NOT NULL,
     seq INTEGER NOT NULL,
@@ -407,6 +415,7 @@ DATA_TABLES = (
     "provider_usage",
     "runs",
     "run_checkpoints",
+    "run_turns",
     "events",
     "approvals",
     "agents",

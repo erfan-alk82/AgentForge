@@ -20,6 +20,7 @@ from agentforge.agent.roles import PublishGuard, RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
 from agentforge.agent.tool_base import DecisionLookup, WarningLookup
 from agentforge.agent.tools import CORE_TOOLS, Tool
+from agentforge.agent.turns import CONTINUING, TurnMemory, call_key
 from agentforge.agent.workspace import Workspace, WorkspaceError, shell_name
 from agentforge.models import Permissions
 from agentforge.providers import ChatProvider, Message, ToolCall, Usage
@@ -106,6 +107,7 @@ class AgentLoop:
         on_check: Callable[[bool], None] | None = None,
         oversight: Oversight | None = None,
         guard: PublishGuard | None = None,
+        memory: TurnMemory | None = None,
     ) -> None:
         self._provider = provider
         self._workspace = workspace
@@ -130,6 +132,9 @@ class AgentLoop:
         self._agent_name = agent_name or agent or ""
         # Something that needs approval ran since the checks last passed.
         self._changed = False
+        self._memory = memory
+        # Calls that may have happened before a stop; repeating one always asks.
+        self._unconfirmed: frozenset[str] = frozenset()
 
     @property
     def usage(self) -> Usage:
@@ -151,6 +156,11 @@ class AgentLoop:
             Message(role="system", content=self._system_prompt()),
             Message(role="user", content=task),
         ]
+        saved = await self._memory.load() if self._memory else None
+        if self._memory is not None and saved is not None:
+            note = f"{CONTINUING} {self._memory.note}".strip()
+            messages = [messages[0], *saved.messages, Message(role="user", content=note)]
+            self._changed, self._unconfirmed = saved.changed, saved.unconfirmed
         specs = [tool.spec for tool in self._tools.values()]
         nudges = 0
         fix_rounds = 0
@@ -188,11 +198,20 @@ class AgentLoop:
                         raise VerificationError(reason)
                     messages.append(Message(role="user", content=_fix_request(reason)))
                     continue
+                if self._memory is not None:
+                    await self._memory.clear()
                 return turn.text or "(The agent finished without a summary.)"
+            # Saved before anything runs, so a stop leaves no call that looks never made.
+            await self._save(messages)
             for call in calls:
                 output = await self._handle_call(call)
                 messages.append(Message(role="tool", content=output, tool_call_id=call.id))
+                await self._save(messages)
         raise StepLimitError(f"Stopped after reaching the limit of {self._max_steps} steps.")
+
+    async def _save(self, messages: list[Message]) -> None:
+        if self._memory is not None:
+            await self._memory.save(messages[1:], self._changed, self._unconfirmed)
 
     async def _move_up(self, failure: str, tier_failures: int, fix_rounds: int) -> bool:
         """Move to the next tier after repeated failures, saying why (ADR 0027)."""
@@ -296,8 +315,12 @@ class AgentLoop:
             )
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
+        repeated = (
+            tool is not None and tool.requires_approval and call_key(call) in self._unconfirmed
+        )
         must_ask = denied is None and (
             gate == "ask"
+            or repeated
             or (unread and tool is not None and tool.name == "run_command")
             or bool(decisions)
             or (

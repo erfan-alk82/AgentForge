@@ -55,6 +55,7 @@ from agentforge.agent.roles import (
     results_text,
 )
 from agentforge.agent.tool_base import Tool, string_arg
+from agentforge.agent.turns import TurnMemory
 from agentforge.agent.workspace import Workspace
 from agentforge.providers import Usage
 
@@ -211,6 +212,7 @@ class GraphWorkflow:
         outcomes: Outcomes | None = None,
         gate: SpecGate | None = None,
         pick_reviewer: PickReviewer | None = None,
+        turns: Callable[[str, str], TurnMemory] | None = None,
     ) -> None:
         if not stages or len(stages) > MAX_STAGES:
             raise ValueError(f"a workflow needs 1-{MAX_STAGES} agents")
@@ -235,6 +237,7 @@ class GraphWorkflow:
         self._oversight = oversight
         self._gate = gate
         self._pick_reviewer = pick_reviewer
+        self._turns = turns
         self._saving = asyncio.Lock()
         self._state = _RunState()
 
@@ -567,6 +570,8 @@ class GraphWorkflow:
             ladder=member.ladder,
             on_check=member.on_check,
             guard=member.guard,
+            # A delegated subtask is part of its caller's turn and is not saved alone.
+            memory=self._turns(stage.id, title) if self._turns and not delegated_by else None,
         )
         finished = False
         try:

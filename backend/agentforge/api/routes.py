@@ -297,6 +297,8 @@ async def continuation_preview(run_id: str, services: ServicesDep) -> Continuati
         state: Literal["finished", "stopped", "pending"] = (
             "finished" if node in finished else "stopped" if node in stopped else "pending"
         )
+        if run.mode is RunMode.SINGLE and blocked is None:
+            state = "stopped"
         steps.append(ContinuationStep(node=node, name=agent.name, state=state))
     return ContinuationOut(
         can_continue=blocked is None,
@@ -313,7 +315,7 @@ async def continuation_preview(run_id: str, services: ServicesDep) -> Continuati
 
 @router.post("/api/v1/runs/{run_id}/resume", response_model=RunOut)
 async def resume_run(run_id: str, services: ServicesDep, body: ContinueIn | None = None) -> RunOut:
-    """Continue a stopped team task after its last finished step, optionally with changes."""
+    """Continue a stopped task after its last finished step, optionally with changes."""
     body = body or ContinueIn()
     run = await services.runs.get(run_id)
     if blocked := await services.runs.why_not_resumable(run):

@@ -22,6 +22,7 @@ from agentforge.agent.loop import (
     Emit,
     RequestApproval,
     StepLimitError,
+    UsageMeter,
     acting_agent,
 )
 from agentforge.agent.permissions import allowed
@@ -32,6 +33,7 @@ from agentforge.agent.search import load_engine
 from agentforge.agent.telemetry import Metered, RunTelemetry
 from agentforge.agent.tool_base import Tool
 from agentforge.agent.tools import TOOLS, TOOLS_BY_NAME, available_tools
+from agentforge.agent.turns import TurnMemory
 from agentforge.agent.workers import ExternalWorker, WorkerSpec
 from agentforge.agent.workspace import Workspace
 from agentforge.agents_service import AgentService, Assignment, Lineup
@@ -243,7 +245,7 @@ class RunManager:
             else [],
         )
         run = await self._storage.add_run(run)
-        if mode is RunMode.TEAM:
+        if external is None:
             # What a resume needs besides the run record (ADR 0013).
             setup = {"context": context, "delegation": lineup.delegation, "kind": kind}
             await self._storage.save_checkpoint_setup(run.id, setup)
@@ -258,8 +260,6 @@ class RunManager:
             return "run_not_resumable", "This task finished. Use 'Continue this task' to follow up."
         if not run.status.is_terminal or run.id in self._tasks:
             return "run_not_resumable", "This task is still running."
-        if run.mode is not RunMode.TEAM:
-            return "run_not_resumable", "Only team tasks save their progress so far."
         if await self._storage.get_checkpoint(run.id) is None:
             return "run_not_resumable", "This task has no saved progress; start it again."
         if run.runner_id:
@@ -345,6 +345,7 @@ class RunManager:
             kind=str(setup.get("kind", "")),
             gate=gate,
             changes=over.changes,
+            note=f"{note} {extra}".strip(),
         )
         return run
 
@@ -524,6 +525,7 @@ class RunManager:
         gate: SpecGate | None = None,
         external: WorkerSpec | None = None,
         changes: dict[str, object] | None = None,
+        note: str = "",
     ) -> None:
         assignments, members, github = lineup.assignments, crew.members, crew.github
         if crew.toolkit is not None:
@@ -539,6 +541,10 @@ class RunManager:
         emit: Emit = lambda kind, data: self.emit(run.id, kind, data)  # noqa: E731
         approve: RequestApproval = lambda call: self._request_approval(run.id, call)  # noqa: E731
         worker: AgentLoop | GraphWorkflow
+
+        def turns(node: str, title: str) -> TurnMemory:
+            return TurnMemory(self._storage, run.id, node, title, note)
+
         if external is not None:
             member = members["agent"]
             worker = ExternalWorker(
@@ -569,6 +575,7 @@ class RunManager:
                 outcomes=crew.recorder,
                 gate=gate,
                 pick_reviewer=self._reviewer_picker(run, assignments, crew),
+                turns=turns,
             )
         else:
             member = members["agent"]
@@ -589,6 +596,8 @@ class RunManager:
                 on_check=member.on_check,
                 oversight=self._oversight(run),
                 guard=member.guard,
+                memory=turns("agent", "task"),
+                meter=_meter_from(run),
             )
         # The first agent's model (with its budgets and fallbacks) suggests memories at the end.
         harvester = members[assignments[0].key].provider
@@ -1227,6 +1236,13 @@ def _must_stay_local(assignment: Assignment) -> bool:
     agent = assignment.agent
     local = agent is not None and (agent.requirements.local_only or agent.tier == "local")
     return local or assignment.tier == "local"
+
+
+def _meter_from(run: RunRecord) -> UsageMeter:
+    """Counting on from what the task used before it continued."""
+    meter = UsageMeter()
+    meter.total = Usage(run.input_tokens, run.output_tokens)
+    return meter
 
 
 def _with_guard(crew: _Crew, gate: SpecGate) -> _Crew:

@@ -36,11 +36,12 @@ recursive deletes and force pushes, ask even when commands run without asking. T
 safety net, not a complete one.
 
 - **Stop** cancels a running task.
-- **Continue** appears on a team task that failed, was cancelled or was stopped by a restart.
-  It shows which agents are kept and which start again, why the task stopped and what to do
+- **Continue** appears on a task that failed, was cancelled or was stopped by a restart.
+  It shows which agents are kept and which go on, why the task stopped and what to do
   about it. You can pick another model (for every agent or only the one that stopped), a higher
   step limit, other permissions or an extra instruction. If files in the folder changed since,
-  you are asked first. From a terminal: `agentforge runs resume <id> --provider <name>`.
+  you are asked first. The agent that stopped picks up after its last step; if a command or
+  write was running then, it is told the outcome is unknown and repeating it asks you. From a terminal: `agentforge runs resume <id> --provider <name>`.
 - A finished task can be continued with a follow-up in the same folder.
 
 ## 4. Shape the team

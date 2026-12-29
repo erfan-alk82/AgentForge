@@ -9,7 +9,7 @@ import { Select } from "./ui/Select";
 
 const STATE = {
   finished: { Icon: CheckCircle2, text: "kept" },
-  stopped: { Icon: XCircle, text: "stopped here, starts again" },
+  stopped: { Icon: XCircle, text: "stopped here, goes on from its last step" },
   pending: { Icon: Circle, text: "still to do" },
 };
 

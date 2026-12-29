@@ -43,6 +43,7 @@ PROJECT_ERASES: tuple[tuple[str, str], ...] = (
     ("events", _OF_RUNS),
     ("approvals", _OF_RUNS),
     ("run_checkpoints", _OF_RUNS),
+    ("run_turns", _OF_RUNS),
     ("routing_records", _OWN),
     ("runs", _OWN),
     ("memory_history", f"item_id IN {_ITEMS}"),

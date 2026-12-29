@@ -868,6 +868,28 @@ class SqlStorage:
 
     async def drop_checkpoint(self, run_id: str) -> None:
         await self._run("DELETE FROM run_checkpoints WHERE run_id=?", (run_id,))
+        await self._run("DELETE FROM run_turns WHERE run_id=?", (run_id,))
+
+    async def save_turn(self, run_id: str, node: str, data: dict[str, Any]) -> None:
+        await self._upsert(
+            "run_turns",
+            {
+                "run_id": run_id,
+                "node": node,
+                "data": json.dumps(data),
+                "updated_at": utcnow().isoformat(),
+            },
+            ("run_id", "node"),
+        )
+
+    async def get_turn(self, run_id: str, node: str) -> dict[str, Any] | None:
+        rows = await self._run(
+            "SELECT data FROM run_turns WHERE run_id=? AND node=?", (run_id, node)
+        )
+        return json.loads(rows[0]["data"]) if rows else None
+
+    async def drop_turn(self, run_id: str, node: str) -> None:
+        await self._run("DELETE FROM run_turns WHERE run_id=? AND node=?", (run_id, node))
 
     async def checkpointed_run_ids(self) -> set[str]:
         rows = await self._run("SELECT run_id FROM run_checkpoints")
@@ -1774,7 +1796,7 @@ def _prune_runs(
         )
     if expired:
         ids = [(run_id,) for run_id in expired]
-        for table in ("events", "approvals", "run_checkpoints"):
+        for table in ("events", "approvals", "run_checkpoints", "run_turns"):
             tx.executemany(f"DELETE FROM {table} WHERE run_id=?", ids)
         tx.executemany("DELETE FROM runs WHERE id=?", ids)
 

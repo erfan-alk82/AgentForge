@@ -411,9 +411,9 @@ class AgentService:
         """The lineup a run started with, from its snapshots (to resume it)."""
         assignments = []
         for snap in snapshots:
-            if snap.agent_id is None:
+            if snap.agent_id is None and snap.role != "agent":
                 raise AppError("resume_agent_missing", "This task's agents can't be restored.")
-            agent = await self.get(snap.agent_id)
+            agent = await self.get(snap.agent_id) if snap.agent_id else None
             provider = await self._providers.get(snap.provider_id)
             assignments.append(
                 Assignment(

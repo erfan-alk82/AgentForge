@@ -291,10 +291,9 @@ class RunOut(BaseModel):
     def from_record(cls, record: RunRecord, checkpointed: bool = False) -> RunOut:
         # Completed runs drop their checkpoint, so a stopped run with one can continue.
         stopped = record.status in (RunStatus.FAILED, RunStatus.CANCELLED)
-        team = record.mode is RunMode.TEAM and record.runner_id is None
         return cls(
             **record.model_dump(),
-            resumable=checkpointed and stopped and team,
+            resumable=checkpointed and stopped and record.runner_id is None,
             suggestion=continuation.suggestion(record.error_code),
         )
 
