@@ -395,6 +395,41 @@
     ],
     "type": "string"
    },
+   "AttachedIssue": {
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "private": {
+      "type": "boolean"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "seen": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "updated_at": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number",
+     "title",
+     "url",
+     "updated_at",
+     "private",
+     "seen"
+    ],
+    "type": "object"
+   },
    "AuditEntry": {
     "properties": {
      "action": {
@@ -1241,6 +1276,25 @@
     "required": [
      "effect",
      "pattern"
+    ],
+    "type": "object"
+   },
+   "Comment": {
+    "properties": {
+     "author": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "created_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "author",
+     "body",
+     "created_at"
     ],
     "type": "object"
    },
@@ -2534,6 +2588,199 @@
     ],
     "type": "object"
    },
+   "Issue": {
+    "properties": {
+     "assignees": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "author": {
+      "type": "string"
+     },
+     "comments": {
+      "default": 0,
+      "type": "integer"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "milestone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "number": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "updated_at": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number",
+     "title",
+     "state",
+     "url",
+     "author",
+     "labels",
+     "assignees",
+     "updated_at"
+    ],
+    "type": "object"
+   },
+   "IssueDetail": {
+    "properties": {
+     "assigned_to_other": {
+      "type": "boolean"
+     },
+     "assignees": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "author": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "comments": {
+      "default": 0,
+      "type": "integer"
+     },
+     "discussion": {
+      "items": {
+       "$ref": "#/components/schemas/Comment"
+      },
+      "type": "array"
+     },
+     "labels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "milestone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "number": {
+      "type": "integer"
+     },
+     "private": {
+      "type": "boolean"
+     },
+     "pulls": {
+      "items": {
+       "$ref": "#/components/schemas/LinkedPull"
+      },
+      "type": "array"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "updated_at": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number",
+     "title",
+     "state",
+     "url",
+     "author",
+     "labels",
+     "assignees",
+     "updated_at",
+     "body",
+     "discussion",
+     "pulls",
+     "assigned_to_other",
+     "private"
+    ],
+    "type": "object"
+   },
+   "IssuePage": {
+    "properties": {
+     "has_more": {
+      "type": "boolean"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/Issue"
+      },
+      "type": "array"
+     },
+     "page": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "issues",
+     "page",
+     "has_more"
+    ],
+    "type": "object"
+   },
+   "IssueRef": {
+    "properties": {
+     "number": {
+      "maximum": 10000000.0,
+      "minimum": 1.0,
+      "type": "integer"
+     },
+     "repo": {
+      "maxLength": 140,
+      "minLength": 3,
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number"
+    ],
+    "type": "object"
+   },
    "JobsOut": {
     "properties": {
      "job": {
@@ -2679,6 +2926,29 @@
      "src",
      "dst",
      "kind"
+    ],
+    "type": "object"
+   },
+   "LinkedPull": {
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "state": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title",
+     "state",
+     "url"
     ],
     "type": "object"
    },
@@ -10579,6 +10849,165 @@
     }
    }
   },
+  "/api/v1/repos/{owner}/{name}/issues": {
+   "get": {
+    "operationId": "list_issues_api_v1_repos__owner___name__issues_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+       "default": "open",
+       "enum": [
+        "open",
+        "closed",
+        "all"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "label",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "milestone",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "assignee",
+      "required": false,
+      "schema": {
+       "default": "",
+       "maxLength": 200,
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssuePage"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/issues/{number}": {
+   "get": {
+    "operationId": "get_issue_api_v1_repos__owner___name__issues__number__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssueDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runner-agent": {
    "delete": {
     "operationId": "disconnect_api_v1_runner_agent_delete",
@@ -10964,6 +11393,44 @@
         "schema": {
          "items": {
           "$ref": "#/components/schemas/RunEventOut"
+         },
+         "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/issues": {
+   "get": {
+    "operationId": "run_issues_api_v1_runs__run_id__issues_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AttachedIssue"
          },
          "type": "array"
         }

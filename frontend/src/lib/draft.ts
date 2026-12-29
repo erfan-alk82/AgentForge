@@ -1,4 +1,4 @@
-import type { RunMode } from "../api/types";
+import type { IssueRef, RunMode } from "../api/types";
 
 /** A task to prefill in the composer ("Run again"). Per-browser convenience only. */
 export interface Draft {
@@ -6,6 +6,7 @@ export interface Draft {
   mode: RunMode;
   providerId?: string;
   workspacePath?: string;
+  issues?: IssueRef[];
 }
 
 const KEY = "agentforge.draft";
@@ -31,6 +32,7 @@ export function takeDraft(): Draft | null {
       mode: value.mode === "team" ? "team" : "single",
       providerId: typeof value.providerId === "string" ? value.providerId : undefined,
       workspacePath: typeof value.workspacePath === "string" ? value.workspacePath : undefined,
+      issues: Array.isArray(value.issues) ? value.issues : undefined,
     };
   } catch {
     return null;

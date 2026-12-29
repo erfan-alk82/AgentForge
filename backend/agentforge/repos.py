@@ -137,6 +137,19 @@ class Repositories(BaseModel):
         found = self.find(repo)
         return found.settings.over(self.defaults) if found else None
 
+    # Set for a task that was given text from a private repository (#204).
+    private_source: bool = Field(default=False, exclude=True)
+
+    def for_private_source(self) -> Repositories:
+        return self.model_copy(update={"private_source": True})
+
+    def may_leak(self, repo: str | None) -> bool:
+        """Whether writing to `repo` could publish a private repository's text."""
+        if not self.private_source:
+            return False
+        link = self.find(repo) if repo else None
+        return link is None or link.rights is None or not link.rights.private
+
     def effective_in(self, workspace: str) -> RepoSettings:
         """The rules for work in a folder: its repository's, else the project's defaults."""
         found = next((r for r in self.repos if r.workspace == workspace), None)

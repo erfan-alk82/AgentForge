@@ -96,6 +96,9 @@ import type {
   Continuation,
   ContinueOptions,
   PausePolicy,
+  AttachedIssue,
+  IssueDetail,
+  IssuePage,
   Repositories,
   RepoSettings,
 } from "./types";
@@ -429,6 +432,11 @@ export const api = {
     ),
   setTeam: (team: Team) => request<Team>("/api/v1/team", json("PUT", team)),
 
+  listIssues: (repo: string, filters: Record<string, string>) =>
+    request<IssuePage>(`/api/v1/repos/${repo}/issues?${new URLSearchParams(filters)}`),
+  getIssue: (repo: string, number: number) =>
+    request<IssueDetail>(`/api/v1/repos/${repo}/issues/${number}`),
+  runIssues: (id: string) => request<AttachedIssue[]>(`/api/v1/runs/${id}/issues`),
   githubStatus: () => request<GitHubStatus>("/api/v1/integrations/github"),
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),

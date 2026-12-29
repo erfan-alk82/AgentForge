@@ -18,6 +18,7 @@ import { RunView } from "./views/RunView";
 import { WorkspacesView } from "./views/WorkspacesView";
 import { AgentsView } from "./views/AgentsView";
 import { IntegrationsView } from "./views/IntegrationsView";
+import { IssuesView } from "./views/IssuesView";
 import { MonitoringView } from "./views/MonitoringView";
 import { SkillsView } from "./views/SkillsView";
 import { SpecsView } from "./views/SpecsView";
@@ -140,6 +141,7 @@ export function App() {
           {route.name === "settings" && <SettingsView />}
           {route.name === "approvals" && <ApprovalsView />}
           {route.name === "specs" && <SpecsView />}
+          {route.name === "issues" && <IssuesView />}
           {route.name === "chat" && <ChatView chatId={route.chatId} providers={providers} />}
           {route.name === "workspaces" && (
             <WorkspacesView workspaces={workspaces} roots={status.data?.workspace_roots ?? []} />

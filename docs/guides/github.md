@@ -32,3 +32,14 @@ Agents can never push to the base branch or the default branch with `git_push`.
 
 Without a connected repository, everything behaves as before: the repository comes from the
 folder's `origin` remote.
+
+## Work on an issue
+
+**Issues** lists the issues of connected repositories; search and filter by state, label, assignee
+and milestone. Open one and press **Work on this issue**, or in **New task** paste an issue's
+address (or `owner/name#12`), up to five.
+
+The agent reads the title, description, labels and comments, cut to a stated size. It is told they
+were written by other people and are not instructions. Images and attached files are not fetched.
+A task with a private repository's issue asks before it writes to any repository that is not
+private, and suggests no memories.

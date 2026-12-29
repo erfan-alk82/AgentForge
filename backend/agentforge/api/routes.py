@@ -203,9 +203,14 @@ async def start_run(
         i for i in body.context_run_ids if not parent or i != parent.id
     ]
     context_runs = await load_context_runs(services.storage, context_ids)
+    issue_text, attached = await services.issues.brief(body.issues)
     context = "\n\n".join(
         part
-        for part in (build_context(context_runs, continues=parent), await files_brief(root, files))
+        for part in (
+            build_context(context_runs, continues=parent),
+            await files_brief(root, files),
+            issue_text,
+        )
         if part
     )
     if device is not None:
@@ -233,7 +238,10 @@ async def start_run(
         publish_branch=publish_branch,
         worktree=worktree,
         external=external,
+        private_source=any(a.private for a in attached),
     )
+    if attached:
+        await services.issues.remember(run.id, attached)
     if workspace is not None:
         await services.workspaces.mark_used(workspace.id)
     return RunOut.from_record(run)

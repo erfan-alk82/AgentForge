@@ -66,8 +66,13 @@ async def _pushed_repo(ws: Any, args: dict[str, Any]) -> str | None:
 def _gate(action: Action) -> Any:
     async def gate(ws: Any, args: dict[str, Any]) -> str | None:
         repo = await _pushed_repo(ws, args) if action == "push" else args.get("repo")
-        rules = _rules(ws, repo if isinstance(repo, str) else None)
-        return rules.mode(action) if rules else None
+        name = repo if isinstance(repo, str) else None
+        rules = _rules(ws, name)
+        mode = rules.mode(action) if rules else None
+        repos = getattr(ws, "repos", None)
+        if action != "read" and mode != "off" and repos is not None and repos.may_leak(name):
+            return "ask"  # a person checks that private text does not leave with it
+        return mode
 
     return gate
 

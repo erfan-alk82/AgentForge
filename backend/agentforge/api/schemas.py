@@ -11,6 +11,7 @@ from agentforge.agent import continuation
 from agentforge.agents_service import AgentInput
 from agentforge.approval_inbox import MAX_BATCH, InboxItem
 from agentforge.identity import current_project, may_change_owned, session_user
+from agentforge.issues import IssueRef
 from agentforge.models import (
     AgentRecord,
     AgentRole,
@@ -208,6 +209,11 @@ class UploadIn(BaseModel):
 
 class RunCreate(BaseModel):
     task: Task
+    issues: list[IssueRef] = Field(
+        default_factory=list,
+        max_length=5,
+        description="Issues of connected repositories to work on; their text goes to the agent.",
+    )
     provider_id: str = Field(min_length=1, max_length=64)
     mode: RunMode = Field(
         default=RunMode.SINGLE, description="single agent, or a planner/executor/reviewer team"

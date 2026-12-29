@@ -27,6 +27,7 @@ _PROJECT_SETTINGS = (
 _RECORD_SETTINGS = (
     ("skill_suggestions_dismissed", "workspaces"),
     ("task_runs", "tasks"),
+    ("issue_runs", "runs"),
     ("acceptance", "specs"),
 )
 _SETTINGS_WHERE = " OR ".join(
