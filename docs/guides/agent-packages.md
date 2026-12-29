@@ -127,3 +127,18 @@ packages on the Packages tab:
 ```
 
 Any static host works, including a file in a GitHub repository.
+
+## What a package needs
+
+A package can name the MCP servers it expects, and their tools:
+
+```json
+"needs": { "mcp_servers": [{ "name": "tickets", "tools": ["search"] }] }
+```
+
+The import lists what isn't set up here, including a GitHub connection when an agent uses GitHub
+tools. A package never carries a command, argument, address or key, and nothing is installed or
+started. In the export, tick the servers to name: only their names and the names of switched-on
+tools are written. Packages without `needs` work as before; an older AgentForge refuses a package
+that has it.
+

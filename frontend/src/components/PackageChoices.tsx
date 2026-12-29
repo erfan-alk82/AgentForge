@@ -6,6 +6,7 @@ import type {
   PackagePreview,
   Provider,
 } from "../api/types";
+import { PackageNeeds } from "./PackageNeeds";
 import { Select } from "./ui/Select";
 
 const CHOICES: { value: PackageChoice; label: string }[] = [
@@ -163,9 +164,32 @@ export function PackageChoices({
           );
         })}
       </ul>
+      {installed?.skills?.some((s) => s.status !== "unchanged") && (
+        <div className="stack">
+          <span className="field__label">Skills</span>
+          <ul className="package-results">
+            {installed.skills
+              .filter((skill) => skill.status !== "unchanged")
+              .map((skill) => (
+                <li key={skill.key}>
+                  <strong>{skill.name}</strong>{" "}
+                  <span className="field__hint">
+                    {describeChange(skill)}
+                    {skill.edited && " · you changed it"}
+                  </span>
+                </li>
+              ))}
+          </ul>
+          {installed.skills.some((s) => s.edited && s.status === "changed") && (
+            <span className="field__hint">
+              A skill you changed is replaced only when every agent using it takes the package&rsquo;s.
+            </span>
+          )}
+        </div>
+      )}
+      <PackageNeeds missing={preview.missing} />
       <p className="field__hint">
-        A workflow brings the agents it needs. Packages use built-in tools only; connect GitHub or
-        MCP servers yourself if an agent needs them.
+        A workflow brings the agents it needs. A package never installs or starts an MCP server.
       </p>
     </fieldset>
   );

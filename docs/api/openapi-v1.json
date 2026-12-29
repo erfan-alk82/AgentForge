@@ -2017,6 +2017,13 @@
       "maxLength": 100,
       "type": "string"
      },
+     "mcp_server_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     },
      "name": {
       "maxLength": 60,
       "minLength": 1,
@@ -4418,6 +4425,15 @@
         "type": "null"
        }
       ]
+     },
+     "missing": {
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "type": "array"
      },
      "package": {
       "additionalProperties": true,

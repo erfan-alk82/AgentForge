@@ -331,6 +331,7 @@ export interface PackageExportInput {
   changelog?: string;
   agent_ids?: string[];
   workflow_ids?: string[];
+  mcp_server_ids?: string[];
 }
 
 export interface PackageExport {
@@ -415,6 +416,8 @@ export interface ModelParams {
 }
 
 export interface PackageInfo {
+  /** What it needs that is not set up here. */
+  missing?: PackageNeed[];
   name: string;
   version: string;
   description: string;
@@ -456,10 +459,22 @@ export interface PackageChange {
   added_tools: string[];
 }
 
+export interface PackageNeed {
+  kind: string;
+  name: string;
+  detail: string;
+}
+
 export interface PackagePreview {
+  missing?: PackageNeed[];
   package: PackageInfo;
   document: string;
-  installed?: { version: string; agents: PackageChange[]; workflows: PackageChange[] } | null;
+  installed?: {
+    version: string;
+    agents: PackageChange[];
+    workflows: PackageChange[];
+    skills?: PackageChange[];
+  } | null;
 }
 
 export type PackageChoice = "keep" | "theirs" | "both";

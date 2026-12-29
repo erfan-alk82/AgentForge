@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

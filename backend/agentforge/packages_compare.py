@@ -137,3 +137,34 @@ def compare_workflows(installed: Installed, new: Manifest) -> list[Change]:
             Change(flow.key, current.name, "changed" if fields else "unchanged", edited, fields)
         )
     return changes
+
+
+def compare_skills(installed: Installed, new: Manifest) -> list[Change]:
+    """Skills on their own lines: they change what an agent is told, so they should stand out."""
+    base = {skill.key: skill for skill in installed.manifest.skills}
+    changes = []
+    for skill in new.skills:
+        current = installed.skills.get(skill.key)
+        if current is None:
+            changes.append(Change(skill.key, skill.name, "new"))
+            continue
+        theirs = {"name": skill.name, "description": skill.description, "instructions": skill.body}
+        fields = _different(
+            {
+                "name": current.name,
+                "description": current.description,
+                "instructions": current.body,
+            },
+            theirs,
+        )
+        before = base.get(skill.key)
+        edited = before is not None and current.body != before.body
+        status = "changed" if fields else "unchanged"
+        changes.append(Change(skill.key, current.name, status, edited, fields))
+    kept = {skill.key for skill in new.skills}
+    changes += [
+        Change(key, record.name, "removed")
+        for key, record in installed.skills.items()
+        if key not in kept
+    ]
+    return changes

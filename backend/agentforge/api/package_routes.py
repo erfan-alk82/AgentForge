@@ -39,6 +39,8 @@ class PreviewOut(BaseModel):
     package: dict[str, Any]
     # What this would change in the installed version; null when not installed.
     installed: dict[str, Any] | None = None
+    # What the package needs that is not set up here.
+    missing: list[dict[str, str]] = Field(default_factory=list)
     # Sent back unchanged to install exactly what was shown.
     document: str
 
@@ -89,6 +91,8 @@ class ExportIn(BaseModel):
     changelog: str = Field(default="", max_length=4000)
     agent_ids: list[str] = Field(default_factory=list, max_length=20)
     workflow_ids: list[str] = Field(default_factory=list, max_length=10)
+    # MCP servers to name as needed: their names and enabled tool names travel, nothing else.
+    mcp_server_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ExportWarning(BaseModel):
@@ -124,6 +128,7 @@ async def preview_package(body: PreviewIn, services: ServicesDep) -> PreviewOut:
     return PreviewOut(
         package=describe(opened),
         installed=await services.packages.compare(opened),
+        missing=await services.packages.missing(opened.manifest),
         document=document,
     )
 

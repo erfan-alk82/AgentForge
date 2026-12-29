@@ -13,6 +13,7 @@ import json
 import re
 import socket
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -26,7 +27,12 @@ from agentforge.agents_service import AgentInput, AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.models import SkillRecord, WorkflowEdge, WorkflowNode, utcnow
 from agentforge.packages import MAX_BYTES, EvalCase, Manifest, Opened, open_package
-from agentforge.packages_compare import Installed, compare_agents, compare_workflows
+from agentforge.packages_compare import (
+    Installed,
+    compare_agents,
+    compare_skills,
+    compare_workflows,
+)
 from agentforge.packages_export import Exported, ExportRequest, build_package
 from agentforge.provider_service import ProviderService
 from agentforge.skill_scan import SkillConfirmationRequired, SkillScan, scan_skill
@@ -146,7 +152,9 @@ class PackageService:
         *,
         raw_base: str,
         index_url: str,
+        github_connected: Callable[[], Awaitable[bool]],
     ) -> None:
+        self._github_connected = github_connected
         self._storage = storage
         self._http = http
         self._providers = providers
@@ -211,6 +219,32 @@ class PackageService:
     async def preview(self, document: str) -> Opened:
         return await asyncio.to_thread(open_package, document)
 
+    async def missing(self, manifest: Manifest) -> list[dict[str, str]]:
+        """What the package needs that isn't set up here. Looked up only, never set up."""
+        servers = {s.name.casefold(): s for s in await self._storage.list_mcp_servers()}
+        found: list[dict[str, str]] = []
+        for need in manifest.needs.mcp_servers:
+            server = servers.get(need.name.casefold())
+            if server is None:
+                detail = "Not added"
+            elif not server.enabled:
+                detail = "Switched off"
+            else:
+                on = {tool.name for tool in server.tools if tool.mode != "off"}
+                off = sorted(set(need.tools) - on)
+                if not off:
+                    continue
+                detail = f"Tools not switched on: {', '.join(off)}"
+            found.append({"kind": "MCP server", "name": need.name, "detail": detail})
+        uses_github = any(
+            TOOLS_BY_NAME[tool].integration == "github"
+            for agent in manifest.agents
+            for tool in agent.tools
+        )
+        if uses_github and not await self._github_connected():
+            found.append({"kind": "Connection", "name": "GitHub", "detail": "Not connected"})
+        return found
+
     async def installed(self) -> list[dict[str, Any]]:
         records = await self._records()
         result = []
@@ -219,6 +253,7 @@ class PackageService:
             result.append(
                 {
                     **describe(opened),
+                    "missing": await self.missing(opened.manifest),
                     "has_previous": bool(record.get("previous")),
                     "has_source": bool(record.get("source")),
                 }
@@ -267,7 +302,7 @@ class PackageService:
                 record["previous"] = previous["previous"]
             records[opened.manifest.name] = record
             await self._storage.set_setting(SETTING, records)
-        return describe(opened)
+        return {**describe(opened), "missing": await self.missing(opened.manifest)}
 
     async def _installed(self, record: dict[str, Any]) -> Installed:
         manifest = (await self.preview(record["document"])).manifest
@@ -295,6 +330,7 @@ class PackageService:
             "version": installed.manifest.version,
             "agents": [asdict(c) for c in compare_agents(installed, opened.manifest)],
             "workflows": [asdict(c) for c in compare_workflows(installed, opened.manifest)],
+            "skills": [asdict(c) for c in compare_skills(installed, opened.manifest)],
         }
 
     async def previous(self, name: str) -> str:
