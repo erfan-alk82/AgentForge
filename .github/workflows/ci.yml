@@ -19,7 +19,7 @@ env:
 
 jobs:
   backend:
-    # The supported platforms of docs/guides/supported-platforms.md.
+    # The supported platforms of docs/guides/supported-platforms.md; macOS is in macos.yml.
     name: Backend (${{ matrix.os }})${{ matrix.label }}
     strategy:
       fail-fast: false
@@ -32,7 +32,6 @@ jobs:
           - { os: ubuntu-latest, python: "3.13", label: " Python 3.13" }
           - { os: windows-latest, python: "3.13", label: " Python 3.13" }
           - { os: ubuntu-24.04-arm, python: "3.12", label: " arm64" }
-          - { os: macos-latest, python: "3.12", label: " macOS" }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -117,12 +116,12 @@ jobs:
           uv run --group rust python -c "from agentforge.agent.search import load_engine; assert load_engine().name == 'rust'"
 
   rust-parity:
-    # The ubuntu parity run is in the `rust` job above.
+    # The ubuntu parity run is in the `rust` job above, the macOS one in macos.yml.
     name: Rust parity (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04-arm]
+        os: [windows-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     defaults:
       run:

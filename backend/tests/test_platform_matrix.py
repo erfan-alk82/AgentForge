@@ -14,8 +14,19 @@ def _supported(component: str) -> str:
     return row.split("|")[2]
 
 
+def _workflow(name: str) -> str:
+    return (ROOT / f".github/workflows/{name}.yml").read_text(encoding="utf-8")
+
+
+def test_macos_is_tested_without_holding_back_a_version() -> None:
+    # The Version workflow tags when CI passes, and macOS machines are often not available.
+    assert "macos-" not in _workflow("ci")
+    assert "runs-on: macos-latest" in _workflow("macos")
+    assert "workflows: [CI]" in _workflow("version")
+
+
 def test_ci_versions_are_documented_as_supported() -> None:
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    workflow = _workflow("ci") + _workflow("macos")
     pythons = set(re.findall(r'python(?:-version)?: \[?"(3\.\d+)"', workflow))
     nodes = set(re.findall(r'node-version: "(\d+)"', workflow))
 

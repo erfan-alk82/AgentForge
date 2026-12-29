@@ -1,0 +1,46 @@
+name: macOS
+
+# The macOS tests, apart from CI because GitHub often has no free macOS machine: a job that
+# never starts must not hold back the Docker checks or a version tag. See docs/releasing.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Started by the Version workflow for the release branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  backend:
+    name: Backend (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
+  rust-parity:
+    name: Rust parity (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --group rust
+      - run: uv run --group rust pytest -q tests/test_search.py tests/test_scan.py tests/test_memory_index.py
+      - run: uv run --group rust python -c "from agentforge.agent.search import load_engine; assert load_engine().name == 'rust'"

@@ -46,5 +46,5 @@ Tool use depends on the model; small local models may call tools unreliably.
 
 ## Keeping this true
 
-`.github/workflows/ci.yml` is the source. A test checks that every Python and Node version it
+`.github/workflows/ci.yml` is the source, with `macos.yml` for macOS. A test checks that every Python and Node version it
 runs is listed here as supported.
