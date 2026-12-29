@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 ### Added
 - Start a task from a labelled issue, off by default: only labels from people with write access, with a daily limit (#207, ADR 0057).
 - GitHub Enterprise Server: one address for the API, git and links, with an optional private certificate authority (#203, ADR 0056).
