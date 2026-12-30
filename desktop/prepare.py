@@ -26,15 +26,17 @@ with tempfile.TemporaryDirectory() as work:
     shutil.copytree(source, runtime, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     python = runtime / ("python.exe" if os.name == "nt" else "bin/python3")
     req = cache / "requirements.txt"
-    subprocess.run([uv, "export", "--project", backend, "--locked", "--no-dev",
+    subprocess.run([uv, "export", "--python", python, "--project", backend, "--locked", "--no-dev",
                     "--no-emit-project", "--output-file", req],
                    check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([uv, "pip", "install", "--python", python, "--require-hashes",
-                    "-r", req], check=True)
     site = Path(subprocess.check_output([python, "-I", "-c",
         "import sysconfig;print(sysconfig.get_path('purelib'))"], text=True).strip())
     if not site.resolve().is_relative_to(runtime):
         raise RuntimeError("Python runtime is not relocatable")
+    # uv-managed CPython is externally managed. Populate only the staged
+    # distribution, without changing the build host or its PEP 668 policy.
+    subprocess.run([uv, "pip", "install", "--python", python, "--target", site,
+                    "--link-mode", "copy", "--require-hashes", "-r", req], check=True)
     shutil.copytree(backend / "agentforge", site / "agentforge",
                     ignore=shutil.ignore_patterns("__pycache__"))
     subprocess.run([python, "-I", "-B", "-c",
