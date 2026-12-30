@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
@@ -31,6 +32,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert client.get("/").status_code == 200
                     assert client.get(url).json()["active_runs"] == 0
                     assert client.get(url, headers={"Origin": "https://example.org"}).status_code == 403
+                copy = Path(tmp) / (port + ".db")
+                subprocess.run([*cmd, "--backup", copy], check=True, env=env)
+                db = sqlite3.connect(copy)
+                assert db.execute("pragma integrity_check").fetchone() == ("ok",)
+                db.close()
             finally:
                 proc.stdin.close()
                 try:
