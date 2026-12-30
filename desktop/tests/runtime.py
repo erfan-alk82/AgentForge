@@ -40,6 +40,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 db = sqlite3.connect(copy)
                 assert db.execute("pragma integrity_check").fetchone() == ("ok",)
                 db.close()
+                with httpx.Client(base_url=origin, cookies=client.cookies, trust_env=False) as events:
+                    with events.stream("GET", "/api/v1/events") as stream:
+                        assert stream.status_code == 200
+                        assert stream.headers["content-type"].startswith("text/event-stream")
+                        proc.stdin.close()
+                        stream.read()  # EOF must arrive without aborting the response.
             finally:
                 proc.stdin.close()
                 try:

@@ -23,7 +23,7 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
        "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'")
 
 
-def desktop(port, ui, nonce):
+def desktop(port, ui, nonce, disconnected):
     host = f"127.0.0.1:{port}"
     origin = "http://" + host
     os.environ["AGENTFORGE_ALLOWED_ORIGINS"] = origin
@@ -34,6 +34,8 @@ def desktop(port, ui, nonce):
     @app.middleware("http")
     async def guard(request: Request, call_next):
         nonlocal nonce
+        if disconnected.is_set():
+            return Response(status_code=503, headers={"Connection": "close"})
         if request.headers.get("host") != host or request.headers.get("origin", origin) != origin:
             return Response(status_code=403)
         if nonce and request.url.path == "/launch/" + nonce:
@@ -49,6 +51,8 @@ def desktop(port, ui, nonce):
             headers = [(k, v) for k, v in request.scope["headers"] if k != b"authorization"]
             request.scope["headers"] = headers + [(b"authorization", b"Bearer " + token)]
             response = await call_next(request)
+            if response.headers.get("content-type", "").startswith("text/event-stream"):
+                response.body_iterator = until_exit(response.body_iterator, disconnected)
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = CSP
@@ -57,6 +61,27 @@ def desktop(port, ui, nonce):
 
     app.mount("/", StaticFiles(directory=ui, html=True))
     return app, {cookie: session}
+
+
+async def until_exit(body, disconnected):
+    """Finish long-lived event streams before uvicorn starts draining requests."""
+    stop = asyncio.create_task(disconnected.wait())
+    chunk = None
+    try:
+        while not stop.done():
+            chunk = asyncio.create_task(anext(body))
+            await asyncio.wait((stop, chunk), return_when=asyncio.FIRST_COMPLETED)
+            if stop.done():
+                break
+            try:
+                yield chunk.result()
+            except StopAsyncIteration:
+                break
+    finally:
+        tasks = [stop] if chunk is None else [stop, chunk]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def monitor(port, cookies):
@@ -83,16 +108,18 @@ async def serve(ui):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         nonce = secrets.token_urlsafe(32)
-        app, cookies = desktop(port, ui, nonce)
+        disconnected = asyncio.Event()
+        app, cookies = desktop(port, ui, nonce, disconnected)
         config = uvicorn.Config(app, proxy_headers=False,
                                 access_log=False, timeout_graceful_shutdown=4)
         server = uvicorn.Server(config)
+        loop = asyncio.get_running_loop()
 
         def watch_parent():
             try:
                 os.read(0, 1)
             finally:
-                server.should_exit = True
+                loop.call_soon_threadsafe(disconnected.set)
 
         threading.Thread(target=watch_parent, daemon=True).start()
         task = asyncio.create_task(server.serve(sockets=[sock]))
@@ -101,11 +128,18 @@ async def serve(ui):
         if server.started:
             print(f"READY {port} {nonce}", flush=True)
             watcher = asyncio.create_task(monitor(port, cookies))
+            closing = asyncio.create_task(disconnected.wait())
             try:
-                await task
+                await asyncio.wait((task, closing), return_when=asyncio.FIRST_COMPLETED)
             finally:
                 watcher.cancel()
-                await asyncio.gather(watcher, return_exceptions=True)
+                closing.cancel()
+                await asyncio.gather(watcher, closing, return_exceptions=True)
+            if not task.done():
+                # Let the WebView drain requests already queued on keep-alive sockets.
+                await asyncio.sleep(0.35)
+                server.should_exit = True
+            await task
         else:
             await task
 
