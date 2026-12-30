@@ -196,8 +196,9 @@ function Thread({ thread, isChosen, onToggle }: ThreadProps) {
         <span className="mono">
           {thread.path}
           {thread.line !== null && `:${thread.line}`}
+          {thread.resolved && " "}
+          {thread.resolved && <span className="tag">resolved</span>}
         </span>
-        {thread.resolved && <span className="tag">resolved</span>}
       </label>
       {!thread.trusted && (
         <p className="field__hint" id={`${id}-who`}>
