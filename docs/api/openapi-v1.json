@@ -10336,6 +10336,14 @@
     }
    }
   },
+  "/api/v1/integrations/github/app": {
+   "delete": {
+    "operationId": "forget_app_api_v1_integrations_github_app_delete",
+    "responses": {
+     "204": {}
+    }
+   }
+  },
   "/api/v1/integrations/github/app/complete": {
    "post": {
     "operationId": "complete_app_api_v1_integrations_github_app_complete_post",

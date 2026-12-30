@@ -32,9 +32,17 @@ publishing still build github.com links.
   installation would have to register an app and switch device flow on by hand; the manifest flow
   already gives that installation an app with fewer steps.
 - **Several connections** belong to the signed-in person and are chosen per repository. API calls
-  pick the token from the repository in the path; git gets one header per repository address.
-- **Revoking:** disconnecting an app connection revokes its current token. A personal token can
-  only be deleted on GitHub, and the screen says so.
+  pick the token from the repository in the path, or from the repository the call is about
+  (GraphQL, issue search). Each git command gets one header, with the token of the repository in
+  the folder's remote, however it is spelled; if that can't be told and several connections exist,
+  it gets none.
+- **No falling back.** A removed connection, or one GitHub refuses, leaves its repositories
+  without access until the person chooses again.
+- **Revoking:** disconnecting an app connection revokes its current token. When the last
+  connection through the app goes, the app's private key is deleted here; **Forget app** removes it
+  at any time. A personal token, and the app itself, can only be deleted on GitHub.
+- **Disabled users** keep their stored connections, sealed, as they keep their other keys; they
+  can't sign in, and background work skips them. Users can't be removed.
 
 Not included: choosing a connection for repository search and for `Connect repository`, which use
 the default connection.

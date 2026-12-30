@@ -186,6 +186,14 @@ async def origin_repo(folder: Path, web_host: str) -> str | None:
         return None
 
 
+async def git_env(client: GitHubClient, folder: Path) -> dict[str, str]:
+    """The environment to fetch or push in `folder`: the key of its repository's connection."""
+    try:
+        return client.git_env(await origin_repo(folder, client.web_host))
+    except GitHubError as exc:
+        raise AppError("github_auth", str(exc)) from exc
+
+
 async def load(storage: StorageBackend, project_id: str | None = None) -> Repositories:
     """The connected repositories of `project_id`, or of the request's project."""
     key = scoped_key(SETTING_KEY) if project_id is None else projects_key(project_id)

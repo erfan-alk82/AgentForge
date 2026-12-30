@@ -89,6 +89,10 @@ account) and chooses which connected repository uses which. **Create GitHub App*
 GitHub to create an app for this installation; then install it on your repositories and choose the
 installation. Personal access tokens stay the default.
 
+A repository whose connection you remove has no access until you choose another; it does not use
+the default account instead. Removing the last connection through the app deletes its private key
+here, and **Forget app** does that at any time. Delete the app on GitHub too.
+
 ## Review comments
 
 After the pull request is open, **Review comments** on the task shows the threads with file and

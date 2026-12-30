@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import anyio
 import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -22,7 +23,8 @@ from fastapi.testclient import TestClient
 from test_issues import IssueWorld, _setup
 from test_pull_requests import api  # noqa: F401  (fixtures)
 
-from agentforge.github_service import GitHubClient
+from agentforge.github_service import GitHubClient, GitHubError
+from agentforge.repos import git_env
 
 TOKENS = {"one": "token-of-account-one", "two": "token-of-account-two"}
 
@@ -51,7 +53,7 @@ class _GitHost(BaseHTTPRequestHandler):
 
     def _serve(self) -> None:
         url = urlsplit(self.path)
-        name = url.path.split("/")[2].removesuffix(".git")
+        name = url.path.split("/")[2].removesuffix(".git").lower()
         sent = self.headers.get("Authorization", "")
         wanted = base64.b64encode(f"x-access-token:{TOKENS[name]}".encode()).decode()
         if sent != f"basic {wanted}":
@@ -65,7 +67,7 @@ class _GitHost(BaseHTTPRequestHandler):
             **os.environ,
             "GIT_PROJECT_ROOT": str(self.root),
             "GIT_HTTP_EXPORT_ALL": "1",
-            "PATH_INFO": url.path,
+            "PATH_INFO": url.path.lower(),
             "QUERY_STRING": url.query,
             "REQUEST_METHOD": self.command,
             "CONTENT_TYPE": self.headers.get("Content-Type", ""),
@@ -125,11 +127,13 @@ def test_clone_and_push_use_each_repositorys_own_connection(
     client = GitHubClient(
         httpx.AsyncClient(), TOKENS["one"], web_url=web, others={"octo/two": TOKENS["two"]}
     )
-    env = client.git_env()
-
     for name in TOKENS:
         folder = tmp_path / f"clone-{name}"
-        _git(tmp_path, "clone", "-q", f"{web}/octo/{name}.git", str(folder), env=env)
+        # Written with capitals in the remote, as GitHub shows many names.
+        written = f"Octo/{name.title()}"
+        url = f"{web}/{written}.git"
+        _git(tmp_path, "clone", "-q", url, str(folder), env=client.git_env(written))
+        env = anyio.run(git_env, client, folder)  # read back from the folder's own remote
         (folder / "a.txt").write_text(name, encoding="utf-8")
         _git(folder, "add", "a.txt")
         _git(folder, "commit", "-qm", "work")
@@ -137,6 +141,14 @@ def test_clone_and_push_use_each_repositorys_own_connection(
         assert _git(root / "octo" / f"{name}.git", "log", "-1", "--format=%s") == "work"
 
     assert {name for name, _ in seen} == set(TOKENS)
+
+
+def test_git_sends_no_key_when_it_cannot_tell_which_or_the_connection_is_gone() -> None:
+    client = GitHubClient(httpx.AsyncClient(), "default-key", others={"octo/two": "unavailable"})
+
+    assert client.git_env(None)["GIT_CONFIG_COUNT"] == "0"
+    with pytest.raises(GitHubError, match="Choose a connection again"):
+        client.git_env("Octo/Two")
 
 
 class AppWorld(IssueWorld):
@@ -155,6 +167,8 @@ class AppWorld(IssueWorld):
     def github(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         self.used.append((path, request.headers.get("Authorization", "")))
+        if path == "/search/issues":
+            return httpx.Response(200, json={"items": []})
         if path == "/app-manifests/the-code/conversions":
             return httpx.Response(201, json={"id": 5, "slug": "forge-app", "pem": self.pem})
         if path == "/app/installations":
@@ -206,6 +220,8 @@ def test_the_app_is_made_installed_used_and_revoked(api: TestClient, world: AppW
     assert "PRIVATE KEY" not in stored and "app-token-secret" not in stored
     assert api.delete(BASE).status_code == 204 and world.revoked == 1
     assert api.get(BASE).json()["connected"] is False
+    # Nothing uses the app any more, so its private key is gone too.
+    assert not api.portal.call(storage.get_setting, "github:app")  # type: ignore[union-attr]
 
 
 def test_a_repository_uses_its_connection_and_a_withdrawn_one_never_falls_back(
@@ -234,3 +250,54 @@ def test_a_repository_uses_its_connection_and_a_withdrawn_one_never_falls_back(
     world.refuse_tokens = True
     refused = api.post(f"{BASE}/app/use", json=use)
     assert refused.status_code >= 400 and "Connect again" in refused.text
+
+
+def _two_accounts(api: TestClient) -> tuple[str, str]:
+    _setup(api)
+    first, second = "first-token-0000000000", "second-token-000000000"
+    assert api.put(BASE, json={"token": first}).status_code == 200
+    added = api.post(f"{BASE}/connections", json={"name": "company", "token": second})
+    assert added.status_code == 204, added.text
+    chosen = {"repo": "octo/app", "name": "company"}
+    assert api.put(f"{BASE}/connections/repo", json=chosen).status_code == 204
+    return first, second
+
+
+def test_removing_a_connection_never_falls_back_to_the_default(
+    api: TestClient, world: AppWorld
+) -> None:
+    first, _ = _two_accounts(api)
+    assert api.delete(f"{BASE}/connections/company").status_code == 204
+    world.used.clear()
+
+    refused = api.get("/api/v1/repos/octo/app/issues/3")
+
+    assert refused.status_code >= 400 and "Choose a connection again" in refused.text
+    sent = [auth for path, auth in world.used if path.startswith("/repos/octo/app")]
+    assert f"Bearer {first}" not in sent
+    assert api.get(f"{BASE}/connections").json()["repos"] == {"octo/app": "company"}
+    chosen = {"repo": "octo/app", "name": None}
+    assert api.put(f"{BASE}/connections/repo", json=chosen).status_code == 204
+    assert api.get("/api/v1/repos/octo/app/issues/3").status_code == 200
+
+
+def test_issue_search_uses_the_repositorys_connection(api: TestClient, world: AppWorld) -> None:
+    _, second = _two_accounts(api)
+    world.used.clear()
+
+    found = api.get("/api/v1/repos/octo/app/issues", params={"q": "x"})
+
+    assert found.status_code == 200, found.text
+    assert [auth for path, auth in world.used if path == "/search/issues"] == [f"Bearer {second}"]
+
+
+def test_forgetting_the_app_removes_its_key_and_connections(api: TestClient) -> None:
+    start = api.post(f"{BASE}/app/start", json={"origin": "http://localhost:5173"}).json()
+    api.post(f"{BASE}/app/complete", json={"code": "the-code", "state": start["state"]})
+    use = {"installation_id": 77, "name": "bot"}
+    assert api.post(f"{BASE}/app/use", json=use).status_code == 204
+
+    assert api.delete(f"{BASE}/app").status_code == 204
+
+    shown = api.get(f"{BASE}/connections").json()
+    assert shown["app"] is None and shown["connections"] == []

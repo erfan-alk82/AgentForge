@@ -502,6 +502,7 @@ export const api = {
       `/api/v1/repos/${repo}/pulls/${number}/review`,
       json("POST", { sha, body }),
     ),
+  forgetApp: () => request<void>("/api/v1/integrations/github/app", { method: "DELETE" }),
   listConnections: () => request<Connections>("/api/v1/integrations/github/connections"),
   addConnection: (name: string, token: string) =>
     request<void>("/api/v1/integrations/github/connections", json("POST", { name, token })),

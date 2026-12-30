@@ -97,7 +97,9 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
         url, pull, sha = None, None, ""
         if plan.push:
             client = await signed_in(services)
-            await git(folder, "push", "-u", "origin", plan.head, env=client.git_env())
+            await git(
+                folder, "push", "-u", "origin", plan.head, env=await repos.git_env(client, folder)
+            )
             sha = await git(folder, "rev-parse", "HEAD")
             # Written down at once: if what follows fails, a retry must know this push was ours.
             mine = await remember_push(services, run_id, plan.head, committed, sha)
