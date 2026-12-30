@@ -1,4 +1,5 @@
 import type {
+  Connections,
   BranchUpdate,
   ReviewDraft,
   AuditEntry,
@@ -499,6 +500,32 @@ export const api = {
     request<{ url: string }>(
       `/api/v1/repos/${repo}/pulls/${number}/review`,
       json("POST", { sha, body }),
+    ),
+  forgetApp: () => request<void>("/api/v1/integrations/github/app", { method: "DELETE" }),
+  listConnections: () => request<Connections>("/api/v1/integrations/github/connections"),
+  addConnection: (name: string, token: string) =>
+    request<void>("/api/v1/integrations/github/connections", json("POST", { name, token })),
+  removeConnection: (name: string) =>
+    request<void>(`/api/v1/integrations/github/connections/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+  useConnection: (repo: string, name: string | null) =>
+    request<void>("/api/v1/integrations/github/connections/repo", json("PUT", { repo, name })),
+  startApp: (origin: string, organization: string) =>
+    request<{ action: string; manifest: string }>(
+      "/api/v1/integrations/github/app/start",
+      json("POST", { origin, organization }),
+    ),
+  completeApp: (code: string, state: string) =>
+    request<void>("/api/v1/integrations/github/app/complete", json("POST", { code, state })),
+  appInstallations: () =>
+    request<{ id: number; account: string }[]>(
+      "/api/v1/integrations/github/app/installations",
+    ),
+  useInstallation: (installation_id: number, name: string) =>
+    request<void>(
+      "/api/v1/integrations/github/app/use",
+      json("POST", { installation_id, name }),
     ),
   pullReview: (id: string) => request<PullReview>(`/api/v1/runs/${id}/review`),
   addressComments: (id: string, threads: number[], instructions: string) =>

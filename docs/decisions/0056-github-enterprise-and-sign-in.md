@@ -19,5 +19,30 @@
 The address is per installation, so one installation talks to one GitHub. Skill sources and skill
 publishing still build github.com links.
 
-Not included: GitHub App, device sign-in, several connections chosen per repository, revoking a
-token on GitHub, and the security review the issue asks for.
+## Added later
+
+- **GitHub App through the manifest flow.** The browser posts the manifest to GitHub and returns
+  with a one-time code, exchanged for the app's id and private key; the key is stored sealed
+  (ADR 0018). GitHub's documentation does not say whether a `localhost` redirect is accepted; it
+  is a redirect in the person's own browser, so it should work, but this was not tried against
+  GitHub. No webhook is registered.
+- **Installation tokens** are asked for when needed, kept in memory and never stored. A withdrawn
+  app is refused; it never falls back to another account.
+- **Device sign-in is not built.** It needs a client id. AgentForge has none to share, so each
+  installation would have to register an app and switch device flow on by hand; the manifest flow
+  already gives that installation an app with fewer steps.
+- **Several connections** belong to the signed-in person and are chosen per repository. API calls
+  pick the token from the repository in the path, or from the repository the call is about
+  (GraphQL, issue search). Each git command gets one header, with the token of the repository in
+  the folder's remote, however it is spelled; if that can't be told and several connections exist,
+  it gets none.
+- **No falling back.** A removed connection, or one GitHub refuses, leaves its repositories
+  without access until the person chooses again.
+- **Revoking:** disconnecting an app connection revokes its current token. When the last
+  connection through the app goes, the app's private key is deleted here; **Forget app** removes it
+  at any time. A personal token, and the app itself, can only be deleted on GitHub.
+- **Disabled users** keep their stored connections, sealed, as they keep their other keys; they
+  can't sign in, and background work skips them. Users can't be removed.
+
+Not included: choosing a connection for repository search and for `Connect repository`, which use
+the default connection.

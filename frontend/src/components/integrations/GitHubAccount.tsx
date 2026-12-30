@@ -49,8 +49,9 @@ export function GitHubAccount({ status, tools, expires, onChanged }: Props) {
   };
   const disconnect = async () => {
     const confirmed = await confirmAction({
-      message:
-        "Disconnect GitHub? The saved token is deleted from AgentForge. Connected repositories keep their settings.",
+      message: github?.token_hint
+        ? "Disconnect GitHub? The saved token is deleted from AgentForge. Connected repositories keep their settings."
+        : "Disconnect GitHub? The app’s token is revoked, and its private key is deleted here when no other connection uses it. Connected repositories keep their settings.",
       confirmLabel: "Disconnect GitHub",
       tone: "danger",
     });
@@ -107,7 +108,13 @@ export function GitHubAccount({ status, tools, expires, onChanged }: Props) {
 
       {github?.connected && (
         <p className="field__hint">
-          Token <span className="mono">{github.token_hint}</span>
+          {github.token_hint ? (
+            <>
+              Token <span className="mono">{github.token_hint}</span>
+            </>
+          ) : (
+            "Through the GitHub App"
+          )}
           {expiry && (
             <>
               {" · "}

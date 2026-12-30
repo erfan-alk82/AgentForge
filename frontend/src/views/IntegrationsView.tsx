@@ -1,4 +1,5 @@
 import { api } from "../api/client";
+import { GitHubConnections } from "../components/GitHubConnections";
 import { GitHubAccount } from "../components/integrations/GitHubAccount";
 import { McpServers } from "../components/McpServers";
 import { Repositories } from "../components/Repositories";
@@ -29,6 +30,7 @@ export function IntegrationsView() {
         expires={isConnected ? tokenExpiry(repos) : null}
         onChanged={() => Promise.all([status.reload(), repositories.reload()])}
       />
+      {isConnected && <GitHubConnections />}
       {/* Without a token the connected repositories still have rules worth seeing. */}
       {(isConnected || (status.data && repos.length > 0)) && <Repositories stored={repositories} />}
       <McpServers />

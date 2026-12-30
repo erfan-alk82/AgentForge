@@ -208,9 +208,12 @@ async def add_to_pull(
     return "\n".join(failed)
 
 
-def _run_git(ws: Any, argv: list[str], cwd: Any) -> str:
+def _run_git(ws: Any, argv: list[str], cwd: Any, repo: str | None) -> str:
     client = _client(ws)
-    env = {**os.environ, **client.git_env()}
+    try:
+        env = {**os.environ, **client.git_env(repo)}
+    except GitHubError as exc:
+        raise WorkspaceError(str(exc)) from exc
     try:
         done = subprocess.run(
             # The repository is untrusted and `env` carries the token: none of its hooks
@@ -240,7 +243,7 @@ async def _git_clone(ws: Any, args: dict[str, Any]) -> str:
     if target.exists():
         raise WorkspaceError(f"'{ws.display(target)}' already exists in the workspace.")
     url = f"https://{_client(ws).web_host}/{repo}.git"
-    output = await asyncio.to_thread(_run_git, ws, ["clone", url, str(target)], ws.root)
+    output = await asyncio.to_thread(_run_git, ws, ["clone", url, str(target)], ws.root, repo)
     return f"Cloned {repo} into {ws.display(target)}.\n{output}".strip()
 
 
@@ -250,7 +253,8 @@ async def _git_push(ws: Any, args: dict[str, Any]) -> str:
         raise WorkspaceError("Invalid branch name.")
     cwd = ws.resolve(string_arg(args, "path", default="."))
     await _refuse_base_push(ws, args, branch)
-    return await asyncio.to_thread(_run_git, ws, ["push", "-u", "origin", branch], cwd)
+    remote = await origin_repo(cwd, _client(ws).web_host)
+    return await asyncio.to_thread(_run_git, ws, ["push", "-u", "origin", branch], cwd, remote)
 
 
 async def _refuse_base_push(ws: Any, args: dict[str, Any], branch: str) -> None:

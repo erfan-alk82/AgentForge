@@ -113,7 +113,7 @@ def test_authenticated_git_disables_hooks_and_fsmonitor(
     monkeypatch.setattr(github_tools.subprocess, "run", run)
     client = GitHubClient(http=None, token="ghp_secret")  # type: ignore[arg-type]
     ws = Workspace(tmp_path, max_output_chars=1000, command_timeout_s=5, github=client)
-    github_tools._run_git(ws, ["push", "-u", "origin", "main"], tmp_path)
+    github_tools._run_git(ws, ["push", "-u", "origin", "main"], tmp_path, "octo/app")
     [argv] = seen
     assert f"core.hooksPath={os.devnull}" in argv
     assert "core.fsmonitor=false" in argv

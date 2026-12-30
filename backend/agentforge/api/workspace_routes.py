@@ -221,12 +221,16 @@ async def clone_workspace(body: CloneIn, services: ServicesDep) -> WorkspaceOut:
         raise AppError("invalid_repo", str(exc)) from exc
     client = await services.github.client()
     folder = body.folder.strip() or repo.split("/")[1]
+    try:
+        env = client.git_env(repo) if client else None
+    except GitHubError as exc:
+        raise AppError("github_auth", str(exc)) from exc
     record = await services.workspaces.clone(
         repo,
         body.parent,
         folder,
         body.name or folder,
-        client.git_env() if client else None,
+        env,
         web,
     )
     default = (await services.workspaces.default()).path
