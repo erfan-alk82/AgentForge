@@ -18,6 +18,7 @@ import { ProvidersView } from "./views/ProvidersView";
 import { RunView } from "./views/RunView";
 import { WorkspacesView } from "./views/WorkspacesView";
 import { AgentsView } from "./views/AgentsView";
+import { GitHubAppReturn } from "./components/GitHubAppReturn";
 import { IntegrationsView } from "./views/IntegrationsView";
 import { IssuesView } from "./views/IssuesView";
 import { MonitoringView } from "./views/MonitoringView";
@@ -164,6 +165,7 @@ export function App() {
         </ErrorBoundary>
         </main>
       </div>
+      <GitHubAppReturn />
       <ConfirmHost />
       <ToastHost />
     </div>

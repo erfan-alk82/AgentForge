@@ -1399,6 +1399,25 @@
     ],
     "type": "object"
    },
+   "CompleteIn": {
+    "properties": {
+     "code": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "state": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "state"
+    ],
+    "type": "object"
+   },
    "ConnectIn": {
     "properties": {
      "repo": {
@@ -7551,6 +7570,28 @@
     ],
     "type": "object"
    },
+   "StartIn": {
+    "properties": {
+     "name": {
+      "default": "AgentForge",
+      "pattern": "^[A-Za-z0-9 _-]{1,34}$",
+      "type": "string"
+     },
+     "organization": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9-]{0,39}$",
+      "type": "string"
+     },
+     "origin": {
+      "maxLength": 300,
+      "type": "string"
+     }
+    },
+    "required": [
+     "origin"
+    ],
+    "type": "object"
+   },
    "StatsOut": {
     "properties": {
      "bytes": {
@@ -8051,6 +8092,24 @@
     ],
     "type": "object"
    },
+   "TokenIn": {
+    "properties": {
+     "name": {
+      "pattern": "^[A-Za-z0-9 _-]{1,40}$",
+      "type": "string"
+     },
+     "token": {
+      "maxLength": 300,
+      "minLength": 10,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "token"
+    ],
+    "type": "object"
+   },
    "ToolOut": {
     "properties": {
      "description": {
@@ -8115,6 +8174,28 @@
     "required": [
      "name",
      "content_base64"
+    ],
+    "type": "object"
+   },
+   "UseIn": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "repo": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo"
     ],
     "type": "object"
    },
@@ -8496,6 +8577,22 @@
     },
     "required": [
      "name"
+    ],
+    "type": "object"
+   },
+   "agentforge__api__connection_routes__InstallIn": {
+    "properties": {
+     "installation_id": {
+      "type": "integer"
+     },
+     "name": {
+      "default": "default",
+      "pattern": "^[A-Za-z0-9 _-]{1,40}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "installation_id"
     ],
     "type": "object"
    },
@@ -10054,6 +10151,212 @@
        }
       }
      },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/app/complete": {
+   "post": {
+    "operationId": "complete_app_api_v1_integrations_github_app_complete_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompleteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/app/installations": {
+   "get": {
+    "operationId": "list_installations_api_v1_integrations_github_app_installations_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/app/start": {
+   "post": {
+    "operationId": "start_app_api_v1_integrations_github_app_start_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/app/use": {
+   "post": {
+    "operationId": "use_installation_api_v1_integrations_github_app_use_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/agentforge__api__connection_routes__InstallIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/connections": {
+   "get": {
+    "operationId": "list_connections_api_v1_integrations_github_connections_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "add_connection_api_v1_integrations_github_connections_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/connections/repo": {
+   "put": {
+    "operationId": "use_connection_api_v1_integrations_github_connections_repo_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UseIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/connections/{name}": {
+   "delete": {
+    "operationId": "remove_connection_api_v1_integrations_github_connections__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {},
      "422": {
       "content": {
        "application/json": {

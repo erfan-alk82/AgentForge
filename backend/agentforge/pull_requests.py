@@ -318,7 +318,7 @@ def _match(commit: dict[str, Any], checked_tree: str | None) -> str:
 
 async def redactor(services: Services, client: GitHubClient, workspace: str) -> pr_body.Redactor:
     """What must not leave this installation, for text about this workspace."""
-    secrets = [client.token]
+    secrets = list(client.tokens)
     for record in await services.storage.list_providers():
         secrets += [record.api_key or "", record.base_url or ""]
         secrets.append(urlsplit(record.base_url or "").netloc)

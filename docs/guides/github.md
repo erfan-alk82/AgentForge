@@ -82,6 +82,13 @@ working copy. It keeps anything that was not merged, and leaves GitHub as it is.
 On an issue, **Say on GitHub that work started** can comment, assign you or add a label. All are
 off until you choose them, and are previewed before sending.
 
+## More accounts and a GitHub App
+
+In **Integrations**, **More connections and GitHub App** adds a second token (for example a company
+account) and chooses which connected repository uses which. **Create GitHub App** sends you to
+GitHub to create an app for this installation; then install it on your repositories and choose the
+installation. Personal access tokens stay the default.
+
 ## Review comments
 
 After the pull request is open, **Review comments** on the task shows the threads with file and

@@ -7,6 +7,7 @@ import { toast } from "../lib/toast";
 import { McpServers } from "../components/McpServers";
 import { Repositories } from "../components/Repositories";
 import { useResource } from "../hooks/useResource";
+import { GitHubConnections } from "../components/GitHubConnections";
 
 const TOKEN_PATH = "/settings/personal-access-tokens/new";
 
@@ -124,7 +125,9 @@ export function IntegrationsView() {
 
         {github?.connected && (
           <div className="form-actions">
-            <span className="field__hint mono">Token {github.token_hint}</span>
+            <span className="field__hint mono">
+              {github.token_hint ? `Token ${github.token_hint}` : "Through the GitHub App"}
+            </span>
             <button type="button" className="btn btn--danger" onClick={() => void disconnect()}>
               <Unplug size={16} aria-hidden /> Disconnect
             </button>
@@ -150,6 +153,7 @@ export function IntegrationsView() {
           </div>
         )}
       </section>
+      {github?.connected && <GitHubConnections />}
 
       {github?.connected && <Repositories />}
 

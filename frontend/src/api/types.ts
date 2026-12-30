@@ -992,6 +992,13 @@ export interface ReviewDraft {
   left_out: string[];
 }
 
+export interface Connections {
+  connections: { name: string; kind: string; login: string }[];
+  /** "owner/name" in lower case -> the connection it uses. */
+  repos: Record<string, string>;
+  app: { slug: string; url: string } | null;
+}
+
 export interface PullReview {
   url: string;
   threads: ReviewThread[];
