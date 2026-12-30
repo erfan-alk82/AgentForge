@@ -142,6 +142,24 @@ def test_the_progress_comment_is_one_comment_and_needs_comments_allowed(
         assert world.writes.count("POST") == 1
 
 
+def test_the_progress_comment_says_when_a_person_must_approve(
+    api: TestClient, world: AutoWorld, settings: Settings
+) -> None:
+    provider = _setup(api)
+    _rule(api, settings, provider, progress_comment=True)
+    rules = {"workspace": str(settings.default_workspace)}
+    body = {**rules, "settings": {"actions": {"comment": "allowed"}}}
+    assert api.put(LABEL.removesuffix("/label"), json=body).status_code == 200
+    world.calls = [("write_file", {"path": "a.txt", "content": "x"})]
+    world.labelled = {3: (101, "writer")}
+
+    _tick(api)
+    _events_until(api, _runs(api)[0]["id"], "approval.requested")
+    _tick(api)
+
+    assert "waiting for a person" in world.comments[0]["body"]
+
+
 def test_board_mode_adds_the_issue_and_starts_nothing(
     api: TestClient, world: AutoWorld, settings: Settings
 ) -> None:

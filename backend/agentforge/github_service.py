@@ -114,10 +114,9 @@ class GitHubClient:
             response = await self._send(method, path, **kwargs)
             return response.json() if response.content else None
         # Asked conditionally: an unchanged answer costs nothing of the rate limit.
-        found = _REPO_PATH.match(path)
-        token = self.token_for(found[1]) if found else self.token
+        sent = self._headers(kwargs.get("about") or path).get("Authorization", "")
         key = hashlib.sha256(
-            f"{token}\0{self.api_base}{path}\0{kwargs.get('params')}".encode()
+            f"{sent}\0{self.api_base}{path}\0{kwargs.get('params')}".encode()
         ).hexdigest()
         known = _answers.get(key)
         response = await self._send(method, path, etag=known[0] if known else "", **kwargs)

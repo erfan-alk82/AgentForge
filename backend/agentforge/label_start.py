@@ -27,7 +27,7 @@ from agentforge.identity import (
     current_scope,
     project_for_new_rows,
 )
-from agentforge.models import utcnow
+from agentforge.models import RunStatus, utcnow
 from agentforge.services import Services
 
 logger = logging.getLogger(__name__)
@@ -326,8 +326,8 @@ class LabelStarter:
         run = await self._services.storage.get_run(seen.run_id) if seen.run_id else None
         if run is None or rules is None or rules.mode("comment") != "allowed":
             return
-        state = {"completed": "completed", "waiting_approval": "waiting"}.get(
-            str(run.status.value), "stopped" if run.status.is_terminal else "running"
+        state = {RunStatus.COMPLETED: "completed", RunStatus.AWAITING_APPROVAL: "waiting"}.get(
+            run.status, "stopped" if run.status.is_terminal else "running"
         )
         if state == seen.said:
             return
