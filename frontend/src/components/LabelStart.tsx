@@ -22,10 +22,7 @@ export function LabelStart({ repo }: { repo: string }) {
 }
 
 function LabelDrawer({ repo, onClose }: { repo: string; onClose: () => void }) {
-  const load = useCallback(
-    () => Promise.all([api.labelRule(repo), api.listProviders()]),
-    [repo],
-  );
+  const load = useCallback(() => Promise.all([api.labelRule(repo), api.listProviders()]), [repo]);
   const loaded = useResource(load);
   const description =
     "Only a label set by someone who can write to the repository counts. Tasks run as you and " +
@@ -68,6 +65,9 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
     label: status.label,
     provider_id: status.provider_id || providers[0]?.id || "",
     per_day: status.per_day,
+    mode: status.mode ?? "start",
+    tokens_per_day: status.tokens_per_day ?? 0,
+    progress_comment: status.progress_comment ?? false,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -132,6 +132,21 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           onChange={(provider_id) => setRule({ ...rule, provider_id })}
         />
       </div>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-mode`}>
+          What happens
+        </label>
+        <Select
+          id={`${id}-mode`}
+          className="input"
+          value={rule.mode ?? "start"}
+          options={[
+            { value: "start", label: "Start a task" },
+            { value: "board", label: "Only add it to the task board" },
+          ]}
+          onChange={(mode) => setRule({ ...rule, mode: mode as LabelRule["mode"] })}
+        />
+      </div>
       <label className="field">
         <span className="field__label">Tasks per day, at most</span>
         <input
@@ -143,6 +158,33 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           onChange={(e) => setRule({ ...rule, per_day: Number(e.target.value) })}
         />
       </label>
+      <label className="field">
+        <span className="field__label">Tokens per day, at most (0: no limit)</span>
+        <input
+          className="input"
+          type="number"
+          min={0}
+          value={rule.tokens_per_day}
+          onChange={(e) => setRule({ ...rule, tokens_per_day: Number(e.target.value) })}
+        />
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={rule.progress_comment}
+          onChange={(e) => setRule({ ...rule, progress_comment: e.target.checked })}
+        />
+        <span className="check__label">
+          Keep one progress comment on the issue (needs “Comment: allowed”)
+        </span>
+      </label>
+      {rule.progress_comment && (
+        <p className="field__hint">
+          It says one of: “AgentForge is working on this.”, “… is waiting for a person’s
+          approval.”, “… finished its task. A person reviews the result next.” or “…’s task
+          stopped before finishing.”
+        </p>
+      )}
       {status.last && (
         <p className="field__hint">
           {status.last} Started today: {status.started_today}.

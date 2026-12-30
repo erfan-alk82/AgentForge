@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - One commit per task step as a choice, saying on an issue that work started, the state of checks, review and merge on a task and its issue, and cleanup after the merge (#205).
 - Update a pull request's branch from its base (with an agent for conflicts), review any pull request of a connected repository, drafted replies and resolved threads (#206).
 - A GitHub App through GitHub's manifest flow, and several connections chosen per repository (#203).
+- Optional webhooks, conditional requests, label tasks that only go onto the board, a token budget and one progress comment, and importing a milestone or epic (#207).
 
 ### Changed
 - With a repository connected, `git push` in a command is refused; agents push with `git_push` (#202).

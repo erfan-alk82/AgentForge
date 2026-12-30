@@ -19,7 +19,26 @@
 
 ## Consequences
 
-AgentForge sets no labels and writes no comments here, so it cannot react to its own.
+AgentForge refuses to set the trigger label itself. Its progress comment is fixed text that no
+trigger reads.
 
-Not included: webhooks, conditional requests, adding to the task board instead of starting, a
-money or token budget, the progress comment, milestones and Projects, and importing an epic.
+## Added later (#207)
+
+- **Webhooks are optional and only a hint.** The route needs no sign-in; it checks
+  `X-Hub-Signature-256` against a secret an administrator set (stored sealed), takes each body and
+  delivery id once, and then only looks again. Nothing in a delivery is read as data. Without a
+  secret the route does not exist.
+- **Conditional requests** for every REST read, kept per token, so one account's answers are never
+  given to another. The watching slows from two minutes to thirty while nothing changes, which
+  also covers GitHub asking to wait.
+- **Background refresh** of connected repositories, with an owner's connection; a repository or the
+  project default can switch it off.
+- **Add to the board** as the other choice to starting, and a daily **token** budget. Tokens, not
+  money: every provider reports them, prices are not always known, and money budgets stay per
+  provider.
+- **One progress comment**, off by default. Nobody is there to approve it, so it is posted only
+  where the repository allows comments without asking. Its text is fixed, so nothing private can be
+  in it. A hidden marker finds it again after a lost reply.
+- **Milestones and Projects are read, not written.** A milestone's or an epic's open issues are
+  imported onto the board in "blocked by" order; nothing starts. Sub-issues in other repositories
+  are left out.

@@ -100,7 +100,12 @@ export interface RoutingRow {
 }
 
 export interface RoutingReport {
-  totals: { tasks: number; completed: number; cost: number | null; cost_per_completed: number | null };
+  totals: {
+    tasks: number;
+    completed: number;
+    cost: number | null;
+    cost_per_completed: number | null;
+  };
   rows: RoutingRow[];
   suggestions: { kind: string; current: string; suggested: string; reason: string }[];
 }
@@ -575,7 +580,10 @@ export interface Workflow {
   updated_at: string;
 }
 
-export type WorkflowInput = Pick<Workflow, "name" | "description" | "nodes" | "edges" | "delegation">;
+export type WorkflowInput = Pick<
+  Workflow,
+  "name" | "description" | "nodes" | "edges" | "delegation"
+>;
 
 export interface Skill {
   id: string;
@@ -831,6 +839,7 @@ export interface RepoSettings {
   test_command?: string | null;
   lint_command?: string | null;
   pr_template?: boolean | null;
+  auto_refresh?: boolean | null;
 }
 
 export interface ConnectedRepo {
@@ -1005,11 +1014,19 @@ export interface PullReview {
   reviews: { author: string; state: string; body: string }[];
 }
 
+export interface Planning {
+  milestones: { number: number; title: string; open_issues: number }[];
+  projects: { number: number; title: string; url: string }[] | null;
+}
+
 export interface LabelRule {
   enabled: boolean;
   label: string;
   provider_id: string;
   per_day: number;
+  mode?: "start" | "board";
+  tokens_per_day?: number;
+  progress_comment?: boolean;
 }
 
 export interface LabelStatus extends LabelRule {
@@ -1049,8 +1066,21 @@ export interface Resources {
   cpu_count: number;
   load_avg: number[] | null;
   memory: { total: number; used: number; percent: number };
-  disks: { label: string; path: string; total: number; used: number; free: number; percent: number }[];
-  process: { rss: number; threads: number; cpu_percent: number; uptime_s: number; children: number };
+  disks: {
+    label: string;
+    path: string;
+    total: number;
+    used: number;
+    free: number;
+    percent: number;
+  }[];
+  process: {
+    rss: number;
+    threads: number;
+    cpu_percent: number;
+    uptime_s: number;
+    children: number;
+  };
   active_runs: number;
   sampled_at: string;
 }

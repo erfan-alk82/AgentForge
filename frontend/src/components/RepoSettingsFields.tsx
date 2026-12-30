@@ -30,7 +30,8 @@ export type Draft = Record<
   | "model_tier"
   | "test_command"
   | "lint_command"
-  | "pr_template",
+  | "pr_template"
+  | "auto_refresh",
   string
 > & { actions: Partial<Record<RepoAction, RepoMode>> };
 
@@ -61,6 +62,7 @@ export function toDraft(settings: RepoSettings): Draft {
     test_command: settings.test_command ?? "",
     lint_command: settings.lint_command ?? "",
     pr_template: settings.pr_template == null ? "" : String(settings.pr_template),
+    auto_refresh: settings.auto_refresh == null ? "" : String(settings.auto_refresh),
     actions: settings.actions ?? {},
   };
 }
@@ -83,6 +85,7 @@ export function fromDraft(draft: Draft): RepoSettings {
     test_command: draft.test_command.trim() || null,
     lint_command: draft.lint_command.trim() || null,
     pr_template: draft.pr_template === "" ? null : draft.pr_template === "true",
+    auto_refresh: draft.auto_refresh === "" ? null : draft.auto_refresh === "true",
     actions: draft.actions,
   };
 }
@@ -193,6 +196,17 @@ export function RepoSettingsFields({ draft, onChange, inherited }: Props) {
       )}
       {text("test_command", "Test command", "Run before an agent’s work counts as done.")}
       {text("lint_command", "Lint command")}
+      <h3 className="section-title">Background</h3>
+      {select(
+        "auto_refresh",
+        "Check access and health again now and then",
+        draft.auto_refresh,
+        [
+          ["true", "Yes"],
+          ["false", "No"],
+        ],
+        (value) => set("auto_refresh", value),
+      )}
       <h3 className="section-title">What agents may do</h3>
       {ACTIONS.map(([action, label]) =>
         select(

@@ -6,6 +6,7 @@ import { navigate, routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
+import { ImportPlanning } from "./ImportPlanning";
 import { LabelStart } from "./LabelStart";
 import { ReviewPull } from "./ReviewPull";
 import { healthInWords, rightsInWords } from "./Repositories";
@@ -116,6 +117,7 @@ function Details({ link, reload }: { link: ConnectedRepo; reload: () => Promise<
         </div>
       </section>
       <ReviewPull repo={link.repo} />
+      <ImportPlanning repo={link.repo} />
       <form
         className="panel stack"
         aria-label="Settings"

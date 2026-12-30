@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from agentforge import label_start
@@ -90,9 +90,11 @@ async def label_rule(owner: str, name: str, services: ServicesDep) -> label_star
 
 @router.put(RepoPath + "/label", response_model=label_start.LabelStatus)
 async def set_label_rule(
-    owner: str, name: str, body: label_start.LabelRule, services: ServicesDep
+    owner: str, name: str, body: label_start.LabelRule, services: ServicesDep, request: Request
 ) -> label_start.LabelStatus:
     """Whoever saves this is the person whose rights the started tasks use."""
     project, repo = project_for_new_rows(), f"{owner}/{name}"
     await label_start.save(services, project, repo, body)
+    if labels := getattr(request.app.state, "labels", None):
+        labels.hint.set()  # look soon: the watching may have slowed down
     return await label_start.status(services, project, repo)
