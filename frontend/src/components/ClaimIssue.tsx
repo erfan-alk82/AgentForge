@@ -40,7 +40,7 @@ export function ClaimIssue({ repo, number }: { repo: string; number: number }) {
   };
 
   return (
-    <details>
+    <details className="disclosure">
       <summary>Say on GitHub that work started</summary>
       <div className="stack">
         <div className="field">
