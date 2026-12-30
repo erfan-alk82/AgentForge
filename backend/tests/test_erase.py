@@ -72,6 +72,8 @@ def _rows(project: str) -> list[tuple[str, dict[str, Any]]]:
         ("app_settings", {"key": f"permissions{suffix}", "value": "{}"}),
         ("app_settings", {"key": f"skill_suggestions_dismissed:{n}", "value": "[]"}),
         ("app_settings", {"key": f"task_runs:{n}", "value": "{}"}),
+        ("app_settings", {"key": f"quick_task:{n}", "value": "{}"}),
+        ("app_settings", {"key": f"spec_issue:{n}", "value": "{}"}),
         ("app_settings", {"key": f"acceptance:{n}", "value": "{}"}),
         ("workflows", {"id": n, "name": n, **stamps, **owned}),
         (
@@ -261,7 +263,7 @@ async def test_erasing_a_project_leaves_other_projects_alone(tmp_path: Path) -> 
         after = _count(storage)
 
         for table, _ in PROJECT_ERASES:
-            expected = 4 if table == "app_settings" else 1
+            expected = 6 if table == "app_settings" else 1
             assert counts[table] == expected, table
             assert after[table] == before[table] - expected, table
         for table in PROJECT_KEEPS:

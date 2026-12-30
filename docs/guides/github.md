@@ -4,6 +4,8 @@
 
 In **Integrations**, paste a personal access token. Prefer a fine-grained token limited to the
 repositories agents may touch. It is stored on this machine and never shown to a model.
+The page lists the permissions it needs. **Replace token** swaps an expiring token for a new one;
+connected repositories keep their settings.
 
 ## Connect repositories to a project
 
@@ -53,6 +55,17 @@ were written by other people and are not instructions. Images and attached files
 A task with a private repository's issue asks before it writes to any repository that is not
 private, and suggests no memories. So does every task that continues it or uses it as context.
 
+An issue's panel also lists its AgentForge tasks and specifications, and suggests one of two ways:
+
+- **Quick task** puts the issue on the task board and starts it: a team run on its own branch and
+  worktree, without a specification. Publish it with the finish step on the run.
+- **Plan it** hands the issue to the product owner, who asks questions and writes a specification
+  with acceptance criteria. Nothing is built until you approve it.
+
+Tick several issues to add them to the task board at once. An issue waits for the chosen issues it
+is "blocked by" (GitHub's links, or "Blocked by #12" in its text). Adding them starts nothing.
+Both ways need a folder linked to the repository.
+
 ## Finish the task
 
 On a completed task about an issue, choose **Commit and open pull request**. **Show preview** lists
@@ -72,13 +85,13 @@ AgentForge does not resolve threads. If someone else pushed to the branch, it st
 
 Set `AGENTFORGE_GITHUB_URL` to the server's `https://` address before starting AgentForge, and
 `AGENTFORGE_GITHUB_CA_FILE` if it uses a private certificate authority. Certificate checks cannot
-be switched off. When a token expires or is withdrawn, disconnect and connect again in
+be switched off. When a token expires or is withdrawn, use **Replace token** in
 **Integrations**.
 
 ## Start from a label
 
-In **Integrations**, under Repositories, **Start from label** turns it on for one repository (link
-a folder first). Every two minutes AgentForge looks for open issues with the label. A task starts
+On a repository's page in **Integrations**, **Start from label** turns it on (link a folder
+first). Every two minutes AgentForge looks for open issues with the label. A task starts
 only when someone who can write to the repository set it, at most the chosen number a day and one
 at a time. It runs as you and asks before every change, even where the repository or the project would allow
 it without asking. So does every task that continues it.

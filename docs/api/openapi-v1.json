@@ -695,6 +695,28 @@
     ],
     "type": "object"
    },
+   "BoardIn": {
+    "properties": {
+     "numbers": {
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "type": "array"
+     },
+     "provider_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "numbers",
+     "provider_id"
+    ],
+    "type": "object"
+   },
    "BudgetsOut": {
     "properties": {
      "day": {
@@ -2889,6 +2911,46 @@
     ],
     "type": "object"
    },
+   "IssueWork": {
+    "properties": {
+     "reason": {
+      "type": "string"
+     },
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/WorkRun"
+      },
+      "type": "array"
+     },
+     "specs": {
+      "items": {
+       "$ref": "#/components/schemas/WorkSpec"
+      },
+      "type": "array"
+     },
+     "suggestion": {
+      "enum": [
+       "quick",
+       "planned"
+      ],
+      "type": "string"
+     },
+     "tasks": {
+      "items": {
+       "$ref": "#/components/schemas/WorkTask"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "suggestion",
+     "reason",
+     "tasks",
+     "runs",
+     "specs"
+    ],
+    "type": "object"
+   },
    "JobsOut": {
     "properties": {
      "job": {
@@ -4202,6 +4264,19 @@
     },
     "type": "object"
    },
+   "PlanIn": {
+    "properties": {
+     "provider_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_id"
+    ],
+    "type": "object"
+   },
    "PlanOut": {
     "properties": {
      "assignees": {
@@ -4321,6 +4396,17 @@
      "push",
      "open_pull",
      "digest"
+    ],
+    "type": "object"
+   },
+   "PlannedOut": {
+    "properties": {
+     "spec_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "spec_id"
     ],
     "type": "object"
    },
@@ -7847,6 +7933,74 @@
      "author",
      "state",
      "body"
+    ],
+    "type": "object"
+   },
+   "WorkRun": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "task": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "status",
+     "task"
+    ],
+    "type": "object"
+   },
+   "WorkSpec": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "status"
+    ],
+    "type": "object"
+   },
+   "WorkTask": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "run_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "status",
+     "run_id"
     ],
     "type": "object"
    },
@@ -11459,6 +11613,62 @@
     }
    }
   },
+  "/api/v1/repos/{owner}/{name}/issues/board": {
+   "post": {
+    "operationId": "add_to_board_api_v1_repos__owner___name__issues_board_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BoardIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/WorkTask"
+         },
+         "type": "array"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/repos/{owner}/{name}/issues/{number}": {
    "get": {
     "operationId": "get_issue_api_v1_repos__owner___name__issues__number__get",
@@ -11494,6 +11704,118 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/IssueDetail"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/issues/{number}/plan": {
+   "post": {
+    "operationId": "plan_issue_api_v1_repos__owner___name__issues__number__plan_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlannedOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/issues/{number}/work": {
+   "get": {
+    "operationId": "issue_tasks_api_v1_repos__owner___name__issues__number__work_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IssueWork"
         }
        }
       }

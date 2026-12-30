@@ -25,5 +25,16 @@
 The approval guard covers the GitHub tools. It cannot recognise private text in a `run_command`
 that publishes, or in memory an agent writes itself; both still follow their own approval rules.
 
-Not included: tracked tasks without a spec, handing an issue to the product owner, putting several
-issues on the task board ordered by "blocked by", and listing the tasks of an issue on its page.
+## Added later: two ways to work
+
+- **A tracked task may have no specification** (`spec_id` empty), made only from an issue. Its
+  folder, provider and issue are a setting per task, erased with the project; no new column.
+  A task with a specification is unchanged: it still needs it approved.
+- Such a task is published with the run's finish step (ADR 0054), from its own branch; the
+  specification's pull request preview refuses it.
+- **Planning** creates a specification from the same bounded issue text. Its tasks and prototype
+  inherit the private mark.
+- **The size suggestion** is a few counts (length, checkboxes, comments, an `epic` label), shown
+  as advice.
+- **The board** orders by GitHub's "blocked by" links and by the same words in the text. Asking
+  twice adds nothing twice.

@@ -14,14 +14,18 @@ import { Select } from "./ui/Select";
 const PER_DAY = { min: 1, max: 20 };
 
 /** Whether a labelled issue of this repository starts a task by itself. */
-export function LabelStart({ repo }: { repo: string }) {
+export function LabelStart({ repo, onClosed }: { repo: string; onClosed?: () => void }) {
   const [isOpen, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    onClosed?.();
+  };
   return (
     <>
       <button type="button" className="btn" onClick={() => setOpen(true)}>
         <Tag size={16} aria-hidden /> Start from label
       </button>
-      {isOpen && <LabelDrawer repo={repo} onClose={() => setOpen(false)} />}
+      {isOpen && <LabelDrawer repo={repo} onClose={close} />}
     </>
   );
 }

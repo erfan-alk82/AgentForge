@@ -14,13 +14,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from agentforge import prototypes
+from agentforge import prototypes, run_marks
 from agentforge.acceptance import TEST_TASK_TITLE
 from agentforge.agent.roles import extract_json
 from agentforge.agent.run_manager import RunManager
 from agentforge.agents_service import AgentService
 from agentforge.errors import AppError, ConflictError, NotFoundError
-from agentforge.gitops import commit_file, read_file
+from agentforge.gitops import commit_file, read_file, require_repository
 from agentforge.identity import actor_name, project_for_new_rows
 from agentforge.models import (
     DraftTask,
@@ -123,6 +123,7 @@ class SpecService:
         if len(spec.feedback) >= MAX_PROTOTYPES:
             raise ConflictError("too_many_prototypes", "Write the spec from what you have.")
         workspace = Path(spec.workspace)
+        await require_repository(workspace)
         branch = f"{prototypes.BRANCH_PREFIX}{spec.id[:8]}-{len(spec.feedback) + 1}"
         target = prototypes.folder(self._data_dir, spec.id)
         root = await prototypes.open_branch(workspace, target, branch)
@@ -137,6 +138,7 @@ class SpecService:
                 provider_id=spec.provider_id,
                 context=document(spec),
                 verify=False,  # thrown away, never reviewed or published
+                private_source=await run_marks.private_spec(self._storage, spec.id),
             )
         except BaseException:
             await prototypes.discard(workspace, target, branch)
@@ -168,6 +170,7 @@ class SpecService:
         spec = await self.get(spec_id)
         if spec.status not in ("ready", "drafted", "approved"):
             raise ConflictError("spec_not_ready", "Answer the open questions first.")
+        await require_repository(Path(spec.workspace))  # before the model is asked
         reply = await self.ask(spec, DRAFT_PROMPT, document(spec))
         try:
             draft = SpecDraft.model_validate(extract_json(reply))

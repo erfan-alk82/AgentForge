@@ -22,6 +22,9 @@ type Props = {
   isFiltered: boolean;
   onPage: (page: number) => void;
   onOpen: (number: number) => void;
+  /** Issues ticked for the task board. */
+  chosen: number[];
+  onChoose: (number: number, isChosen: boolean) => void;
   onClear: () => void;
 };
 
@@ -29,12 +32,11 @@ type Props = {
  * One page of issues. Give it a `key` made of the query and page: a new question starts
  * empty, so the issues of another repository are never on screen while it loads.
  */
-export function IssueList({ query, page, isFiltered, onPage, onOpen, onClear }: Props) {
+export function IssueList(props: Props) {
+  const { query, page, isFiltered, chosen, onChoose, onPage, onOpen, onClear } = props;
   const { repo, ...filters } = query;
   // The question is fixed for the life of this list (see its key).
-  const [load] = useState(
-    () => () => api.listIssues(repo, { ...filters, page: String(page) }),
-  );
+  const [load] = useState(() => () => api.listIssues(repo, { ...filters, page: String(page) }));
   const list = useResource(load);
 
   if (!list.data) {
@@ -61,7 +63,13 @@ export function IssueList({ query, page, isFiltered, onPage, onOpen, onClear }: 
       ) : (
         <ul className="issue-list" aria-label={`Issues of ${repo}`}>
           {issues.map((issue) => (
-            <IssueRow key={issue.number} issue={issue} onOpen={() => onOpen(issue.number)} />
+            <IssueRow
+              key={issue.number}
+              issue={issue}
+              isChosen={chosen.includes(issue.number)}
+              onChoose={(isChosen) => onChoose(issue.number, isChosen)}
+              onOpen={() => onOpen(issue.number)}
+            />
           ))}
         </ul>
       )}
@@ -121,11 +129,26 @@ function NoIssues({
   );
 }
 
-function IssueRow({ issue, onOpen }: { issue: Issue; onOpen: () => void }) {
+type RowProps = {
+  issue: Issue;
+  isChosen: boolean;
+  onChoose: (isChosen: boolean) => void;
+  onOpen: () => void;
+};
+
+function IssueRow({ issue, isChosen, onChoose, onOpen }: RowProps) {
   const isOpen = issue.state === "open";
   const Icon = isOpen ? CircleDot : CircleCheck;
   return (
-    <li>
+    <li className="issue-item">
+      <label className="issue-item__choose">
+        <input
+          type="checkbox"
+          aria-label={`Choose #${issue.number}`}
+          checked={isChosen}
+          onChange={(event) => onChoose(event.target.checked)}
+        />
+      </label>
       <button type="button" className="issue-row" onClick={onOpen}>
         <Icon size={16} aria-hidden className="issue-row__state" data-state={issue.state} />
         <span className="issue-row__main">

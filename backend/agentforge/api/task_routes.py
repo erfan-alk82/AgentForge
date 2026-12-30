@@ -9,14 +9,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentforge import pull_requests, repos, task_worktrees
+from agentforge import pull_requests, repos, task_source, task_worktrees
 from agentforge.acceptance import REJECTED, TEST_TASK_TITLE
 from agentforge.api.auth_routes import caller
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate
+from agentforge.errors import ConflictError
 from agentforge.identity import actor_name, project_for_new_rows
+from agentforge.issues import IssueRef
 from agentforge.models import AgentRole, CiSummary, ModelTier, RunMode, TaskRecord
 from agentforge.services import Services, get_services
+from agentforge.specs import slug
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -214,6 +217,8 @@ def _holder(services: Services, runner_id: str | None) -> str:
 async def run_task(
     services: Services, task: TaskRecord, *, previous: str | None = None
 ) -> TaskRecord:
+    if not task.spec_id:
+        return await _run_issue_task(services, task)
     spec = await services.specs.require_approved(task.spec_id)
     text = (
         f"Do one task of the approved specification in {spec.path}. Read it first.\n\n"
@@ -238,7 +243,7 @@ async def run_task(
     connected = await repos.load(services.storage, spec.project_id)
     rules = connected.effective_in(spec.workspace)
     branch = pull_requests.branch_name(granularity, spec, task, rules)
-    worktree = await task_worktrees.open_for(services, task, spec, branch)
+    worktree = await task_worktrees.open_for(services, task, spec.workspace, branch)
     run = await start_run(
         body,
         services,
@@ -258,5 +263,35 @@ async def run_task(
     complete = bool(saved and saved.get("complete")) or previous is None
     runs = [*earlier, run.id]
     await services.storage.set_setting(key, {"runs": runs, "complete": complete})
+    current = await services.storage.get_task(task.id) or task
+    return await services.tracker.save(current, status="in_progress", run_id=run.id)
+
+
+async def _run_issue_task(services: Services, task: TaskRecord) -> TaskRecord:
+    """A task from an issue, without a specification: a team run in its own worktree (#204)."""
+    source = await task_source.quick(services.storage, task.id)
+    if source is None:
+        raise ConflictError("task_source_gone", "The issue of this task is not known any more.")
+    body = RunCreate(
+        task=f"Resolve GitHub issue {source.repo}#{source.number}. The issue is attached.",
+        issues=[IssueRef(repo=source.repo, number=source.number)],
+        provider_id=source.provider_id,
+        workspace=source.workspace,
+        mode=RunMode.TEAM,
+        team={AgentRole.EXECUTOR: task.agent_id} if task.agent_id else None,
+        runner_id=task.runner_id,
+    )
+    connected = await repos.load(services.storage, task.project_id)
+    rules = connected.effective_in(source.workspace)
+    branch = rules.branch(slug(task.title), task.id[:6])
+    worktree = await task_worktrees.open_for(services, task, source.workspace, branch)
+    run = await start_run(
+        body,
+        services,
+        tier=task.tier,
+        why=task.tier_reason,
+        publish_branch=branch,
+        worktree=worktree,
+    )
     current = await services.storage.get_task(task.id) or task
     return await services.tracker.save(current, status="in_progress", run_id=run.id)

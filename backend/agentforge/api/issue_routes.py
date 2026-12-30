@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from agentforge import finish, reviews
+from agentforge import finish, issue_work, reviews
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate, RunOut
 from agentforge.issues import AttachedIssue, IssueDetail, IssuePage
@@ -45,6 +45,83 @@ async def list_issues(
 @router.get(RepoPath + "/{number}", response_model=IssueDetail)
 async def get_issue(owner: str, name: str, number: int, services: ServicesDep) -> IssueDetail:
     return await services.issues.get(f"{owner}/{name}", number)
+
+
+class WorkRun(BaseModel):
+    id: str
+    status: str
+    task: str
+
+
+class WorkTask(BaseModel):
+    id: str
+    title: str
+    status: str
+    run_id: str | None
+
+
+class WorkSpec(BaseModel):
+    id: str
+    title: str
+    status: str
+
+
+class IssueWork(BaseModel):
+    suggestion: Literal["quick", "planned"]
+    reason: str
+    tasks: list[WorkTask]
+    runs: list[WorkRun]
+    specs: list[WorkSpec]
+
+
+class BoardIn(BaseModel):
+    numbers: list[int] = Field(min_length=1, max_length=issue_work.MAX_BOARD_ISSUES)
+    provider_id: str = Field(min_length=1, max_length=64)
+
+
+class PlanIn(BaseModel):
+    provider_id: str = Field(min_length=1, max_length=64)
+
+
+class PlannedOut(BaseModel):
+    spec_id: str
+
+
+@router.get(RepoPath + "/{number}/work", response_model=IssueWork)
+async def issue_tasks(owner: str, name: str, number: int, services: ServicesDep) -> IssueWork:
+    """What already belongs to an issue, and how big it looks."""
+    issue = await services.issues.get(f"{owner}/{name}", number)
+    found = await issue_work.belonging(services, issue.repo, number)
+    suggestion, reason = issue_work.suggest(issue)
+    return IssueWork(
+        suggestion=suggestion,
+        reason=reason,
+        tasks=[
+            WorkTask(**t.model_dump(include=set(WorkTask.model_fields))) for t in found["tasks"]
+        ],
+        runs=[WorkRun(id=r.id, status=r.status.value, task=r.task) for r in found["runs"]],
+        specs=[WorkSpec(id=s.id, title=s.title, status=s.status) for s in found["specs"]],
+    )
+
+
+@router.post(RepoPath + "/board", response_model=list[WorkTask], status_code=201)
+async def add_to_board(
+    owner: str, name: str, body: BoardIn, services: ServicesDep
+) -> list[WorkTask]:
+    """A task without a specification for each issue, blockers first. Starts nothing."""
+    tasks = await issue_work.add_to_board(
+        services, f"{owner}/{name}", body.numbers, body.provider_id
+    )
+    return [WorkTask(**t.model_dump(include=set(WorkTask.model_fields))) for t in tasks]
+
+
+@router.post(RepoPath + "/{number}/plan", response_model=PlannedOut, status_code=201)
+async def plan_issue(
+    owner: str, name: str, number: int, body: PlanIn, services: ServicesDep
+) -> PlannedOut:
+    """Hand the issue to the product owner, who asks and writes a specification."""
+    spec = await issue_work.plan(services, f"{owner}/{name}", number, body.provider_id)
+    return PlannedOut(spec_id=spec.id)
 
 
 @router.get("/api/v1/runs/{run_id}/issues", response_model=list[AttachedIssue])

@@ -79,7 +79,21 @@
   border-top: 1px solid var(--border);
 }
 
+.issue-item {
+  display: flex;
+}
+
+/* The whole cell ticks the box, so it is easy to hit on a phone. */
+.issue-item__choose {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-1) 0 var(--space-4);
+  cursor: pointer;
+}
+
 .issue-row {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
@@ -103,11 +117,11 @@
 }
 
 .issue-list li:first-child .issue-row {
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-radius: 0 var(--radius-lg) 0 0;
 }
 
 .issue-list li:last-child .issue-row {
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 var(--radius-lg) 0;
 }
 
 .issue-row__state {

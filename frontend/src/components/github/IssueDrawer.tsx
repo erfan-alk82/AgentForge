@@ -1,28 +1,67 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { AlertTriangle, ExternalLink, Play } from "lucide-react";
-import { api } from "../../api/client";
-import type { IssueDetail } from "../../api/types";
+import { api, errorMessage } from "../../api/client";
+import type { IssueDetail, Provider } from "../../api/types";
 import { navigate, routeHref } from "../../hooks/useHashRoute";
 import { useResource } from "../../hooks/useResource";
 import { saveDraft } from "../../lib/draft";
 import { relativeTime } from "../../lib/format";
 import { issueName } from "../../lib/issues";
+import { showSpec, showTaskBoard } from "../../lib/specs";
 import { Drawer } from "../Drawer";
 import { LoadError, LoadingState } from "../States";
+import { IssueWork } from "./IssueWork";
+import { ProviderChoice } from "./ProviderChoice";
 
 type Props = {
   repo: string;
   number: number;
   /** The folder linked to the repository: the task starts there. */
   workspace: string | null;
+  providers: readonly Provider[];
+  provider: string;
+  onProvider: (id: string) => void;
   onClose: () => void;
 };
 
 /** Reads one issue, and starts a task from it. */
-export function IssueDrawer({ repo, number, workspace, onClose }: Props) {
+export function IssueDrawer(props: Props) {
+  const { repo, number, workspace, providers, provider, onProvider, onClose } = props;
   const load = useCallback(() => api.getIssue(repo, number), [repo, number]);
   const issue = useResource(load);
   const found = issue.data;
+
+  const loadWork = useCallback(() => api.issueWork(repo, number), [repo, number]);
+  const belonging = useResource(loadWork);
+  const [busy, setBusy] = useState<"quick" | "plan" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (kind: "quick" | "plan", step: () => Promise<string>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      navigate(await step());
+    } catch (err) {
+      setError(errorMessage(err));
+      await belonging.reload();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const quick = () =>
+    run("quick", async () => {
+      let [task] = await api.addIssuesToBoard(repo, [number], provider);
+      if (task.status === "todo") task = await api.startTask(task.id);
+      if (task.run_id) return routeHref.run(task.run_id);
+      showTaskBoard();
+      return routeHref.specs;
+    });
+  const plan = () =>
+    run("plan", async () => {
+      const spec = await api.planIssue(repo, number, provider);
+      if (spec?.spec_id) showSpec(spec.spec_id);
+      return routeHref.specs;
+    });
 
   const work = () => {
     if (!found) return;
@@ -47,15 +86,42 @@ export function IssueDrawer({ repo, number, workspace, onClose }: Props) {
           <button type="button" className="btn" onClick={onClose}>
             Close
           </button>
-          <button type="button" className="btn btn--primary" disabled={!found} onClick={work}>
+          <button type="button" className="btn" disabled={!found} onClick={work}>
             <Play size={16} aria-hidden /> Work on this issue
           </button>
+          {(["quick", "plan"] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={`btn ${
+                belonging.data?.suggestion === (kind === "plan" ? "planned" : "quick")
+                  ? "btn--primary"
+                  : ""
+              }`}
+              disabled={!found || !provider || busy !== null}
+              aria-busy={busy === kind}
+              onClick={() => void (kind === "quick" ? quick() : plan())}
+            >
+              {kind === "quick" ? "Quick task" : "Plan it"}
+            </button>
+          ))}
         </>
       }
     >
       {!found && !issue.error && <LoadingState label="Loading the issue" rows={4} />}
       {!found && issue.error && <LoadError message={issue.error} onRetry={issue.reload} />}
-      {found && <IssueText issue={found} workspace={workspace} />}
+      {found && (
+        <>
+          {error && (
+            <div className="notice notice--error" role="alert">
+              {error}
+            </div>
+          )}
+          <ProviderChoice providers={providers} value={provider} onChange={onProvider} />
+          {belonging.data && <IssueWork work={belonging.data} />}
+          <IssueText issue={found} workspace={workspace} />
+        </>
+      )}
     </Drawer>
   );
 }

@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass
 from agentforge.storage_contract import StorageBackend
 
 SETTING_PREFIX = "run_marks"
+# The issue a specification was written from (#204); its tasks inherit that privacy.
+SPEC_ISSUE_PREFIX = "spec_issue"
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,11 @@ class RunMarks:
 async def of(storage: StorageBackend, run_id: str) -> RunMarks:
     stored = await storage.get_setting(f"{SETTING_PREFIX}:{run_id}")
     return RunMarks(**stored) if stored else RunMarks()
+
+
+async def private_spec(storage: StorageBackend, spec_id: str) -> bool:
+    stored = await storage.get_setting(f"{SPEC_ISSUE_PREFIX}:{spec_id}")
+    return bool(stored and stored.get("private"))
 
 
 async def inherit(

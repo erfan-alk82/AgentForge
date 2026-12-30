@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Provider } from "../api/types";
 import { takeDraft } from "../lib/draft";
 import { parseIssueRef } from "../lib/issues";
 import { forget } from "../lib/persist";
@@ -42,6 +43,9 @@ describe("issues", () => {
       const url = String(input);
       if (url.endsWith("/github/repos")) {
         return json({ defaults: {}, repos: [{ repo: "octo/app", settings: {} }] });
+      }
+      if (url.endsWith("/work")) {
+        return json({ suggestion: "quick", reason: "", tasks: [], runs: [], specs: [] });
       }
       if (url.includes("/issues/3")) {
         const detail = { body: "Text", discussion: [], pulls: [], assigned_to_other: true };
@@ -94,5 +98,23 @@ describe("issues", () => {
 
     expect(await screen.findByRole("button", { name: /Delete button/ })).toBeTruthy();
     expect(screen.getByLabelText("Search")).toHaveValue("");
+  });
+
+  it("adds the chosen issues to the task board", async () => {
+    const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/github/repos")) {
+        return json({ defaults: {}, repos: [{ repo: "octo/app", settings: {} }] });
+      }
+      if (url.endsWith("/issues/board")) return json([{ id: "t", title: "x", status: "todo" }]);
+      return json({ issues: [ISSUE], page: 1, has_more: false });
+    });
+    render(<IssuesView providers={[{ id: "p", name: "Local" } as Provider]} />);
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Choose #3" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 to the task board" }));
+
+    const sent = calls.mock.calls.find(([url]) => String(url).endsWith("/issues/board"));
+    expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ numbers: [3], provider_id: "p" });
   });
 });

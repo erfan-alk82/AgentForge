@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { FolderGit2, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../api/client";
+import type { Provider } from "../api/types";
+import { BoardChoice } from "../components/github/BoardChoice";
 import { IssueDrawer } from "../components/github/IssueDrawer";
 import { IssueList } from "../components/github/IssueList";
 import { LoadError, LoadingState } from "../components/States";
@@ -23,13 +25,16 @@ const MORE: [keyof Filters, string][] = [
 ];
 
 /** The issues of the project's repositories, and the way from one to a task. */
-export function IssuesView() {
+export function IssuesView({ providers = [] }: { providers?: readonly Provider[] }) {
   const repositories = useResource(api.listRepositories);
   const [picked, setPicked] = useKeptState("issues.repo", "");
   const [state, setState] = useKeptState("issues.state", "open");
   const [filters, setFilters] = useKeptState("issues.filters", NO_FILTERS);
   const [page, setPage] = useState(1);
   const [opened, setOpened] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [pickedProvider, setProvider] = useState("");
+  const provider = pickedProvider || (providers[0]?.id ?? "");
 
   const repos = repositories.data?.repos ?? [];
   const current = repos.find((r) => r.repo === picked) ?? repos[0];
@@ -71,7 +76,12 @@ export function IssuesView() {
             repo={current.repo}
             state={state}
             filters={filters}
-            onRepo={(repo) => ask(() => setPicked(repo))}
+            onRepo={(repo) =>
+              ask(() => {
+                setPicked(repo);
+                setChosen([]);
+              })
+            }
             onState={(next) => ask(() => setState(next))}
             onFilters={(next) => ask(() => setFilters(next))}
           />
@@ -82,8 +92,22 @@ export function IssuesView() {
             isFiltered={Object.values(filters).some(Boolean)}
             onPage={setPage}
             onOpen={setOpened}
+            chosen={chosen}
+            onChoose={(number, isChosen) =>
+              setChosen(isChosen ? [...chosen, number] : chosen.filter((other) => other !== number))
+            }
             onClear={() => ask(() => setFilters(NO_FILTERS))}
           />
+          {chosen.length > 0 && (
+            <BoardChoice
+              repo={current.repo}
+              chosen={chosen}
+              providers={providers}
+              provider={provider}
+              onProvider={setProvider}
+              onAdded={() => setChosen([])}
+            />
+          )}
         </div>
       )}
       {opened !== null && current && (
@@ -91,6 +115,9 @@ export function IssuesView() {
           repo={current.repo}
           number={opened}
           workspace={current.workspace ?? null}
+          providers={providers}
+          provider={provider}
+          onProvider={setProvider}
           onClose={() => setOpened(null)}
         />
       )}
@@ -179,11 +206,7 @@ function IssueFilters({ repos, repo, state, filters, onRepo, onState, onFilters 
         {MORE.map(([key, label]) => field(key, label))}
         <p className="field__hint">Use the exact names from GitHub, then search.</p>
         {Object.values(filters).some(Boolean) && (
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => onFilters(NO_FILTERS)}
-          >
+          <button type="button" className="btn btn--ghost" onClick={() => onFilters(NO_FILTERS)}>
             Clear filters
           </button>
         )}

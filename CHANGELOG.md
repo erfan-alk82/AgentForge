@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Tasks from issues without a specification, planning an issue with the product owner, a size suggestion, several issues onto the task board in "blocked by" order, and an issue's tasks on its panel (#204).
+
+### Changed
+
+- The Integrations page says what a token needs and when it ends, replaces it without disconnecting, and lists each repository with its state. A repository's page explains what a missing right stops and shows the default behind every empty setting; unsaved edits are kept.
+- **Specs** shows each spec as a readable document with its four steps and the next thing to do on top. The project's tasks have their own tab, as a board that can show one spec.
+
+### Fixed
+
+- Integrations no longer runs off the side of a phone screen, and says so when the GitHub connection or the repositories can't be loaded.
+- Specs: a workspace without git is explained before the questions instead of failing after them.
+- Specs: approving a spec whose file was changed elsewhere now shows the changed text.
+- Specs: unsent answers, notes and edits are kept when you leave the page.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

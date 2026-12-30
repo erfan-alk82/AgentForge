@@ -149,7 +149,8 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     rules = connected.effective(issue.repo)
     if link is None or rules is None:
         raise ConflictError("repo_not_connected", "That repository is no longer connected.")
-    folder = await services.workspaces.resolve_path(run.workspace)
+    home = await services.workspaces.resolve_path(run.workspace)
+    folder = await services.runs.worktree_of(run.id, home) or home
     remote = await repos.origin_repo(folder, client.web_host)
     if remote is None or remote.lower() != link.repo.lower():
         raise ConflictError("wrong_remote", f"The task's folder is not a clone of {link.repo}.")
@@ -170,6 +171,9 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     if earlier is not None and earlier.number is not None:
         await refuse_foreign_commits(services, link.repo, earlier)
         head = earlier.branch
+    elif folder != home:
+        # A task from the board already has its branch.
+        head = await git(folder, "branch", "--show-current") or head
     if head.lower() in {base.lower(), default.lower()}:
         raise AppError("invalid_branch", "The work branch can't be the base branch.")
     redact = await pull_requests.redactor(services, client, run.workspace)
