@@ -87,7 +87,19 @@ off until you choose them, and are previewed before sending.
 After the pull request is open, **Review comments** on the task shows the threads with file and
 line. Comments by people with write access are preselected. **Address comments** starts a follow-up
 on the same branch; when it finishes, write a short reply per thread and preview before sending.
-AgentForge does not resolve threads. If someone else pushed to the branch, it stays theirs.
+AgentForge does not resolve threads; resolved ones are marked and not preselected. The replies the
+follow-up wrote are filled into the fields for you to edit. If someone else pushed to the branch, it
+stays theirs.
+
+**Update branch** merges the base into the branch and pushes, without rewriting history. With
+conflicts, **Resolve with an agent** starts a follow-up in the half-merged folder; its result goes
+out through the usual preview. **Abandon the merge** puts the folder back.
+
+## Review a pull request
+
+On a repository's page, give a pull request number. A reviewer reads the changes as text: nothing
+is checked out or run, also for forks. Edit the findings, then **Post as a comment**. AgentForge
+never approves or merges.
 
 ## GitHub Enterprise Server
 

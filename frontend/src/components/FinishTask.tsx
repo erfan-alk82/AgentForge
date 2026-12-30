@@ -6,6 +6,7 @@ import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
 import { PullStatus } from "./PullStatus";
 import { ReviewComments } from "./ReviewComments";
+import { UpdateBranch } from "./UpdateBranch";
 
 const DEFAULTS: FinishOptions = {
   close: true,
@@ -47,6 +48,7 @@ export function FinishTask({ runId, parentId = null }: { runId: string; parentId
         </span>
       )}
       {done?.url && <PullStatus runId={runId} />}
+      {done?.url && <UpdateBranch runId={runId} />}
       {done?.url && <ReviewComments runId={runId} />}
       {isOpen && (
         <FinishDrawer
@@ -72,6 +74,7 @@ type Props = {
 
 function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
   const [threads, setThreads] = useState<ReviewThread[]>([]);
+  const [options, setOptions] = useState(DEFAULTS);
   useEffect(() => {
     let isCurrent = true;
     if (!parentId) return;
@@ -80,12 +83,20 @@ function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
       .pullReview(parentId)
       .then((found) => isCurrent && setThreads(found.threads))
       .catch(() => undefined);
+    // The follow-up's own answers fill the fields still empty; the person edits and sends.
+    api
+      .replyDrafts(runId)
+      .then((drafts) => {
+        if (isCurrent && Object.keys(drafts ?? {}).length > 0) {
+          setOptions((old) => ({ ...old, replies: { ...drafts, ...old.replies } }));
+        }
+      })
+      .catch(() => undefined);
     return () => {
       isCurrent = false;
     };
-  }, [parentId]);
+  }, [parentId, runId]);
   const id = useId();
-  const [options, setOptions] = useState(DEFAULTS);
   const [plan, setPlan] = useState<FinishPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

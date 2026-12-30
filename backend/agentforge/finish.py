@@ -66,6 +66,7 @@ class Plan:
     commit_count: int | None = 0  # None: the base branch can't be read here
     # Commits made before the last one: (tree, message, files).
     steps: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    merge: str = ""  # the commit of the base being merged, if this finishes a merge
 
     @property
     def digest(self) -> str:
@@ -99,7 +100,7 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
             await git(folder, "push", "-u", "origin", plan.head, env=client.git_env())
             sha = await git(folder, "rev-parse", "HEAD")
             # Written down at once: if what follows fails, a retry must know this push was ours.
-            mine = await _remember_push(services, run_id, plan.head, committed, sha)
+            mine = await remember_push(services, run_id, plan.head, committed, sha)
             url, pull = mine.url, mine.number
             if plan.open_pull:
                 url, pull = await _open_pull(client, plan)
@@ -113,7 +114,7 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
         return outcome
 
 
-async def _remember_push(
+async def remember_push(
     services: Services, run_id: str, branch: str, committed: bool, sha: str
 ) -> Outcome:
     """Record the branch's new head for this task and those it follows up on."""
@@ -183,10 +184,13 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     message = pr_body.defuse(redact(message))
     tree, files = await work_tree(folder)
     commits = await _commits(folder, base)
-    if not files and commits == ():
+    merge = await merge_head(folder)
+    if merge and await _markers(folder, tree, files):
+        raise ConflictError("conflicts_left", "Some files still have conflict markers.")
+    if not files and commits == () and not merge:
         raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
     steps: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
-    if options.per_step and files:
+    if options.per_step and files and not merge:
         recorded = await step_commits.of(services.storage, run.id)
         steps = await step_commits.plan(folder, recorded, message)
     keyword = "Closes" if options.close else "Refs"
@@ -225,10 +229,13 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         open_pull=open_pull,
         tree=tree,
         steps=steps,
+        merge=merge,
         replies=tuple((i, pr_body.defuse(t.strip())) for i, t in options.replies if t.strip())
         if open_pull
         else (),
     )
+    if merge:
+        plan = replace(plan, note=f"{plan.note} This completes the merge of {base}.".strip())
     if options.per_step and not steps:
         plan = replace(plan, note=f"{plan.note} No steps were recorded: one commit.".strip())
     if not open_pull:
@@ -245,6 +252,23 @@ async def _issue_of(services: Services, run: RunRecord) -> Any:
     return attached[0]
 
 
+async def merge_head(folder: Path) -> str:
+    try:
+        return await git(folder, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+    except AppError:
+        return ""
+
+
+async def _markers(folder: Path, tree: str, files: tuple[str, ...]) -> bool:
+    if not files:
+        return False
+    try:
+        await git(folder, "grep", "-q", "-E", "^(<<<<<<<|>>>>>>>) ", tree, "--", *files)
+    except AppError:
+        return False  # git grep exits 1 when nothing matches
+    return True
+
+
 async def _commits(folder: Path, base: str) -> tuple[str, ...] | None:
     try:
         found = await git(folder, "log", "--format=%h %s", f"origin/{base}..HEAD")
@@ -259,14 +283,15 @@ async def _commit(folder: Path, plan: Plan) -> bool:
         await git(
             folder, "switch", plan.head if exists else "-c", *(() if exists else (plan.head,))
         )
-    if not plan.files:
+    if not plan.files and not plan.merge:
         return False
     if (await work_tree(folder))[0] != plan.tree:
         raise ConflictError("preview_stale", "The files changed since you read them. Look again.")
     for tree, message, _ in plan.steps:
         await step_commits.commit(folder, tree, message)
     await git(folder, "read-tree", plan.tree)  # exactly what was shown, nothing staged besides
-    if await git(folder, "write-tree") != await git(folder, "rev-parse", "HEAD^{tree}"):
+    changed = await git(folder, "write-tree") != await git(folder, "rev-parse", "HEAD^{tree}")
+    if changed or plan.merge:
         await git(folder, *await identity(folder), "commit", "-q", "-m", plan.message)
     return True
 

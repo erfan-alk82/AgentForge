@@ -28,7 +28,8 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const threads = review.data?.threads ?? [];
-  const chosen = picked ?? threads.filter((t) => t.trusted).map((t) => t.id);
+  const chosen =
+    picked ?? threads.filter((t) => t.trusted && !t.resolved).map((t) => t.id);
 
   const address = async () => {
     setBusy(true);
@@ -92,6 +93,7 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
               {thread.path}:{thread.line ?? "?"}
             </span>
             {!thread.trusted && " (no write access)"}
+            {thread.resolved && " (resolved)"}
             {thread.comments.map((said, index) => (
               <span key={index} className="issue__text">
                 {" "}

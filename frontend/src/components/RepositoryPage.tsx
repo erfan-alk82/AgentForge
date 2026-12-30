@@ -7,6 +7,7 @@ import { useResource } from "../hooks/useResource";
 import { confirmAction } from "../lib/confirm";
 import { toast } from "../lib/toast";
 import { LabelStart } from "./LabelStart";
+import { ReviewPull } from "./ReviewPull";
 import { healthInWords, rightsInWords } from "./Repositories";
 import { fromDraft, RepoSettingsFields, toDraft, type Draft } from "./RepoSettingsFields";
 import { LoadError, LoadingState } from "./States";
@@ -114,6 +115,7 @@ function Details({ link, reload }: { link: ConnectedRepo; reload: () => Promise<
           <LabelStart repo={link.repo} />
         </div>
       </section>
+      <ReviewPull repo={link.repo} />
       <form
         className="panel stack"
         aria-label="Settings"

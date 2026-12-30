@@ -5,12 +5,14 @@ Review comments are written by others: they reach an agent only as a bounded, la
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel
 
 from agentforge import finish
 from agentforge.errors import ConflictError
+from agentforge.github_service import GitHubClient, GitHubError
 from agentforge.gitops import git
 from agentforge.services import Services
 
@@ -31,6 +33,8 @@ class Thread(BaseModel):
     line: int | None
     # Offered as work by default only when the author can write to the repository.
     trusted: bool
+    # None: GitHub did not say.
+    resolved: bool | None = None
     comments: list[Said]
 
 
@@ -47,7 +51,7 @@ class PullReview(BaseModel):
 
 
 async def read(services: Services, run_id: str) -> PullReview:
-    done, repo = await _published(services, run_id)
+    done, repo = await published(services, run_id)
     client = await finish.signed_in(services)
     base = f"/repos/{repo}/pulls/{done.number}"
     comments = await finish.send(client, "GET", f"{base}/comments", params={"per_page": 100})
@@ -66,6 +70,9 @@ async def read(services: Services, run_id: str) -> PullReview:
                 trusted=item.get("author_association") in WRITERS,
                 comments=[said],
             )
+    for root, resolved in (await _resolved(client, repo, done.number or 0)).items():
+        if root in threads:
+            threads[root].resolved = resolved
     return PullReview(
         url=done.url or "",
         threads=list(threads.values())[:MAX_THREADS],
@@ -81,10 +88,11 @@ async def follow_up(
     services: Services, run_id: str, thread_ids: list[int], instructions: str
 ) -> tuple[str, str]:
     """(task, context) for a run that addresses the chosen threads on the same branch."""
-    done, repo = await _published(services, run_id)
+    done, repo = await published(services, run_id)
     await finish.refuse_foreign_commits(services, repo, done)
     run = await services.runs.get(run_id)
-    folder = await services.workspaces.resolve_path(run.workspace)
+    home = await services.workspaces.resolve_path(run.workspace)
+    folder = await services.runs.worktree_of(run.id, home) or home
     if await git(folder, "rev-parse", "--abbrev-ref", "HEAD") != done.branch:
         raise ConflictError("wrong_branch", f"Switch the folder back to {done.branch} first.")
     shown = await read(services, run_id)
@@ -102,14 +110,46 @@ async def follow_up(
     task = (
         "Address the review comments on the pull request. If a comment is a question, or you "
         "disagree, change nothing for it and draft an answer. End with one short reply per "
-        "thread saying what changed."
+        "thread saying what changed, each on its own line as: REPLY <thread number>: <text>"
     )
     if instructions.strip():
         task = f"{task}\n\n{instructions.strip()}"
     return task, "\n".join(lines)
 
 
-async def _published(services: Services, run_id: str) -> tuple[finish.Outcome, str]:
+_THREADS = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { databaseId } } } }
+  } }
+}"""
+
+
+async def _resolved(client: GitHubClient, repo: str, number: int) -> dict[int, bool]:
+    owner, name = repo.split("/", 1)
+    try:
+        data = await client.graphql(_THREADS, {"owner": owner, "name": name, "number": number})
+        nodes = data["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        return {
+            n["comments"]["nodes"][0]["databaseId"]: bool(n["isResolved"])
+            for n in nodes
+            if n["comments"]["nodes"]
+        }
+    except (GitHubError, KeyError, TypeError, ValueError):
+        return {}  # an older server, or a token without that right
+
+
+_REPLY = re.compile(r"^\W*REPLY\s+(\d+)\s*:\s*(.+)$", re.MULTILINE)
+
+
+async def drafts(services: Services, run_id: str) -> dict[int, str]:
+    """The replies the follow-up wrote, to fill the fields with. The person sends them."""
+    run = await services.runs.get(run_id)
+    return {
+        int(t): text.strip()[:MAX_COMMENT_CHARS] for t, text in _REPLY.findall(run.result or "")
+    }
+
+
+async def published(services: Services, run_id: str) -> tuple[finish.Outcome, str]:
     await services.runs.get(run_id)  # only a task of this project
     done = await finish.state_of(services, run_id)
     attached = await services.issues.of_run(run_id)

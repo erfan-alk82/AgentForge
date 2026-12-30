@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from agentforge import after_pull, finish, issue_work, reviews
+from agentforge import after_pull, branch_update, finish, issue_work, pr_review, reviews
 from agentforge.api.routes import start_run
 from agentforge.api.schemas import RunCreate, RunOut
 from agentforge.issues import AttachedIssue, IssueDetail, IssuePage
@@ -240,6 +240,86 @@ async def clean_up(run_id: str, services: ServicesDep) -> None:
     await after_pull.clean_up(services, run_id)
 
 
+class UpdateOut(BaseModel):
+    branch: str
+    base: str
+    behind: int
+    unpushed: int
+    conflicts: bool
+    merging: bool
+    digest: str
+
+    @classmethod
+    def of(cls, update: branch_update.Update) -> UpdateOut:
+        return cls.model_validate({**update.__dict__, "digest": update.digest})
+
+
+class DigestIn(BaseModel):
+    digest: str = Field(min_length=64, max_length=64)
+
+
+@router.post("/api/v1/runs/{run_id}/review/update-branch/preview")
+async def preview_update(run_id: str, services: ServicesDep) -> UpdateOut:
+    return UpdateOut.of(await branch_update.preview(services, run_id))
+
+
+@router.post("/api/v1/runs/{run_id}/review/update-branch", status_code=204)
+async def update_branch(run_id: str, body: DigestIn, services: ServicesDep) -> None:
+    """Merge the base into the branch and push; never a force-push."""
+    await branch_update.apply(services, run_id, body.digest)
+
+
+@router.post(
+    "/api/v1/runs/{run_id}/review/update-branch/resolve", response_model=RunOut, status_code=201
+)
+async def resolve_conflicts(run_id: str, body: DigestIn, services: ServicesDep) -> RunOut:
+    task = await branch_update.start_conflicts(services, run_id, body.digest)
+    try:
+        return await _continue(services, run_id, task, None)
+    except Exception:
+        await branch_update.abort(services, run_id)  # no task, so no half merge either
+        raise
+
+
+@router.post("/api/v1/runs/{run_id}/review/update-branch/abort", status_code=204)
+async def abort_update(run_id: str, services: ServicesDep) -> None:
+    await branch_update.abort(services, run_id)
+
+
+@router.get("/api/v1/runs/{run_id}/review/drafts")
+async def reply_drafts(run_id: str, services: ServicesDep) -> dict[int, str]:
+    return await reviews.drafts(services, run_id)
+
+
+class ReviewDraftIn(BaseModel):
+    provider_id: str = Field(min_length=1, max_length=64)
+
+
+class ReviewPostIn(BaseModel):
+    sha: str = Field(min_length=4, max_length=64)
+    body: str = Field(min_length=1, max_length=pr_review.MAX_BODY)
+
+
+class ReviewPostOut(BaseModel):
+    url: str
+
+
+@router.post("/api/v1/repos/{owner}/{name}/pulls/{number}/review/draft")
+async def draft_review(
+    owner: str, name: str, number: int, body: ReviewDraftIn, services: ServicesDep
+) -> pr_review.Draft:
+    """A reviewer reads the changes as text. Nothing is run and nothing is sent."""
+    return await pr_review.draft(services, f"{owner}/{name}", number, body.provider_id)
+
+
+@router.post("/api/v1/repos/{owner}/{name}/pulls/{number}/review")
+async def post_review(
+    owner: str, name: str, number: int, body: ReviewPostIn, services: ServicesDep
+) -> ReviewPostOut:
+    url = await pr_review.post(services, f"{owner}/{name}", number, body.sha, body.body)
+    return ReviewPostOut(url=url)
+
+
 class FollowUpIn(BaseModel):
     threads: list[int] = Field(min_length=1, max_length=50)
     instructions: str = Field(default="", max_length=2000)
@@ -254,6 +334,11 @@ async def pull_review(run_id: str, services: ServicesDep) -> reviews.PullReview:
 async def address_comments(run_id: str, body: FollowUpIn, services: ServicesDep) -> RunOut:
     """A task on the same branch, with the same permissions, for the chosen comment threads."""
     task, context = await reviews.follow_up(services, run_id, body.threads, body.instructions)
+    return await _continue(services, run_id, task, context)
+
+
+async def _continue(services: Services, run_id: str, task: str, context: str | None) -> RunOut:
+    """A follow-up with the permissions, issues and branch of the task it continues."""
     parent = await services.runs.get(run_id)
     attached = await services.issues.of_run(run_id)
     request = RunCreate(

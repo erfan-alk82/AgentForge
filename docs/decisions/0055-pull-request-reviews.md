@@ -18,6 +18,17 @@
 - **A branch someone else pushed to** (or a closed pull request) is handed back: no follow-up and
   no push.
 
-Not included: resolved state (GitHub's REST API does not report it), updating the branch from the
-base and resolving conflicts, running a reviewer agent on any pull request, and drafting replies
-automatically (the agent's answer is shown; the person writes what is sent).
+## Added later
+
+- **Updating a branch** merges the base and pushes; no rebase, no force-push. Conflicts are found
+  without touching the folder; only when the person asks for an agent is the merge started there.
+  The finish preview refuses leftover conflict markers and commits the merge.
+- **Reviewing any pull request** is one model call over the diff as GitHub returns it, without
+  tools or a checkout, so code from a fork cannot run. The draft is edited and posted by a person as
+  a `COMMENT` review, once per head commit; needs the `comment` action.
+- **Resolved state** is read with GitHub's GraphQL API, which REST lacks. Where it cannot be read,
+  threads are shown without it.
+- **Replies** are taken from `REPLY <thread>:` lines of the follow-up's answer and filled into the
+  fields; nothing is sent without the preview.
+
+Not included: a multi-step reviewer team, and reading files a diff leaves out.

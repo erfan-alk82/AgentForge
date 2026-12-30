@@ -79,16 +79,29 @@ class GitHubClient:
         response = await self._send(method, path, **kwargs)
         return response.json() if response.content else None
 
+    async def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        """For what the REST API does not say. Same host, same token."""
+        base = self.api_base.removesuffix("/v3")  # Enterprise: /api/v3 and /api/graphql
+        response = await self._send(
+            "POST", "/graphql", base=base, json={"query": query, "variables": variables}
+        )
+        found = response.json()
+        if found.get("errors"):
+            raise GitHubError("GitHub could not answer that query.")
+        return dict(found.get("data") or {})
+
     async def get_with_headers(self, path: str) -> tuple[Any, httpx.Headers]:
         response = await self._send("GET", path)
         return response.json(), response.headers
 
-    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+    async def _send(
+        self, method: str, path: str, *, base: str | None = None, **kwargs: Any
+    ) -> httpx.Response:
         headers = self._headers()
         try:
             response = await self.http.request(
                 method,
-                f"{self.api_base}{path}",
+                f"{base or self.api_base}{path}",
                 headers=headers,
                 timeout=REQUEST_TIMEOUT_S,
                 **kwargs,

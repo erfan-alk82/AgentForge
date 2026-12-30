@@ -1819,6 +1819,19 @@
     ],
     "type": "object"
    },
+   "DigestIn": {
+    "properties": {
+     "digest": {
+      "maxLength": 64,
+      "minLength": 64,
+      "type": "string"
+     }
+    },
+    "required": [
+     "digest"
+    ],
+    "type": "object"
+   },
    "DirectoryEntryOut": {
     "properties": {
      "name": {
@@ -1883,6 +1896,44 @@
     "required": [
      "source",
      "name"
+    ],
+    "type": "object"
+   },
+   "Draft": {
+    "properties": {
+     "body": {
+      "type": "string"
+     },
+     "from_fork": {
+      "type": "boolean"
+     },
+     "left_out": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "sha": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo",
+     "number",
+     "sha",
+     "title",
+     "from_fork",
+     "body",
+     "left_out"
     ],
     "type": "object"
    },
@@ -6164,6 +6215,49 @@
     },
     "type": "object"
    },
+   "ReviewDraftIn": {
+    "properties": {
+     "provider_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_id"
+    ],
+    "type": "object"
+   },
+   "ReviewPostIn": {
+    "properties": {
+     "body": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "sha": {
+      "maxLength": 64,
+      "minLength": 4,
+      "type": "string"
+     }
+    },
+    "required": [
+     "sha",
+     "body"
+    ],
+    "type": "object"
+   },
+   "ReviewPostOut": {
+    "properties": {
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
    "Rights": {
     "properties": {
      "private": {
@@ -7934,6 +8028,16 @@
      "path": {
       "type": "string"
      },
+     "resolved": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "trusted": {
       "type": "boolean"
      }
@@ -8395,6 +8499,41 @@
     ],
     "type": "object"
    },
+   "agentforge__api__issue_routes__UpdateOut": {
+    "properties": {
+     "base": {
+      "type": "string"
+     },
+     "behind": {
+      "type": "integer"
+     },
+     "branch": {
+      "type": "string"
+     },
+     "conflicts": {
+      "type": "boolean"
+     },
+     "digest": {
+      "type": "string"
+     },
+     "merging": {
+      "type": "boolean"
+     },
+     "unpushed": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "branch",
+     "base",
+     "behind",
+     "unpushed",
+     "conflicts",
+     "merging",
+     "digest"
+    ],
+    "type": "object"
+   },
    "agentforge__api__package_routes__InstallIn": {
     "properties": {
      "acknowledged": {
@@ -8477,6 +8616,25 @@
     "required": [
      "document",
      "digest"
+    ],
+    "type": "object"
+   },
+   "agentforge__api__package_routes__UpdateOut": {
+    "properties": {
+     "available": {
+      "type": "boolean"
+     },
+     "source": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "available",
+     "version",
+     "source"
     ],
     "type": "object"
    },
@@ -12108,6 +12266,128 @@
     }
    }
   },
+  "/api/v1/repos/{owner}/{name}/pulls/{number}/review": {
+   "post": {
+    "operationId": "post_review_api_v1_repos__owner___name__pulls__number__review_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewPostIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReviewPostOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/pulls/{number}/review/draft": {
+   "post": {
+    "operationId": "draft_review_api_v1_repos__owner___name__pulls__number__review_draft_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewDraftIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runner-agent": {
    "delete": {
     "operationId": "disconnect_api_v1_runner_agent_delete",
@@ -12862,6 +13142,44 @@
     }
    }
   },
+  "/api/v1/runs/{run_id}/review/drafts": {
+   "get": {
+    "operationId": "reply_drafts_api_v1_runs__run_id__review_drafts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/runs/{run_id}/review/follow-up": {
    "post": {
     "operationId": "address_comments_api_v1_runs__run_id__review_follow_up_post",
@@ -12880,6 +13198,150 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/FollowUpIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review/update-branch": {
+   "post": {
+    "operationId": "update_branch_api_v1_runs__run_id__review_update_branch_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DigestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review/update-branch/abort": {
+   "post": {
+    "operationId": "abort_update_api_v1_runs__run_id__review_update_branch_abort_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review/update-branch/preview": {
+   "post": {
+    "operationId": "preview_update_api_v1_runs__run_id__review_update_branch_preview_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/agentforge__api__issue_routes__UpdateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/runs/{run_id}/review/update-branch/resolve": {
+   "post": {
+    "operationId": "resolve_conflicts_api_v1_runs__run_id__review_update_branch_resolve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "run_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DigestIn"
        }
       }
      },
