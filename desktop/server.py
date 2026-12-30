@@ -1,5 +1,6 @@
 """Serve the desktop UI and API on one private loopback origin."""
 import asyncio
+import json
 import os
 import secrets
 import socket
@@ -10,6 +11,7 @@ import threading
 from pathlib import Path
 
 import uvicorn
+import httpx
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
@@ -54,7 +56,26 @@ def desktop(port, ui, nonce):
         return response
 
     app.mount("/", StaticFiles(directory=ui, html=True))
-    return app
+    return app, {cookie: session}
+
+
+async def monitor(port, cookies):
+    seen = set()
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}/api/v1/",
+                                 cookies=cookies, trust_env=False) as client:
+        while True:
+            try:
+                summary = (await client.get("monitoring/summary")).raise_for_status().json()
+                pending = set()
+                if summary["pending_approvals"]:
+                    inbox = (await client.get("approvals/inbox")).raise_for_status().json()
+                    pending = {item["id"] for item in inbox}
+                status = [summary["active_runs"], len(pending), bool(pending - seen)]
+                seen = pending
+                print("STATUS", json.dumps(status), flush=True)
+            except (httpx.HTTPError, KeyError, ValueError):
+                print("STATUS null", flush=True)
+            await asyncio.sleep(5)
 
 
 async def serve(ui):
@@ -62,7 +83,8 @@ async def serve(ui):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         nonce = secrets.token_urlsafe(32)
-        config = uvicorn.Config(desktop(port, ui, nonce), proxy_headers=False,
+        app, cookies = desktop(port, ui, nonce)
+        config = uvicorn.Config(app, proxy_headers=False,
                                 access_log=False, timeout_graceful_shutdown=4)
         server = uvicorn.Server(config)
 
@@ -78,7 +100,14 @@ async def serve(ui):
             await asyncio.sleep(0.05)
         if server.started:
             print(f"READY {port} {nonce}", flush=True)
-        await task
+            watcher = asyncio.create_task(monitor(port, cookies))
+            try:
+                await task
+            finally:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
+        else:
+            await task
 
 
 def backup(target):

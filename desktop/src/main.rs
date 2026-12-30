@@ -2,6 +2,7 @@
 
 mod backend;
 mod native;
+mod tray;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn show(app: &tauri::AppHandle) {
@@ -16,11 +17,14 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            tray::install(app.handle())?;
             let url = backend::start(app.handle())?;
             let origin = url.origin();
             let handle = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .initialization_script("window.agentForgeNative = true")
                 .on_navigation(move |next| {
                     if next.origin() != origin { return false; }
@@ -34,6 +38,13 @@ fn main() {
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(800.0, 560.0)
                 .build()?;
+            let target = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = target.hide();
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

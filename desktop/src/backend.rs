@@ -68,6 +68,8 @@ pub fn start(app: &AppHandle) -> Result<Url, Box<dyn std::error::Error>> {
         for line in reader.lines().map_while(Result::ok) {
             if let Some(ready) = line.strip_prefix("READY ") {
                 let _ = tx.send(ready.to_owned());
+            } else if let Some(status) = line.strip_prefix("STATUS ") {
+                crate::tray::update(&handle, status);
             }
         }
         handle.exit(1);
