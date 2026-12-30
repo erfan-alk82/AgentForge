@@ -3,6 +3,8 @@ import asyncio
 import os
 import secrets
 import socket
+import sqlite3
+from contextlib import closing
 import sys
 import threading
 from pathlib import Path
@@ -79,5 +81,20 @@ async def serve(ui):
         await task
 
 
-if __name__ == "__main__":
+def backup(target):
+    source = (DATA / "agentforge.db").as_uri() + "?mode=ro"
+    with target.open("xb"):
+        pass
+    try:
+        with closing(sqlite3.connect(source, uri=True)) as db:
+            with closing(sqlite3.connect(target)) as output:
+                db.backup(output)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
+if __name__ == "__main__" and sys.argv[1] == "--backup":
+    backup(Path(sys.argv[2]))
+elif __name__ == "__main__":
     asyncio.run(serve(sys.argv[1]))

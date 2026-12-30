@@ -11,7 +11,24 @@ const listing = {
 };
 
 describe("FolderBrowser", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("uses the workspace handler for the native picker and ignores cancellation", async () => {
+    vi.stubGlobal("agentForgeNative", true);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(listing), { headers: { "Content-Type": "application/json" } }),
+    );
+    const onPick = vi.fn().mockResolvedValue(undefined);
+    render(<FolderBrowser isOpen onClose={vi.fn()} onPick={onPick} />);
+    await screen.findByRole("button", { name: "Browse on computer" });
+    window.dispatchEvent(new CustomEvent("desktop-folder", { detail: null }));
+    expect(onPick).not.toHaveBeenCalled();
+    window.dispatchEvent(new CustomEvent("desktop-folder", { detail: "/workspaces/demo" }));
+    expect(onPick).toHaveBeenCalledWith("/workspaces/demo", "demo", false);
+  });
 
   it("creates a folder without submitting an enclosing form", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
