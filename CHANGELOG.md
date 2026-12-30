@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
+
 ### Changed
 
 - Issues, finishing a task, review comments, continuing a task, paused tasks, issues in a new task, agent tests and packages have clearer screens on desktop and phones: every load can be tried again, errors sit at their field, and buttons say what they do.

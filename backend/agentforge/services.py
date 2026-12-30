@@ -115,6 +115,7 @@ class Services:
                 workflows,
                 raw_base=settings.skills_raw_base,
                 index_url=settings.packages_index_url,
+                github_connected=github.connected,
             ),
             skills=SkillService(
                 storage,

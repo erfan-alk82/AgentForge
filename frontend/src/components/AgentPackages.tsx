@@ -13,6 +13,7 @@ import {
 import { api, errorMessage } from "../api/client";
 import { ExportDialog, type ExportChoice } from "./ExportDialog";
 import { PackageChoices, usePackageChoices } from "./PackageChoices";
+import { PackageNeeds } from "./PackageNeeds";
 import { SkillFindings } from "./SkillFindings";
 import { LoadError, LoadingState } from "./States";
 import { CopyButton } from "./ui/CopyButton";
@@ -430,6 +431,7 @@ function InstalledPackage({
         </button>
       </div>
       <div className="provider-row__result" aria-live="polite">
+        <PackageNeeds missing={info.missing} />
         {error && <div className="notice notice--error">{error}</div>}
         {update === "none" && <p className="field__hint">This is the latest version.</p>}
         {update && update !== "none" && (

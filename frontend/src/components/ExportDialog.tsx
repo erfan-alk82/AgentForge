@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Copy, Download } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { PackageExport, PackageExportInput } from "../api/types";
+import { useResource } from "../hooks/useResource";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
 import { LoadError, LoadingState } from "./States";
@@ -48,6 +49,8 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
   const [wasTried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
+  const servers = useResource(api.listMcpServers);
+  const [needed, setNeeded] = useState<string[]>([]);
   const ids = { agent_ids: choice.agentIds ?? [], workflow_ids: choice.workflowIds ?? [] };
 
   const read = async () => {
@@ -81,7 +84,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
     setBusy(true);
     setError(null);
     try {
-      const input: PackageExportInput = { ...form, ...ids };
+      const input: PackageExportInput = { ...form, ...ids, mcp_server_ids: needed };
       const result = await api.exportPackage(input);
       setContents(result);
       await deliver(result);
@@ -179,8 +182,8 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
                 ),
             )}
             <p className="field__hint">
-              Not included: models and keys, approval settings, MCP servers and memory. Whoever
-              installs it sets those up.
+              Not included: models and keys, approval settings, MCP server setup and memory.
+              Whoever installs it sets those up.
             </p>
           </section>
         )}
@@ -195,6 +198,30 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
               ))}
             </ul>
           </div>
+        )}
+        {servers.data && servers.data.length > 0 && (
+          <fieldset className="form-section">
+            <legend className="field__label">MCP servers it needs</legend>
+            {servers.data.map((server) => (
+              <label className="check" key={server.id}>
+                <input
+                  type="checkbox"
+                  checked={needed.includes(server.id)}
+                  onChange={(event) =>
+                    setNeeded((list) =>
+                      event.target.checked
+                        ? [...list, server.id]
+                        : list.filter((x) => x !== server.id),
+                    )
+                  }
+                />
+                <span className="check__label">{server.name}</span>
+              </label>
+            ))}
+            <span className="field__hint">
+              Only the name and the names of switched-on tools travel.
+            </span>
+          </fieldset>
         )}
         {field("name", "Package name")}
         {field("version", "Version")}

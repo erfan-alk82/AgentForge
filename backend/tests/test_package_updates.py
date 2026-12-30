@@ -147,3 +147,56 @@ def test_updates_are_only_looked_for_with_a_source(api: TestClient) -> None:
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "package_no_source"
+
+
+def test_needs_are_listed_and_nothing_is_added(api: TestClient) -> None:
+    manifest = copy.deepcopy(MANIFEST)
+    manifest["agents"][0]["tools"] = ["github_get_issue"]
+    manifest["needs"] = {"mcp_servers": [{"name": "tickets", "tools": ["search"]}]}
+
+    seen = _preview(api, manifest)
+    done = _install(api, manifest)
+
+    assert [(m["name"], m["detail"]) for m in seen["missing"]] == [
+        ("tickets", "Not added"),
+        ("GitHub", "Not connected"),
+    ]
+    assert done.json()["missing"] == seen["missing"]
+    assert api.get("/api/v1/mcp/servers").json() == []
+
+
+@pytest.mark.parametrize("extra", ["command", "env", "args", "url"])
+def test_a_package_cannot_say_how_to_start_a_server(api: TestClient, extra: str) -> None:
+    manifest = copy.deepcopy(MANIFEST)
+    manifest["needs"] = {"mcp_servers": [{"name": "tickets", extra: "x"}]}
+
+    refused = api.post("/api/v1/packages/preview", json={"document": json.dumps(manifest)})
+
+    assert refused.status_code == 400 and "package_invalid" in refused.text, refused.text
+
+
+def test_a_changed_skill_has_its_own_line(api: TestClient) -> None:
+    assert _install(api, MANIFEST).status_code == 201
+    newer = _v2()
+    newer["skills"][0]["body"] = "Be very brief."
+
+    [line] = _preview(api, newer)["installed"]["skills"]
+
+    assert (line["name"], line["status"], line["edited"]) == ("Style", "changed", False)
+    assert line["fields"] == ["instructions"]
+
+
+def test_an_export_names_a_servers_tools_and_nothing_else(api: TestClient) -> None:
+    server = api.post(
+        "/api/v1/mcp/servers",
+        json={"name": "tickets", "command": "tickets-mcp", "env": {"KEY": "sekret-value"}},
+    )
+    assert server.status_code == 201, server.text
+    assert _install(api, MANIFEST).status_code == 201
+    [agent] = _agents(api, "Writer")
+
+    body = {"name": "w", "agent_ids": [agent["id"]], "mcp_server_ids": [server.json()["id"]]}
+    document = api.post("/api/v1/packages/export", json=body).json()["document"]
+
+    assert json.loads(document)["needs"] == {"mcp_servers": [{"name": "tickets", "tools": []}]}
+    assert "sekret-value" not in document and "tickets-mcp" not in document

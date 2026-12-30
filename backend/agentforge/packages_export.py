@@ -42,6 +42,7 @@ class ExportRequest:
     author: str = ""
     license: str = ""
     changelog: str = ""
+    mcp_server_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,20 @@ def _workflow_entry(flow: WorkflowRecord, key: str, agent_keys: dict[str, str]) 
     }
 
 
+async def _needed(storage: StorageBackend, ids: list[str]) -> list[dict[str, Any]]:
+    """Only names: a server's command, arguments and environment can hold keys."""
+    servers = {server.id: server for server in await storage.list_mcp_servers()}
+    if unknown := [i for i in ids if i not in servers]:
+        raise AppError("mcp_server_not_found", f"MCP server {unknown[0]} does not exist.", 404)
+    return [
+        {
+            "name": servers[i].name[:60],
+            "tools": sorted(t.name for t in servers[i].tools if t.mode != "off")[:100],
+        }
+        for i in dict.fromkeys(ids)
+    ]
+
+
 async def build_package(
     request: ExportRequest,
     storage: StorageBackend,
@@ -185,6 +200,9 @@ async def build_package(
     manifest["skills"] = skill_entries
     if flow_entries:
         manifest["workflows"] = flow_entries
+
+    if request.mcp_server_ids:
+        manifest["needs"] = {"mcp_servers": await _needed(storage, request.mcp_server_ids)}
 
     document = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
     if len(document.encode("utf-8")) > MAX_BYTES:
