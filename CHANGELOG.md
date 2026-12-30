@@ -6,12 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-29
-
 ### Added
 
-- A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
-- Per repository: default agent, workflow and model tier, test and lint commands, following its pull request template, and a page of its own (#202).
 - Tasks from issues without a specification, planning an issue with the product owner, a size suggestion, several issues onto the task board in "blocked by" order, and an issue's tasks on its panel (#204).
 - One commit per task step as a choice, saying on an issue that work started, the state of checks, review and merge on a task and its issue, and cleanup after the merge (#205).
 - Update a pull request's branch from its base (with an agent for conflicts), review any pull request of a connected repository, drafted replies and resolved threads (#206).
@@ -19,23 +15,38 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The Integrations page says what a token needs and when it ends, replaces it without disconnecting, and lists each repository with its state. A repository's page explains what a missing right stops and shows the default behind every empty setting; unsaved edits are kept.
-- With a repository connected, `git push` in a command is refused; agents push with `git_push` (#202).
-- Issues, finishing a task, review comments, continuing a task, paused tasks, issues in a new task, agent tests and packages have clearer screens on desktop and phones: every load can be tried again, errors sit at their field, and buttons say what they do.
-- Paused tasks show as **Paused**, not **Failed**, and can be continued from Approvals.
 - **Specs** shows each spec as a readable document with its four steps and the next thing to do on top. The project's tasks have their own tab, as a board that can show one spec.
 
 ### Fixed
 
 - Integrations no longer runs off the side of a phone screen, and says so when the GitHub connection or the repositories can't be loaded.
+- Specs: a workspace without git is explained before the questions instead of failing after them.
+- Specs: approving a spec whose file was changed elsewhere now shows the changed text.
+- Specs: unsent answers, notes and edits are kept when you leave the page.
+
+## [1.2.0] - 2026-12-29
+
+### Added
+
+- A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
+- Per repository: default agent, workflow and model tier, test and lint commands, following its pull request template, and a page of its own (#202).
+
+### Changed
+- With a repository connected, `git push` in a command is refused; agents push with `git_push` (#202).
+
+### Changed
+
+- Issues, finishing a task, review comments, continuing a task, paused tasks, issues in a new task, agent tests and packages have clearer screens on desktop and phones: every load can be tried again, errors sit at their field, and buttons say what they do.
+- Paused tasks show as **Paused**, not **Failed**, and can be continued from Approvals.
+
+### Fixed
+
 - Issues no longer shows the issues of the repository you just left, or a blank page while loading.
 - Emptying a number in the pause or label settings no longer saves 0.
 - A long issue title no longer makes a task page wider than a phone.
 - A finished task no longer offers to open a second pull request while its state is unknown, and says when it can't be loaded.
 - Closing a side panel gives keyboard focus back to the button that opened it.
 - Adding an issue twice, or a sixth one, is explained instead of ignored.
-- Specs: a workspace without git is explained before the questions instead of failing after them.
-- Specs: approving a spec whose file was changed elsewhere now shows the changed text.
-- Specs: unsent answers, notes and edits are kept when you leave the page.
 
 ## [1.1.0] - 2026-12-29
 
