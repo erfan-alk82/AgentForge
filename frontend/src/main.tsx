@@ -14,6 +14,7 @@ import "./theme.css";
 import "./system.css";
 import "./layout.css";
 import "./controls.css";
+import "./github.css";
 import "./specs.css";
 
 const root = document.getElementById("root");

@@ -7,14 +7,23 @@ This project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+
 - A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
 
 ### Changed
 
+- Issues, finishing a task, review comments, continuing a task, paused tasks, issues in a new task, agent tests and packages have clearer screens on desktop and phones: every load can be tried again, errors sit at their field, and buttons say what they do.
+- Paused tasks show as **Paused**, not **Failed**, and can be continued from Approvals.
 - **Specs** shows each spec as a readable document with its four steps and the next thing to do on top. The project's tasks have their own tab, as a board that can show one spec.
 
 ### Fixed
 
+- Issues no longer shows the issues of the repository you just left, or a blank page while loading.
+- Emptying a number in the pause or label settings no longer saves 0.
+- A long issue title no longer makes a task page wider than a phone.
+- A finished task no longer offers to open a second pull request while its state is unknown, and says when it can't be loaded.
+- Closing a side panel gives keyboard focus back to the button that opened it.
+- Adding an issue twice, or a sixth one, is explained instead of ignored.
 - Specs: a workspace without git is explained before the questions instead of failing after them.
 - Specs: approving a spec whose file was changed elsewhere now shows the changed text.
 - Specs: unsent answers, notes and edits are kept when you leave the page.
