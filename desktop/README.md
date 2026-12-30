@@ -6,6 +6,7 @@ from the repository root. See ADR 0058 for OS prerequisites.
 ```sh
 npm ci --prefix frontend
 npm run build --prefix frontend
+python desktop/prepare.py
 cargo run --manifest-path desktop/Cargo.toml --features custom-protocol
 ```
 
