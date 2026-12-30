@@ -153,7 +153,14 @@ export function NewSpec({
             aria-describedby={hasGit ? undefined : `${id}-git`}
             aria-invalid={!hasGit}
           />
-          {folder && <GitCheck key={folder.id} id={`${id}-git`} workspaceId={folder.id} onResult={setHasGit} />}
+          {folder && <GitCheck key={folder.id} workspaceId={folder.id} onResult={setHasGit} />}
+          {/* Specs are commits: said here, not after all the questions. */}
+          {!hasGit && (
+            <span className="field__error" id={`${id}-git`} role="status">
+              This folder is not a git repository, and specs are saved as commits. Pick another
+              workspace, <a href={routeHref.workspaces}>add one</a>, or run <code>git init</code> in it.
+            </span>
+          )}
         </div>
       </div>
       {loadError && (
@@ -181,13 +188,11 @@ export function NewSpec({
   );
 }
 
-/** Specs are commits, so a folder without git is said here and not after all the questions. */
+/** Asks whether the folder is a git repository; the form says it and holds back its button. */
 function GitCheck({
-  id,
   workspaceId,
   onResult,
 }: {
-  id: string;
   workspaceId: string;
   onResult: (hasGit: boolean) => void;
 }) {
@@ -195,11 +200,5 @@ function GitCheck({
   const { data } = useResource(load);
   const hasGit = !data?.exists || data.git !== null;
   useEffect(() => onResult(hasGit), [hasGit, onResult]);
-  if (hasGit) return null;
-  return (
-    <span className="field__error" id={id} role="status">
-      This folder is not a git repository, and specs are saved as commits. Pick another
-      workspace, <a href={routeHref.workspaces}>add one</a>, or run <code>git init</code> in it.
-    </span>
-  );
+  return null;
 }
