@@ -23,15 +23,10 @@ import { FolderBrowser } from "../components/FolderBrowser";
 import { WorkspaceDetail } from "../components/WorkspaceDetail";
 import type { Resource } from "../hooks/useResource";
 import { relativeTime } from "../lib/format";
+import { parentOf } from "../lib/paths";
 
 type Props = { workspaces: Resource<Workspace[]>; roots: readonly string[] };
 const SEARCH_MIN = 6;
-
-function parentOf(path: string): string {
-  const parts = path.split(/[\\/]/);
-  parts.pop();
-  return parts.join(path.includes("\\") ? "\\" : "/") || path;
-}
 
 export function WorkspacesView({ workspaces, roots }: Props) {
   const [isBrowsing, setBrowsing] = useState(false);

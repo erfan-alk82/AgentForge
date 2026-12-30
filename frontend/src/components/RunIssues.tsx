@@ -1,58 +1,72 @@
-import { useEffect, useState } from "react";
-import { CircleDot } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { CircleDot, ExternalLink } from "lucide-react";
 import { api } from "../api/client";
-import { FinishTask } from "./FinishTask";
 import type { AttachedIssue } from "../api/types";
+import { useResource } from "../hooks/useResource";
 import { issueName } from "../lib/issues";
+import { FinishTask } from "./FinishTask";
+import { LoadError } from "./States";
 
-type Shown = AttachedIssue & { changed: boolean };
-
-/** The issues this task was given, and whether they changed since the agent read them. */
 type Props = { runId: string; parentId: string | null; isDone: boolean };
 
+/** The issues this task was given, whether they changed since, and the way to a pull request. */
 export function RunIssues({ runId, parentId, isDone }: Props) {
-  const [issues, setIssues] = useState<Shown[]>([]);
+  const attached = useResource(useCallback(() => api.runIssues(runId), [runId]));
+  const issues = Array.isArray(attached.data) ? attached.data : [];
+  const changed = useChanged(attached.data);
 
+  if (attached.error && !attached.data) {
+    return <LoadError message={`Couldn’t load the issues of this task. ${attached.error}`} onRetry={attached.reload} />;
+  }
+  if (issues.length === 0) return null;
+  const isOneRepo = new Set(issues.map((issue) => issue.repo)).size === 1;
+  return (
+    <section className="panel run-issues" aria-label="GitHub issues of this task">
+      <ul className="run-issues__list">
+        {issues.map((issue) => (
+          <li key={issueName(issue)}>
+            <CircleDot size={16} aria-hidden />
+            <span className="run-issues__text">
+              <a href={issue.url} target="_blank" rel="noopener noreferrer">
+                {issue.title} <ExternalLink size={12} aria-hidden />
+              </a>
+              <span className="field__hint mono">{issueName(issue)}</span>
+              {changed.includes(issueName(issue)) && (
+                <span className="field__hint run-issues__changed">
+                  Edited on GitHub after the agent read it.
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {isDone && isOneRepo && <FinishTask runId={runId} parentId={parentId} />}
+      {isDone && !isOneRepo && (
+        <p className="field__hint">
+          These issues belong to different repositories, so commit and push this work yourself.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Names of the issues edited since the task read them. Claims nothing when GitHub can't say. */
+function useChanged(attached: AttachedIssue[] | undefined): string[] {
+  const [changed, setChanged] = useState<string[]>([]);
   useEffect(() => {
+    if (!Array.isArray(attached)) return;
     let isCurrent = true;
-    const load = async () => {
-      const attached = await api.runIssues(runId);
-      if (!isCurrent || !Array.isArray(attached)) return;
-      setIssues(attached.map((issue) => ({ ...issue, changed: false })));
-      const checked = await Promise.all(
-        attached.map(async (issue) => {
-          try {
-            const now = await api.getIssue(issue.repo, issue.number);
-            return { ...issue, changed: now.updated_at !== issue.updated_at };
-          } catch {
-            return { ...issue, changed: false }; // GitHub can't say: claim nothing
-          }
-        }),
-      );
-      if (isCurrent) setIssues(checked);
+    const check = async (issue: AttachedIssue) => {
+      const now = await api.getIssue(issue.repo, issue.number);
+      return now.updated_at !== issue.updated_at ? issueName(issue) : null;
     };
-    // Extra context: a task is readable without it.
-    void load().catch(() => undefined);
+    void Promise.allSettled(attached.map(check)).then((results) => {
+      if (!isCurrent) return;
+      setChanged(results.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : [])));
+    });
     return () => {
       isCurrent = false;
     };
-  }, [runId]);
-
-  if (issues.length === 0) return null;
-  return (
-    <div className="stack">
-    <ul className="tool-list" aria-label="GitHub issues of this task">
-      {issues.map((issue) => (
-        <li key={issueName(issue)}>
-          <CircleDot size={14} aria-hidden />
-          <a href={issue.url} target="_blank" rel="noopener noreferrer">
-            {issueName(issue)} {issue.title}
-          </a>
-          {issue.changed && <span className="badge">Changed since the agent read it</span>}
-        </li>
-      ))}
-    </ul>
-      {isDone && new Set(issues.map((i) => i.repo)).size === 1 && <FinishTask runId={runId} parentId={parentId} />}
-    </div>
-  );
+  }, [attached]);
+  return changed;
 }

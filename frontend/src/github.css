@@ -1,0 +1,528 @@
+/* Issues, finishing a task, reviews and paused tasks. */
+
+/* Text written on GitHub: shown as typed, never as markup. */
+.github-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.path-list {
+  display: grid;
+  gap: 2px;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Issues page ------------------------------------------------------------- */
+
+.issue-filters {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.issue-filters__main,
+.issue-filters__more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.issue-filters__more[hidden] {
+  display: none;
+}
+
+.issue-filters__more > .field__hint {
+  grid-column: 1 / -1;
+  order: 1;
+}
+
+@container main (min-width: 720px) {
+  .issue-filters__main {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.2fr) auto auto;
+  }
+
+  .issue-filters__more {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+}
+
+@container main (max-width: 719px) {
+  .issue-filters__main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .issue-filters__repo {
+    grid-column: 1 / -1;
+  }
+}
+
+.issue-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  list-style: none;
+}
+
+.issue-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.issue-item {
+  display: flex;
+}
+
+/* The whole cell ticks the box, so it is easy to hit on a phone. */
+.issue-item__choose {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-1) 0 var(--space-4);
+  cursor: pointer;
+}
+
+.issue-row {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issue-row:hover {
+  background: var(--surface-2);
+}
+
+.issue-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.issue-list li:first-child .issue-row {
+  border-radius: 0 var(--radius-lg) 0 0;
+}
+
+.issue-list li:last-child .issue-row {
+  border-radius: 0 0 var(--radius-lg) 0;
+}
+
+.issue-row__state {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.issue-row__state[data-state="closed"] {
+  color: var(--ok);
+}
+
+.issue-row__main {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.issue-row__title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.issue-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.issue-row__labels,
+.issue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.issue-row__comments {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: var(--space-1);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+/* What people said, one after the other. */
+.talk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.talk__item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+
+.talk__item:last-child {
+  padding-bottom: 0;
+}
+
+.talk__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* ---- A task's issues and its way to a pull request --------------------------- */
+
+.run-issues {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--section-gap);
+}
+
+.run-issues__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-issues__list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.run-issues__list li > svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.run-issues__text {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.run-issues__changed {
+  color: var(--gate);
+}
+
+.finish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.finish__state {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.finish__state > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.finish-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-strong);
+  outline: none;
+  scroll-margin-top: var(--space-2);
+}
+
+.finish-preview__title,
+.finish-preview__pull {
+  font-weight: 650;
+}
+
+.finish-preview__route {
+  display: grid;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.finish-preview__part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+/* ---- Review threads ---------------------------------------------------------- */
+
+.threads {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.thread {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.thread[data-chosen="true"] {
+  border-color: var(--accent);
+}
+
+.thread__pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.thread__said {
+  font-size: var(--text-sm);
+}
+
+.thread__said + .thread__said {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Paused and continued tasks ---------------------------------------------- */
+
+.run-head__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@container main (max-width: 560px) {
+  .run-head__top {
+    flex-direction: column;
+  }
+}
+
+.paused {
+  margin-bottom: var(--space-5);
+}
+
+.paused .section-title {
+  margin: 0 0 var(--space-2);
+}
+
+.paused__list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  list-style: none;
+}
+
+.paused__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.paused__item + .paused__item {
+  border-top: 1px solid var(--border);
+}
+
+.paused__item > svg {
+  color: var(--gate);
+}
+
+.paused__text {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+@container main (max-width: 480px) {
+  .paused__item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .paused__item > .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+.stopped-why {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.step-states {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-states li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.step-states svg {
+  margin-top: 2px;
+  color: var(--text-3);
+}
+
+.step-states [data-state="finished"] svg {
+  color: var(--ok);
+}
+
+.step-states [data-state="stopped"] svg {
+  color: var(--gate);
+}
+
+.step-states .field__hint {
+  grid-column: 2;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.number-field .input {
+  max-width: 12rem;
+}
+
+/* ---- Issues of a new task ---------------------------------------------------- */
+
+.issue-picker {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.issue-picker > .field {
+  width: 100%;
+}
+
+.issue-picker__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+/* ---- Packages and tests ------------------------------------------------------ */
+
+.package-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.package-choices > li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.package-choices .stack {
+  gap: var(--space-2);
+}
+
+.eval-results {
+  outline: none;
+}
+
+.eval-test + .eval-test {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.eval-test > .form-actions {
+  justify-content: flex-start;
+}
+
+.package-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.package-review > .output > summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.package-review > .output > .field__hint {
+  margin-top: var(--space-2);
+}
+
+.agent-tile__actions > .btn {
+  padding-inline: var(--space-3);
+}
+
+/* ---- Checkboxes in panels: the box lines up with the fields around it --------- */
+
+.drawer__body > .check,
+.drawer__body > .form-section > .check,
+.split__body > .check {
+  margin-inline: calc(var(--space-3) * -1);
+}
+
+.drawer__body > .form-section > .check + .check {
+  margin-top: calc(var(--space-2) * -1);
+}
