@@ -8,6 +8,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- AgentForge Desktop preview for Windows, macOS and Linux bundles the React UI and Python service, with a workspace picker, database export, approval notifications and tray controls (#5).
+
 - Tasks from issues without a specification, planning an issue with the product owner, a size suggestion, several issues onto the task board in "blocked by" order, and an issue's tasks on its panel (#204).
 - One commit per task step as a choice, saying on an issue that work started, the state of checks, review and merge on a task and its issue, and cleanup after the merge (#205).
 - Update a pull request's branch from its base (with an agent for conflicts), review any pull request of a connected repository, drafted replies and resolved threads (#206).

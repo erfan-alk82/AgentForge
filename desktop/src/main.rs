@@ -28,6 +28,13 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            if smoke() {
+                if let Ok(expected) = std::env::var("AGENTFORGE_SMOKE_VERSION") {
+                    if app.package_info().version.to_string() != expected {
+                        return Err("Unexpected installed desktop version".into());
+                    }
+                }
+            }
             tray::install(app.handle())?;
             let url = backend::start(app.handle())?;
             let origin = url.origin();

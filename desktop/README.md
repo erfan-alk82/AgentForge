@@ -28,7 +28,10 @@ Find installers under target/release/bundle. The Desktop installers workflow
 builds unsigned test artifacts and runs the installed executable with
 --desktop-smoke. This starts a separate temporary database, requests the
 React app and authenticated API in the native WebView, then exits. The second
-pass checks persistence after reinstall. This is a same-version check.
+pass checks persistence after upgrading from a synthetic 1.1.99 build of
+the same source. The executable verifies its version on both passes.
+Only the current installer is uploaded. This checks installer replacement
+and data retention. It does not simulate a historical database migration.
 Before publishing, also test an upgrade from the previous signed version
 using releases.md and try the folder picker, login preference, tray, approval
 notification and an actual streamed run on every supported platform.
