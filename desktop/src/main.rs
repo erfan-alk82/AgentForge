@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backend;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn show(app: &tauri::AppHandle) {
@@ -14,14 +15,23 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .setup(|app| {
-            let url = WebviewUrl::App("index.html".into());
-            WebviewWindowBuilder::new(app, "main", url)
+            let url = backend::start(app.handle())?;
+            let origin = url.origin();
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                .on_navigation(move |next| next.origin() == origin)
                 .title("AgentForge")
                 .inner_size(1280.0, 840.0)
                 .min_inner_size(800.0, 560.0)
                 .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("AgentForge Desktop failed to start");
+        .build(tauri::generate_context!())
+        .expect("AgentForge Desktop failed to start")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(server) = app.try_state::<backend::Backend>() {
+                    server.stop();
+                }
+            }
+        });
 }
