@@ -313,6 +313,19 @@ def test_parallel_branches_queue_their_approvals(settings: Settings, tmp_path: P
             pending = api.get("/api/v1/approvals", params={"status": "pending"}).json()
             time.sleep(0.02)
         assert len(pending) == 2, "both branches asked while running at the same time"
+        # RunManager saves each approval before emitting its agent context.
+        # Wait for both event writes, which can lag behind the approvals on PostgreSQL.
+        requested: set[str] = set()
+        expected = {item["id"] for item in pending}
+        while time.monotonic() < deadline:
+            events = api.get(f"/api/v1/runs/{run['id']}/events.json").json()
+            requested = {
+                e["data"]["approval_id"] for e in events if e["type"] == "approval.requested"
+            }
+            if requested == expected:
+                break
+            time.sleep(0.02)
+        assert requested == expected
         inbox = api.get("/api/v1/approvals/inbox").json()
         assert sorted(i["agent_name"] for i in inbox) == ["Coder", "Coder 2"]
 
