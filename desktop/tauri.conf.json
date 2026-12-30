@@ -2,6 +2,9 @@
   "productName": "AgentForge",
   "version": "1.2.0",
   "identifier": "com.agentforge.desktop",
+  "plugins": {
+    "updater": { "pubkey": "", "requireSignedVersion": true }
+  },
   "build": {
     "frontendDist": "../frontend/dist",
     "beforeBuildCommand": "npm run build --prefix ../frontend"
