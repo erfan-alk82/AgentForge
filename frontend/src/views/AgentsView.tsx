@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from "react";
-import { Bot, Copy, Download, FlaskConical, GitFork, Package, Pencil, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
+import { Bot, Copy, Download, GitFork, Package, Plus, Sparkles, Star, Trash2, XCircle } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { LoadError, LoadingState } from "../components/States";
 import { confirmAction } from "../lib/confirm";
@@ -208,36 +208,40 @@ export function AgentsView({ providers }: Props) {
           {agents.error && !agents.data && workflows.data ? (
             <LoadError message={agents.error} onRetry={agents.reload} />
           ) : agents.data && (isCreating || current) ? (
-            <div className="stack">
-              {!isCreating && current && (
-                <div>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() => setExporting({ title: current.name, workflowIds: [current.id] })}
-                  >
-                    <Download size={15} aria-hidden /> Export workflow
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() =>
-                      void duplicate(async () => {
-                        const copy = await api.duplicateWorkflow(current.id);
-                        setSelectedId(copy.id);
-                      }, workflows.reload)
-                    }
-                  >
-                    <Copy size={15} aria-hidden /> Duplicate
-                  </button>
-                </div>
-              )}
             <Suspense fallback={<p className="working">Loading the workflow studio…</p>}>
             <WorkflowEditor
               key={isCreating ? "new" : current?.id}
               workflow={current}
               agents={agentList}
               providers={providerList}
+              actions={
+                !isCreating &&
+                current && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() =>
+                        setExporting({ title: current.name, workflowIds: [current.id] })
+                      }
+                    >
+                      <Download size={15} aria-hidden /> Export workflow
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() =>
+                        void duplicate(async () => {
+                          const copy = await api.duplicateWorkflow(current.id);
+                          setSelectedId(copy.id);
+                        }, workflows.reload)
+                      }
+                    >
+                      <Copy size={15} aria-hidden /> Duplicate
+                    </button>
+                  </>
+                )
+              }
               onSaved={(saved) => {
                 setCreating(false);
                 setSelectedId(saved.id);
@@ -249,7 +253,6 @@ export function AgentsView({ providers }: Props) {
               }}
             />
             </Suspense>
-            </div>
           ) : (
             workflows.data?.length === 0 && (
               <div className="empty">
@@ -283,48 +286,6 @@ export function AgentsView({ providers }: Props) {
                       {ROLE_LABEL[agent.role]}
                     </span>
                     <h2 className="agent-tile__name">{agent.name}</h2>
-                    <div className="agent-tile__actions">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => setEditing(agent)}
-                        aria-label={`Edit ${agent.name}`}
-                      >
-                        <Pencil size={16} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Export ${agent.name}`}
-                        onClick={() => setExporting({ title: agent.name, agentIds: [agent.id] })}
-                      >
-                        <Download size={16} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Duplicate ${agent.name}`}
-                        onClick={() => void duplicate(() => api.duplicateAgent(agent.id), agents.reload)}
-                      >
-                        <Copy size={16} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Tests for ${agent.name}`}
-                        onClick={() => setTesting(agent)}
-                      >
-                        <FlaskConical size={16} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Delete ${agent.name}`}
-                        onClick={() => void deleteAgent(agent)}
-                      >
-                        <Trash2 size={16} aria-hidden />
-                      </button>
-                    </div>
                   </div>
                   <p className="agent-tile__desc">
                     {agent.description || agent.instructions || "No description."}
@@ -345,6 +306,55 @@ export function AgentsView({ providers }: Props) {
                   <p className="agent-tile__used">
                     {flows.length ? `In ${flows.join(", ")}` : "Not in any workflow"}
                   </p>
+                  <div className="agent-tile__actions">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setEditing(agent)}
+                      aria-label={`Edit ${agent.name}`}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setTesting(agent)}
+                      aria-label={`Tests for ${agent.name}`}
+                    >
+                      Tests
+                    </button>
+                    <span className="agent-tile__more">
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Export ${agent.name}`}
+                        title="Export"
+                        onClick={() => setExporting({ title: agent.name, agentIds: [agent.id] })}
+                      >
+                        <Download size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Duplicate ${agent.name}`}
+                        title="Duplicate"
+                        onClick={() =>
+                          void duplicate(() => api.duplicateAgent(agent.id), agents.reload)
+                        }
+                      >
+                        <Copy size={16} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Delete ${agent.name}`}
+                        title="Delete"
+                        onClick={() => void deleteAgent(agent)}
+                      >
+                        <Trash2 size={16} aria-hidden />
+                      </button>
+                    </span>
+                  </div>
                 </li>
               );
             })}

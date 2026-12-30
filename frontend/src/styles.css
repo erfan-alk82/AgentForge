@@ -416,6 +416,7 @@ textarea {
 .status-dot[data-status="running"] {
   background: var(--accent);
 }
+.status-dot[data-status="paused"],
 .status-dot[data-status="awaiting_approval"] {
   background: var(--gate-border);
   box-shadow: 0 0 0 3px var(--gate-bg);
@@ -856,6 +857,7 @@ kbd {
   border-color: var(--accent);
   color: var(--accent);
 }
+.badge[data-status="paused"],
 .badge[data-status="awaiting_approval"] {
   border-color: var(--gate-border);
   background: var(--gate-bg);

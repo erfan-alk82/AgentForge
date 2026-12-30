@@ -1,65 +1,44 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
-import { ExternalLink, Play } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { FolderGit2, Search, SlidersHorizontal } from "lucide-react";
 import { api } from "../api/client";
-import type { Issue, IssueDetail } from "../api/types";
-import { Drawer } from "../components/Drawer";
+import { IssueDrawer } from "../components/github/IssueDrawer";
+import { IssueList } from "../components/github/IssueList";
 import { LoadError, LoadingState } from "../components/States";
 import { Select } from "../components/ui/Select";
-import { navigate, routeHref } from "../hooks/useHashRoute";
+import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
-import { saveDraft } from "../lib/draft";
-import { issueName } from "../lib/issues";
+import { useKeptState } from "../lib/persist";
 
 const STATES = [
   { value: "open", label: "Open" },
   { value: "closed", label: "Closed" },
-  { value: "all", label: "All" },
+  { value: "all", label: "Open and closed" },
 ];
 const NO_FILTERS = { q: "", label: "", assignee: "", milestone: "" };
+type Filters = typeof NO_FILTERS;
+const MORE: [keyof Filters, string][] = [
+  ["label", "Label"],
+  ["assignee", "Assignee"],
+  ["milestone", "Milestone"],
+];
 
 /** The issues of the project's repositories, and the way from one to a task. */
 export function IssuesView() {
-  const id = useId();
   const repositories = useResource(api.listRepositories);
-  const [picked, setPicked] = useState("");
-  const [state, setState] = useState("open");
-  const [typed, setTyped] = useState(NO_FILTERS);
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [picked, setPicked] = useKeptState("issues.repo", "");
+  const [state, setState] = useKeptState("issues.state", "open");
+  const [filters, setFilters] = useKeptState("issues.filters", NO_FILTERS);
   const [page, setPage] = useState(1);
   const [opened, setOpened] = useState<number | null>(null);
-  const repo = picked || (repositories.data?.repos[0]?.repo ?? "");
 
-  const load = useCallback(
-    () =>
-      repo
-        ? api.listIssues(repo, { ...filters, state, page: String(page) })
-        : Promise.resolve(null),
-    [repo, filters, state, page],
-  );
-  const list = useResource(load);
-  useEffect(() => {
-    void list.reload();
-    // Only a change of what is asked for asks again.
-  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const search = (event: FormEvent) => {
-    event.preventDefault();
-    setFilters(typed);
+  const repos = repositories.data?.repos ?? [];
+  const current = repos.find((r) => r.repo === picked) ?? repos[0];
+  const query = { repo: current?.repo ?? "", state, ...filters };
+  // Every change of the question starts at its first page again.
+  const ask = (change: () => void) => {
+    change();
     setPage(1);
   };
-  const field = (key: keyof typeof NO_FILTERS, label: string) => (
-    <div className="field">
-      <label className="field__label" htmlFor={`${id}-${key}`}>
-        {label}
-      </label>
-      <input
-        id={`${id}-${key}`}
-        className="input"
-        value={typed[key]}
-        onChange={(e) => setTyped({ ...typed, [key]: e.target.value })}
-      />
-    </div>
-  );
 
   return (
     <div className="page">
@@ -70,186 +49,145 @@ export function IssuesView() {
         </div>
       </header>
 
-      {repositories.loading && !repositories.data && <LoadingState label="Loading repositories" />}
-      {repositories.error && !repositories.data && (
-        <LoadError message={repositories.error} onRetry={() => void repositories.reload()} />
+      {!repositories.data && !repositories.error && <LoadingState label="Loading repositories" />}
+      {!repositories.data && repositories.error && (
+        <LoadError message={repositories.error} onRetry={repositories.reload} />
       )}
-      {repositories.data?.repos.length === 0 && (
-        <p className="field__hint">
-          No repository is connected. <a href={routeHref.integrations}>Connect one</a>.
-        </p>
+      {repositories.data && !current && (
+        <div className="empty">
+          <FolderGit2 size={24} aria-hidden />
+          <h2 className="empty__title">No repository connected</h2>
+          <p>Connect a GitHub repository to see its issues and start tasks from them.</p>
+          <a className="btn btn--primary" href={routeHref.integrations}>
+            Connect a repository
+          </a>
+        </div>
       )}
 
-      {repo && (
-        <>
-          <form className="panel issue-filters" onSubmit={search} aria-label="Filter issues">
-            <div className="field">
-              <label className="field__label" htmlFor={`${id}-repo`}>
-                Repository
-              </label>
-              <Select
-                id={`${id}-repo`}
-                value={repo}
-                options={(repositories.data?.repos ?? []).map((r) => ({
-                  value: r.repo,
-                  label: r.repo,
-                }))}
-                onChange={(value) => {
-                  setPicked(value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <div className="field">
-              <label className="field__label" htmlFor={`${id}-state`}>
-                State
-              </label>
-              <Select
-                id={`${id}-state`}
-                value={state}
-                options={STATES}
-                onChange={(value) => {
-                  setState(value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            {field("q", "Search")}
-            {field("label", "Label")}
-            {field("assignee", "Assignee")}
-            {field("milestone", "Milestone")}
-            <div className="form-actions">
-              <button type="submit" className="btn btn--primary">
-                Search
-              </button>
-            </div>
-          </form>
-
-          {list.error && <LoadError message={list.error} onRetry={() => void list.reload()} />}
-          {list.loading && !list.data && <LoadingState label="Loading issues" />}
-          {list.data && list.data.issues.length === 0 && (
-            <p className="field__hint">No issues match.</p>
-          )}
-          <ul className="tool-list">
-            {list.data?.issues.map((issue) => (
-              <li key={issue.number} className="stack">
-                <button type="button" className="btn" onClick={() => setOpened(issue.number)}>
-                  #{issue.number} {issue.title}
-                </button>
-                <span className="field__hint">{summary(issue)}</span>
-              </li>
-            ))}
-          </ul>
-          {list.data && (page > 1 || list.data.has_more) && (
-            <div className="form-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
-              >
-                Previous
-              </button>
-              <span className="field__hint">Page {page}</span>
-              <button
-                type="button"
-                className="btn"
-                disabled={!list.data.has_more}
-                onClick={() => setPage(page + 1)}
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </>
+      {current && (
+        <div className="stack">
+          <IssueFilters
+            repos={repos.map((r) => r.repo)}
+            repo={current.repo}
+            state={state}
+            filters={filters}
+            onRepo={(repo) => ask(() => setPicked(repo))}
+            onState={(next) => ask(() => setState(next))}
+            onFilters={(next) => ask(() => setFilters(next))}
+          />
+          <IssueList
+            key={JSON.stringify([query, page])}
+            query={query}
+            page={page}
+            isFiltered={Object.values(filters).some(Boolean)}
+            onPage={setPage}
+            onOpen={setOpened}
+            onClear={() => ask(() => setFilters(NO_FILTERS))}
+          />
+        </div>
       )}
-      {opened !== null && (
-        <IssueDrawer repo={repo} number={opened} onClose={() => setOpened(null)} />
+      {opened !== null && current && (
+        <IssueDrawer
+          repo={current.repo}
+          number={opened}
+          workspace={current.workspace ?? null}
+          onClose={() => setOpened(null)}
+        />
       )}
     </div>
   );
 }
 
-function summary(issue: Issue): string {
-  return [
-    issue.state,
-    `by ${issue.author}`,
-    issue.labels.join(", "),
-    issue.assignees.length ? `assigned to ${issue.assignees.join(", ")}` : "",
-    issue.comments ? `${issue.comments} comments` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
+type FilterProps = {
+  repos: string[];
+  repo: string;
+  state: string;
+  filters: Filters;
+  onRepo: (repo: string) => void;
+  onState: (state: string) => void;
+  onFilters: (filters: Filters) => void;
+};
 
-function warnings(issue: IssueDetail): string[] {
-  const found = [];
-  if (issue.assigned_to_other) found.push(`Assigned to ${issue.assignees.join(", ")}.`);
-  const open = issue.pulls.filter((p) => p.state === "open");
-  if (open.length) {
-    found.push(`Already has an open pull request: ${open.map((p) => `#${p.number}`).join(", ")}.`);
+function IssueFilters({ repos, repo, state, filters, onRepo, onState, onFilters }: FilterProps) {
+  const id = useId();
+  const used = MORE.filter(([key]) => filters[key]).length;
+  const [typed, setTyped] = useState(filters);
+  const [isOpen, setOpen] = useState(used > 0);
+  // Cleared from outside (the empty list offers it): the fields follow.
+  const [applied, setApplied] = useState(filters);
+  if (applied !== filters) {
+    setApplied(filters);
+    setTyped(filters);
   }
-  return found;
-}
 
-type DrawerProps = { repo: string; number: number; onClose: () => void };
-
-function IssueDrawer({ repo, number, onClose }: DrawerProps) {
-  const load = useCallback(() => api.getIssue(repo, number), [repo, number]);
-  const issue = useResource(load);
-  const found = issue.data;
-
-  const work = () => {
-    if (!found) return;
-    saveDraft({
-      task: `Resolve ${issueName(found)}: ${found.title}`,
-      mode: "single",
-      issues: [{ repo: found.repo, number: found.number }],
-    });
-    navigate(routeHref.newTask);
+  const search = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = Object.entries(typed).map(([key, value]) => [key, value.trim()]);
+    onFilters(Object.fromEntries(trimmed) as Filters);
   };
+  const field = (key: keyof Filters, label: string) => (
+    <div className="field" key={key}>
+      <label className="field__label" htmlFor={`${id}-${key}`}>
+        {label}
+      </label>
+      <input
+        id={`${id}-${key}`}
+        className="input"
+        type={key === "q" ? "search" : "text"}
+        value={typed[key]}
+        onChange={(event) => setTyped({ ...typed, [key]: event.target.value })}
+      />
+    </div>
+  );
 
   return (
-    <Drawer
-      isOpen
-      size="lg"
-      title={found ? `#${found.number} ${found.title}` : `#${number}`}
-      description={found ? summary(found) : undefined}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn" onClick={onClose}>
-            Close
-          </button>
-          <button type="button" className="btn btn--primary" disabled={!found} onClick={work}>
-            <Play size={16} aria-hidden /> Work on this issue
-          </button>
-        </>
-      }
-    >
-      {issue.loading && !found && <LoadingState label="Loading the issue" />}
-      {issue.error && !found && (
-        <LoadError message={issue.error} onRetry={() => void issue.reload()} />
-      )}
-      {found && (
-        <div className="stack">
-          {warnings(found).map((text) => (
-            <div key={text} className="notice" role="status">
-              {text}
-            </div>
-          ))}
-          <p className="issue__text">{found.body || "No description."}</p>
-          {found.discussion.map((comment, index) => (
-            <div key={index}>
-              <h3 className="section-title">{comment.author}</h3>
-              <p className="issue__text">{comment.body}</p>
-            </div>
-          ))}
-          <a href={found.url} target="_blank" rel="noopener noreferrer">
-            Open on GitHub <ExternalLink size={14} aria-hidden />
-          </a>
+    <form className="issue-filters" onSubmit={search} role="search" aria-label="Filter issues">
+      <div className="issue-filters__main">
+        <div className="field issue-filters__repo">
+          <label className="field__label" htmlFor={`${id}-repo`}>
+            Repository
+          </label>
+          <Select
+            id={`${id}-repo`}
+            value={repo}
+            options={repos.map((value) => ({ value, label: value }))}
+            onChange={onRepo}
+          />
         </div>
-      )}
-    </Drawer>
+        <div className="field">
+          <label className="field__label" htmlFor={`${id}-state`}>
+            State
+          </label>
+          <Select id={`${id}-state`} value={state} options={STATES} onChange={onState} />
+        </div>
+        {field("q", "Search")}
+        <button type="submit" className="btn btn--primary">
+          <Search size={16} aria-hidden /> Search
+        </button>
+        <button
+          type="button"
+          className="btn"
+          aria-expanded={isOpen}
+          aria-controls={`${id}-more`}
+          onClick={() => setOpen(!isOpen)}
+        >
+          <SlidersHorizontal size={16} aria-hidden /> Filters
+          {used > 0 && <span className="count">{used}</span>}
+        </button>
+      </div>
+      <div className="issue-filters__more" id={`${id}-more`} hidden={!isOpen}>
+        {MORE.map(([key, label]) => field(key, label))}
+        <p className="field__hint">Use the exact names from GitHub, then search.</p>
+        {Object.values(filters).some(Boolean) && (
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => onFilters(NO_FILTERS)}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+    </form>
   );
 }

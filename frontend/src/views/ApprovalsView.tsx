@@ -159,7 +159,7 @@ export function ApprovalsView() {
             Approvals
           </h1>
           <p className="page__lede">
-            Everything your agents are waiting on, oldest first. Nothing runs until you decide.
+            What your agents need from you. Nothing here runs until you decide.
           </p>
         </div>
       </header>

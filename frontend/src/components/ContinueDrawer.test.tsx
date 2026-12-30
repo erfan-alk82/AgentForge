@@ -33,11 +33,27 @@ describe("continuing a stopped task", () => {
 
     expect(await screen.findByText("notes.md")).toBeInTheDocument();
     const button = screen.getByRole("button", { name: "Continue", hidden: true });
-    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(resume).not.toHaveBeenCalled();
+    expect(screen.getByText(/then tick this box/)).toBeInTheDocument();
     await user.click(screen.getByLabelText("Continue with the folder as it is now"));
     await user.click(button);
 
     expect(resume).toHaveBeenCalledWith("r1", { scope: "all", accept_changes: true });
     expect(done).toHaveBeenCalledWith(RUN);
+  });
+
+  it("offers to try again when the check fails", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "listProviders").mockResolvedValue([]);
+    vi.spyOn(api, "continuation")
+      .mockRejectedValueOnce(new Error("Down"))
+      .mockResolvedValue({ can_continue: false, why_not: "It is finished.", steps: [] } as never);
+    render(<ContinueDrawer run={RUN} onClose={vi.fn()} onContinued={vi.fn()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("It is finished.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 });
