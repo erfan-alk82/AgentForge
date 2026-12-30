@@ -211,7 +211,8 @@ class SourceReader:
             client = await self._github.client()
             if client is not None:
                 # A connected account gets GitHub's higher rate limit.
-                headers["Authorization"] = f"Bearer {client.token}"
+                if token := client.token_at(url.removeprefix(client.api_base)):
+                    headers["Authorization"] = f"Bearer {token}"
         try:
             response = await self._http.get(
                 url, params=params, headers=headers, timeout=REQUEST_TIMEOUT_S

@@ -57,7 +57,7 @@ async def _open(services: Services, run_id: str) -> tuple[Path, finish.Outcome, 
 async def preview(services: Services, run_id: str) -> Update:
     folder, done, base, _ = await _open(services, run_id)
     client = await finish.signed_in(services)
-    await git(folder, "fetch", "-q", "origin", base, env=client.git_env())
+    await git(folder, "fetch", "-q", "origin", base, env=await repos.git_env(client, folder))
     base_sha = await git(folder, "rev-parse", "FETCH_HEAD")
     behind = int(await git(folder, "rev-list", "--count", f"HEAD..{base_sha}"))
     unpushed = int(await git(folder, "rev-list", "--count", f"{done.sha}..HEAD"))
@@ -94,7 +94,9 @@ async def apply(services: Services, run_id: str, digest: str) -> Update:
             who = await identity(folder)
             await git(folder, *who, "merge", "--no-edit", "-q", update.base_sha)
         client = await finish.signed_in(services)
-        await git(folder, "push", "-q", "origin", update.branch, env=client.git_env())
+        await git(
+            folder, "push", "-q", "origin", update.branch, env=await repos.git_env(client, folder)
+        )
         sha = await git(folder, "rev-parse", "HEAD")
         await finish.remember_push(services, run_id, update.branch, True, sha)
         return update

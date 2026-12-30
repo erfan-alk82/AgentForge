@@ -37,7 +37,11 @@ DEFAULT_WEB = "https://github.com"
 API_VERSION = "2022-11-28"
 REQUEST_TIMEOUT_S = 30.0
 MAX_ERROR_CHARS = 300
-UNAVAILABLE = "unavailable"  # refused by GitHub: never fall back to another account
+UNAVAILABLE = "unavailable"  # removed or refused: never fall back to another account
+GONE = (
+    "This repository's connection was removed or GitHub refuses it. "
+    "Choose a connection again under Integrations."
+)
 _REPO_PATH = re.compile(r"^/repos/([^/]+/[^/?]+)")
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 
@@ -82,9 +86,17 @@ class GitHubClient:
     def web_host(self) -> str:
         return urlsplit(self.web_url).netloc
 
+    def token_at(self, path: str) -> str:
+        """The key for an API path, or "" when its repository's connection is gone."""
+        found = _REPO_PATH.match(path)
+        token = self.token_for(found[1]) if found else self.token
+        return "" if token == UNAVAILABLE else token
+
     def _headers(self, path: str = "") -> dict[str, str]:
         found = _REPO_PATH.match(path)
         token = self.token_for(found[1]) if found else self.token
+        if token == UNAVAILABLE:
+            raise GitHubError(GONE, 401)
         return {
             **({"Authorization": f"Bearer {token}"} if token else {}),
             "Accept": "application/vnd.github+json",
@@ -159,35 +171,30 @@ class GitHubClient:
         message = self.scrub(_error_text(response))
         return GitHubError(message, response.status_code, _retry_after(response))
 
-    def git_env(self) -> dict[str, str]:
-        """Git config via environment: authenticates HTTPS to GitHub without exposing the token."""
-        # git uses the most specific address that matches, so a repository of another
-        # connection gets that connection's token and no other.
-        # Headers add up across matching addresses; an empty one first starts the list again.
-        headers = [(f"{self.web_url}/", _basic(self.token))]
-        for repo, token in self.others.items():
-            for end in ("", ".git"):
-                url = f"{self.web_url}/{repo}{end}"
-                headers += [(url, ""), (url, _basic(token))]
+    def git_env(self, repo: str | None = None) -> dict[str, str]:
+        """Git config for one command about one repository, without exposing the key.
+
+        Only that repository's key is sent, however its name is spelled in the remote. When the
+        repository can't be told and several connections exist, no key is sent at all.
+        """
+        token = self.token_for(repo) if repo else ("" if self.others else self.token)
+        if token == UNAVAILABLE:
+            raise GitHubError(GONE, 401)
         env = {
             **({"GIT_SSL_CAINFO": self.ca_file} if self.ca_file else {}),
-            "GIT_CONFIG_COUNT": str(len(headers)),
+            "GIT_CONFIG_COUNT": "1" if token else "0",
             "GIT_TERMINAL_PROMPT": "0",
         }
-        for index, (url, value) in enumerate(headers):
-            env[f"GIT_CONFIG_KEY_{index}"] = f"http.{url}.extraheader"
-            env[f"GIT_CONFIG_VALUE_{index}"] = value
+        if token:
+            basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+            env["GIT_CONFIG_KEY_0"] = f"http.{self.web_url}/.extraheader"
+            env["GIT_CONFIG_VALUE_0"] = f"AUTHORIZATION: basic {basic}"
         return env
 
     def scrub(self, text: str) -> str:
         for token in self.tokens:
             text = text.replace(token, "***")
         return text
-
-
-def _basic(token: str) -> str:
-    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    return f"AUTHORIZATION: basic {basic}"
 
 
 def _retry_after(response: httpx.Response) -> float | None:
@@ -265,26 +272,48 @@ class GitHubService:
 
     async def disconnect(self, name: str = DEFAULT_CONNECTION) -> None:
         """Forget a connection. A GitHub App's short-lived token is revoked too."""
-        more = await self.more()
         if name == DEFAULT_CONNECTION:
             stored = await self._storage.get_setting(_setting_key())
             await self._storage.set_setting(_setting_key(), None)
         else:
+            # Which repository chose it stays: they get no key until someone chooses again,
+            # never the default account's.
+            more = await self.more()
             stored = more["connections"].pop(name, None)
-            more["repos"] = {r: n for r, n in more["repos"].items() if n != name}
             await self._save(more)
         if stored and stored.get("kind") == "app":
             await github_app.revoke(self._http, self._api_base, stored)
+            if not await self._app_in_use():
+                await self._forget_app_key()
+
+    async def _app_in_use(self) -> bool:
+        default = await self._storage.get_setting(_setting_key()) or {}
+        connections = [default, *(await self.more())["connections"].values()]
+        return any(c.get("kind") == "app" for c in connections)
+
+    async def _forget_app_key(self) -> None:
+        for kind in ("app", "app_state"):
+            await self._storage.set_setting(f"{_setting_key()}:{kind}", None)
+
+    async def forget_app(self) -> None:
+        """Remove every connection through the app, and its private key."""
+        default = await self._storage.get_setting(_setting_key()) or {}
+        if default.get("kind") == "app":
+            await self.disconnect()
+        for name, connection in (await self.more())["connections"].items():
+            if connection.get("kind") == "app":
+                await self.disconnect(name)
+        await self._forget_app_key()
 
     async def client(self) -> GitHubClient | None:
         stored = await self._storage.get_setting(_setting_key())
         if not stored:
             return None
         more = await self.more()
+        known = more["connections"]
         others = {
-            repo: await self._token(more["connections"][name])
+            repo: await self._token(known[name]) if name in known else UNAVAILABLE
             for repo, name in more["repos"].items()
-            if name in more["connections"]
         }
         return self._client(await self._token(stored), others)
 

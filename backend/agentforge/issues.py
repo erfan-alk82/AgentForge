@@ -111,7 +111,9 @@ class IssueService:
                 if value:
                     terms.append(f'{name}:"{value}"' if name != "assignee" else f"assignee:{value}")
             params = {"q": " ".join(terms), "per_page": PAGE_SIZE, "page": page}
-            items = (await _get(client, "/search/issues", params=params))["items"]
+            items = (
+                await _get(client, "/search/issues", about=f"/repos/{link.repo}", params=params)
+            )["items"]
         else:
             params = {"state": state, "per_page": PAGE_SIZE, "page": page}
             params |= {k: v for k, v in (("labels", label), ("assignee", assignee)) if v}

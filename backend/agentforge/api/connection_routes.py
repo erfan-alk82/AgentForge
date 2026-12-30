@@ -78,6 +78,11 @@ async def remove_connection(name: str, services: ServicesDep) -> None:
     await services.github.disconnect(name)
 
 
+@router.delete("/app", status_code=204)
+async def forget_app(services: ServicesDep) -> None:
+    await services.github.forget_app()
+
+
 @router.put("/connections/repo", status_code=204)
 async def use_connection(body: UseIn, services: ServicesDep) -> None:
     try:

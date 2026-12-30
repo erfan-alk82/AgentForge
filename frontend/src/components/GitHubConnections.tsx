@@ -51,11 +51,24 @@ export function GitHubConnections() {
   };
   const remove = async (connection: string) => {
     const confirmed = await confirmAction({
-      message: `Remove “${connection}”? Its key is deleted here; delete it on GitHub too.`,
+      message:
+        `Remove “${connection}”? Its key is deleted here; delete it on GitHub too. ` +
+        "Repositories that use it have no access until you choose another connection.",
       confirmLabel: "Remove connection",
       tone: "danger",
     });
     if (confirmed) await step(() => api.removeConnection(connection));
+  };
+
+  const forgetApp = async () => {
+    const confirmed = await confirmAction({
+      message:
+        "Forget the GitHub App? Its private key and every connection through it are removed " +
+        "here. Delete the app on GitHub too.",
+      confirmLabel: "Forget app",
+      tone: "danger",
+    });
+    if (confirmed) await step(() => api.forgetApp());
   };
 
   if (found.error && !found.data) {
@@ -66,6 +79,10 @@ export function GitHubConnections() {
   const choices = [
     { value: "", label: "Default connection" },
     ...data.connections.map((c) => ({ value: c.name, label: `${c.name} (${c.login})` })),
+    // A removed connection stays chosen, without access, until someone picks another.
+    ...[...new Set(Object.values(data.repos))]
+      .filter((name) => !data.connections.some((c) => c.name === name))
+      .map((name) => ({ value: name, label: `${name} (removed: no access)` })),
   ];
 
   return (
@@ -170,6 +187,9 @@ export function GitHubConnections() {
                 }
               >
                 Show installations
+              </button>
+              <button type="button" className="btn btn--ghost" onClick={() => void forgetApp()}>
+                Forget app
               </button>
             </>
           )}
