@@ -20,7 +20,7 @@ import type {
 } from "../api/types";
 import { routeHref } from "../hooks/useHashRoute";
 import { useResource } from "../hooks/useResource";
-import { firstLine, formatBytes, relativeTime, STATUS_LABEL } from "../lib/format";
+import { firstLine, formatBytes, relativeTime, runState } from "../lib/format";
 import { Drawer } from "./Drawer";
 import { CopyButton } from "./ui/CopyButton";
 import { ClearButton } from "./ui/ClearButton";
@@ -236,10 +236,10 @@ function TasksPanel({
       {overview.recent_runs.map((run) => (
         <li key={run.id} className="provider-row">
           <a className="failure" href={routeHref.run(run.id)}>
-            <span className="status-dot" data-status={run.status} aria-hidden />
+            <span className="status-dot" data-status={runState(run).tone} aria-hidden />
             <span className="failure__task">{firstLine(run.task)}</span>
             <span className="field__hint">
-              {STATUS_LABEL[run.status]} · {relativeTime(run.created_at)}
+              {runState(run).label} · {relativeTime(run.created_at)}
             </span>
           </a>
         </li>

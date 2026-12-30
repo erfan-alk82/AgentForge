@@ -3,7 +3,7 @@ import { ChevronDown, PanelLeftClose, PanelLeftOpen, Plus, Search, Users, X } fr
 import type { Run } from "../api/types";
 import type { Resource } from "../hooks/useResource";
 import { routeHref, type Route } from "../hooks/useHashRoute";
-import { firstLine, relativeTime, STATUS_LABEL } from "../lib/format";
+import { firstLine, relativeTime, runState } from "../lib/format";
 import { FOOTER_NAV, NAV_GROUPS, PRIMARY_NAV, type NavGroup, type NavItem } from "../lib/nav";
 import { BrandMark } from "./BrandMark";
 import { ClearButton } from "./ui/ClearButton";
@@ -226,16 +226,16 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
                 href={routeHref.run(run.id)}
                 aria-current={route.name === "run" && route.runId === run.id ? "page" : undefined}
               >
-                <span className="status-dot" data-status={run.status} aria-hidden />
+                <span className="status-dot" data-status={runState(run).tone} aria-hidden />
                 <span className="run-link__task">{firstLine(run.task)}</span>
                 <span className="run-link__meta">
-                  <span className="visually-hidden">{STATUS_LABEL[run.status]}, </span>
+                  <span className="visually-hidden">{runState(run).label}, </span>
                   {run.mode === "team" && (
                     <>
                       <Users size={11} aria-hidden /> Team ·{" "}
                     </>
                   )}
-                  {run.status === "awaiting_approval" ? "Needs approval · " : ""}
+                  {(run.status === "awaiting_approval" || run.paused) && `${runState(run).label} · `}
                   {relativeTime(run.created_at)}
                 </span>
               </a>

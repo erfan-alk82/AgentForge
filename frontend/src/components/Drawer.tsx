@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -44,6 +44,15 @@ export function Drawer({
       else dialog.removeAttribute("open");
     }
   }, [isOpen]);
+
+  // Many panels are simply removed when they close. Closing the dialog first lets the browser
+  // give focus back to the opener; a removed open dialog drops it to the top of the page.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      if (dialog?.open && typeof dialog.close === "function") dialog.close();
+    };
+  }, []);
 
   const content = (
     <>

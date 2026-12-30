@@ -86,7 +86,7 @@ export function GitHubConnections() {
   ];
 
   return (
-    <details className="panel stack">
+    <details className="panel disclosure">
       <summary>More connections and GitHub App</summary>
       <div className="stack">
         {error && (

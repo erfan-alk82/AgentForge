@@ -8,7 +8,7 @@ import { Select } from "./ui/Select";
 /** A milestone or an epic as tasks on the board. Nothing starts by itself. */
 export function ImportPlanning({ repo }: { repo: string }) {
   return (
-    <details className="panel stack">
+    <details className="panel disclosure">
       <summary>Import a milestone or epic</summary>
       <ImportForm repo={repo} />
     </details>

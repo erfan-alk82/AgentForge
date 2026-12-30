@@ -84,7 +84,7 @@ export function ClaimIssue({ repo, number }: { repo: string; number: number }) {
             <p>
               To {plan.repo}#{plan.number}:
             </p>
-            {plan.comment && <p className="issue__text">Comment: {plan.comment}</p>}
+            {plan.comment && <p className="github-text">Comment: {plan.comment}</p>}
             {plan.assignee && <p>Assign {plan.assignee}</p>}
             {plan.label && <p>Label {plan.label}</p>}
           </section>

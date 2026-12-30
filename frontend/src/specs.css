@@ -1,0 +1,553 @@
+/* Specs: the list, one spec with its steps, and the board of tasks that come out of it. */
+
+.specs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.specs-layout__main {
+  min-width: 0;
+}
+
+/* Narrow: either the list or the spec. Side by side needs no way back. */
+@container main (max-width: 859px) {
+  .btn.specs-new[data-open="true"],
+  .specs-layout[data-open="true"] > .spec-list,
+  .specs-layout[data-open="false"] > .specs-layout__main {
+    display: none;
+  }
+}
+
+@container main (min-width: 860px) {
+  .specs-layout[data-empty="false"] {
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+
+  .spec-list {
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--header-height) - 2 * var(--space-4));
+    overflow-y: auto;
+  }
+
+  .btn.spec__back {
+    display: none;
+  }
+}
+
+/* ---- The list ---------------------------------------------------------------- */
+
+.spec-list {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.spec-list ul,
+.board__column ul,
+.spec-tasks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-title.spec-list__title,
+.section-title.board__title {
+  margin: 0 0 var(--space-2);
+}
+
+.spec-row {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.spec-row:hover {
+  background: var(--surface-2);
+}
+
+.spec-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.spec-row[aria-current="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.spec-row__name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.spec-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+/* On its own the list is the page, so its rows stand on a surface. */
+@container main (max-width: 859px) {
+  .spec-list ul {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  .spec-list li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .spec-row {
+    padding: var(--space-3) var(--space-4);
+    border-radius: 0;
+  }
+}
+
+/* ---- One spec ---------------------------------------------------------------- */
+
+.spec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.btn.spec__back {
+  justify-self: start;
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+}
+
+.spec__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.panel__title.spec__title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.spec__title:focus,
+.spec-next__title:focus,
+.spec__label:focus,
+.task-card__title:focus {
+  outline: none;
+}
+
+.spec-steps {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A line runs from each step to the next, filled as far as the spec has come. */
+.spec-steps__item {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.spec-steps__item:last-child {
+  flex: 0 0 auto;
+}
+
+.spec-steps__item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 24px;
+  right: 0;
+  height: 2px;
+  background: var(--border);
+}
+
+.spec-steps__item[data-state="done"]::before {
+  background: var(--accent);
+}
+
+.spec-steps__mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.spec-steps__item[data-state="done"] .spec-steps__mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.spec-steps__item[data-state="current"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.spec-steps__item[data-state="current"] .spec-steps__mark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spec-steps__name {
+  padding-right: var(--space-2);
+}
+
+.spec-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.spec-next__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.spec-next__text {
+  max-width: 68ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.spec-question + .spec-question {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.spec-question .field__label {
+  overflow-wrap: anywhere;
+}
+
+.spec-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.spec-choices .chip {
+  min-height: var(--control-sm, 32px);
+  border-color: var(--border-strong);
+  text-align: left;
+}
+
+.spec-choices .chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.spec-tasks {
+  border-top: 1px solid var(--border);
+}
+
+.spec-tasks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.spec-tasks li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.spec-tasks .badge {
+  flex: none;
+}
+
+/* ---- The document ------------------------------------------------------------ */
+
+.spec__document {
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.spec__bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.spec__bar > div {
+  min-width: 0;
+}
+
+.spec__label {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.spec__meta {
+  overflow-wrap: anywhere;
+}
+
+.textarea.spec-editor {
+  max-height: 70dvh;
+}
+
+.spec-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 72ch;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.spec-text p,
+.spec-text li > span {
+  white-space: pre-line;
+}
+
+.spec-text__heading {
+  margin: var(--space-4) 0 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.spec-text > .spec-text__heading:first-child {
+  margin-top: 0;
+}
+
+.spec-text__heading--small {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.spec-text ul,
+.spec-text ol {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.spec-text ol {
+  gap: var(--space-2);
+}
+
+.spec-text li[data-depth="1"] {
+  margin-left: var(--space-4);
+}
+
+.spec-text li[data-depth="2"],
+.spec-text li[data-depth="3"] {
+  margin-left: var(--space-6);
+}
+
+.spec-text li[data-check] {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: calc(-1 * var(--space-5));
+}
+
+.spec-text li[data-check] svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--text-3);
+}
+
+.spec-text code,
+.spec-text__code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.spec-text__code {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+
+.spec-answers {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.spec-answers dt {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.spec-answers dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+/* The decision stays in reach however long the spec is. */
+.spec-decision {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface);
+}
+
+.spec-decision > .field,
+.spec-decision > .field__error,
+.spec-decision > .working {
+  flex-basis: 100%;
+}
+
+/* ---- The board --------------------------------------------------------------- */
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.board__filter {
+  max-width: 360px;
+}
+
+.board__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5) var(--space-4);
+  align-items: start;
+}
+
+.board__column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.board__column ul {
+  gap: var(--space-2);
+}
+
+.board__none {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+@container main (max-width: 599px) {
+  .board__column[data-empty="true"] {
+    display: none;
+  }
+}
+
+@container main (min-width: 600px) {
+  .board__columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container main (min-width: 960px) {
+  .board__columns {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.task-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.task-card__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.task-card__meta,
+.task-card__waits,
+.task-card__more {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.task-card__waits {
+  color: var(--text-2);
+}
+
+.task-card__more > summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.task-card__more > p {
+  color: var(--text-2);
+}
+
+.task-card__more > p + p {
+  margin-top: var(--space-2);
+}
+
+.task-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A message about what just happened must not cover the decision that follows it. */
+body:has(.spec-decision) .toasts {
+  bottom: 88px;
+}
+
+@media (max-width: 480px) {
+  body:has(.spec-decision) .toasts {
+    bottom: 136px;
+  }
+}

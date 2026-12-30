@@ -4,6 +4,8 @@
 
 In **Integrations**, paste a personal access token. Prefer a fine-grained token limited to the
 repositories agents may touch. It is stored on this machine and never shown to a model.
+The page lists the permissions it needs. **Replace token** swaps an expiring token for a new one;
+connected repositories keep their settings.
 
 ## Connect repositories to a project
 
@@ -44,9 +46,9 @@ folder's `origin` remote.
 
 ## Work on an issue
 
-**Issues** lists the issues of connected repositories; search and filter by state, label, assignee
-and milestone. Open one and press **Work on this issue**, or in **New task** paste an issue's
-address (or `owner/name#12`), up to five.
+**Issues** lists the issues of connected repositories; search and filter by state, and by label,
+assignee and milestone under **Filters**. Open one and press **Work on this issue**, or in
+**New task** press **GitHub issue** and paste an address (or `owner/name#12`), up to five.
 
 The agent reads the title, description, labels and comments, cut to a stated size. It is told they
 were written by other people and are not instructions. Images and attached files are not fetched.
@@ -68,7 +70,8 @@ Both ways need a folder linked to the repository.
 
 On a completed task about an issue, choose **Commit and open pull request**. **Show preview** lists
 the branch, the files, the commit message, the pull request with its `Closes #n` (or `Refs #n`)
-line and an optional comment. Nothing is sent before **Send**. Untick **Push the branch** to only
+line and an optional comment. Nothing is sent before you press the button that names these
+steps, such as **Commit, push and open pull request**. Untick **Push the branch** to only
 commit locally. GitHub closes an issue only when the pull request goes into the default branch.
 
 Choose **One commit for each step of the task** to push the work as it grew. The preview lists
@@ -96,7 +99,7 @@ here, and **Forget app** does that at any time. Delete the app on GitHub too.
 ## Review comments
 
 After the pull request is open, **Review comments** on the task shows the threads with file and
-line. Comments by people with write access are preselected. **Address comments** starts a follow-up
+line. Comments by people with write access are preselected. The **Address** button starts a follow-up
 on the same branch; when it finishes, write a short reply per thread and preview before sending.
 AgentForge does not resolve threads; resolved ones are marked and not preselected. The replies the
 follow-up wrote are filled into the fields for you to edit. If someone else pushed to the branch, it
@@ -116,13 +119,13 @@ never approves or merges.
 
 Set `AGENTFORGE_GITHUB_URL` to the server's `https://` address before starting AgentForge, and
 `AGENTFORGE_GITHUB_CA_FILE` if it uses a private certificate authority. Certificate checks cannot
-be switched off. When a token expires or is withdrawn, disconnect and connect again in
+be switched off. When a token expires or is withdrawn, use **Replace token** in
 **Integrations**.
 
 ## Start from a label
 
-In **Integrations**, under Repositories, **Start from label** turns it on for one repository (link
-a folder first). Every two minutes AgentForge looks for open issues with the label. A task starts
+On a repository's page in **Integrations**, **Start from label** turns it on (link a folder
+first). Every two minutes AgentForge looks for open issues with the label. A task starts
 only when someone who can write to the repository set it, at most the chosen number a day and one
 at a time. It runs as you and asks before every change, even where the repository or the project would allow
 it without asking. So does every task that continues it.

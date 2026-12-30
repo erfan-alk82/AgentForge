@@ -1,10 +1,28 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../api/client";
+import { useResource } from "../../hooks/useResource";
 import { TaskBoard } from "./TaskBoard";
+
+const load = () => api.listTasks();
+
+function Board() {
+  const tasks = useResource(load);
+  return (
+    <TaskBoard
+      tasks={tasks}
+      specs={[]}
+      specId=""
+      onSpecChange={vi.fn()}
+      onOpenSpecs={vi.fn()}
+    />
+  );
+}
 
 const held = {
   id: "t1",
+  spec_id: "s1",
   title: "Reset page",
   detail: "",
   status: "todo",
@@ -31,7 +49,7 @@ describe("TaskBoard", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const released = () =>
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/tasks/t1/release"));
-    render(<TaskBoard />);
+    render(<Board />);
     const button = await screen.findByRole("button", { name: "Release Reset page" });
 
     await userEvent.click(button);
@@ -59,7 +77,7 @@ describe("TaskBoard", () => {
         headers: { "Content-Type": "application/json" },
       });
     });
-    render(<TaskBoard />);
+    render(<Board />);
 
     expect(await screen.findByText("Checks need you")).toBeInTheDocument();
     expect(screen.getByText(ci.detail)).toBeInTheDocument();
@@ -92,7 +110,7 @@ describe("TaskBoard", () => {
     });
     const sent = () =>
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/tasks/t1/pull-request"));
-    render(<TaskBoard />);
+    render(<Board />);
 
     await userEvent.click(
       await screen.findByRole("button", { name: "Pull request for Reset page" }),
@@ -136,7 +154,7 @@ describe("TaskBoard working copies", () => {
       .spyOn(window, "confirm")
       .mockReturnValueOnce(true)
       .mockReturnValueOnce(false);
-    render(<TaskBoard />);
+    render(<Board />);
     const button = await screen.findByRole("button", {
       name: "Remove the working copy of Reset page",
     });
