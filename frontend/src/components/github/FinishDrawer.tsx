@@ -30,7 +30,10 @@ function actionLabel(plan: FinishPlan): string {
     plan.push && "push",
     plan.open_pull && "open pull request",
   ].filter(Boolean) as string[];
-  const text = steps.length > 1 ? `${steps.slice(0, -1).join(", ")} and ${steps.at(-1)}` : (steps[0] ?? "finish");
+  const text =
+    steps.length > 1
+      ? `${steps.slice(0, -1).join(", ")} and ${steps.at(-1)}`
+      : (steps[0] ?? "finish");
   return text[0].toUpperCase() + text.slice(1);
 }
 
@@ -44,10 +47,7 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
   const previewRef = useRef<HTMLDivElement>(null);
   // A follow-up answers the threads of the pull request its task opened.
   const review = useResource(
-    useCallback(
-      async () => (parentId ? answerable(parentId) : NO_THREADS),
-      [parentId],
-    ),
+    useCallback(async () => (parentId ? answerable(parentId) : NO_THREADS), [parentId]),
   );
 
   // The preview is below the form: bring it into view, for eyes and for screen readers.
@@ -86,11 +86,11 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
       setBusy(false);
     }
   };
-  const check = (key: "close" | "push" | "open_pull", label: string, hint: string) => (
+  const check = (key: "close" | "push" | "open_pull" | "per_step", label: string, hint: string) => (
     <label className="check">
       <input
         type="checkbox"
-        checked={options[key]}
+        checked={options[key] ?? false}
         aria-describedby={`${id}-${key}-hint`}
         onChange={(e) => change({ [key]: e.target.checked })}
       />
@@ -115,13 +115,20 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
             Cancel
           </button>
           <button type="submit" className="btn btn--primary" disabled={busy} aria-busy={busy}>
-            {!plan ? (busy ? "Reading the changes…" : "Show preview") : busy ? "Sending…" : actionLabel(plan)}
+            {!plan
+              ? busy
+                ? "Reading the changes…"
+                : "Show preview"
+              : busy
+                ? "Sending…"
+                : actionLabel(plan)}
           </button>
         </>
       }
     >
       <fieldset className="form-section">
         <legend className="field__label">What to do</legend>
+        {check("per_step", "One commit for each step", "Off: one commit with all the changes.")}
         {check("push", "Push the branch", "Off: the work is only committed in the task’s folder.")}
         {options.push &&
           check("open_pull", "Open a pull request", "An open one for this branch is used again.")}
@@ -179,7 +186,13 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
         </div>
       )}
       {plan && (
-        <div ref={previewRef} tabIndex={-1} className="finish-preview" role="group" aria-label="Preview">
+        <div
+          ref={previewRef}
+          tabIndex={-1}
+          className="finish-preview"
+          role="group"
+          aria-label="Preview"
+        >
           <FinishPreview plan={plan} />
         </div>
       )}

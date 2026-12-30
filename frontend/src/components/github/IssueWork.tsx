@@ -1,6 +1,7 @@
 import type { IssueWork as Work } from "../../api/types";
 import { routeHref } from "../../hooks/useHashRoute";
 import { showSpec, showTaskBoard } from "../../lib/specs";
+import { PullStatus } from "../PullStatus";
 
 /** What AgentForge already has for this issue, and what it suggests. */
 export function IssueWork({ work }: { work: Work }) {
@@ -31,6 +32,7 @@ export function IssueWork({ work }: { work: Work }) {
           {work.runs.map((run) => (
             <li key={run.id}>
               <a href={routeHref.run(run.id)}>{run.task}</a> · {run.status}
+              {run.status === "completed" && <PullStatus runId={run.id} />}
             </li>
           ))}
         </ul>

@@ -4,11 +4,18 @@ import { api } from "../api/client";
 import type { FinishState } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { FinishDrawer } from "./github/FinishDrawer";
+import { PullStatus } from "./PullStatus";
 import { ReviewComments } from "./ReviewComments";
 import { LoadError } from "./States";
 
 /** Where the work of a finished issue task stands, and the next step for it. */
-export function FinishTask({ runId, parentId = null }: { runId: string; parentId?: string | null }) {
+export function FinishTask({
+  runId,
+  parentId = null,
+}: {
+  runId: string;
+  parentId?: string | null;
+}) {
   const state = useResource(useCallback(() => api.finishState(runId), [runId]));
   const [sent, setSent] = useState<FinishState | null>(null);
   const [isOpen, setOpen] = useState(false);
@@ -38,6 +45,7 @@ export function FinishTask({ runId, parentId = null }: { runId: string; parentId
           "The changes are only in the task’s folder so far."
         )}
       </p>
+      {done?.url && <PullStatus runId={runId} />}
       <div className="form-actions">
         {done?.url && (
           <a className="btn btn--primary" href={done.url} target="_blank" rel="noopener noreferrer">

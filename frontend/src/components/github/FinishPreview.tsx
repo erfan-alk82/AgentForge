@@ -18,6 +18,16 @@ export function FinishPreview({ plan }: { plan: FinishPlan }) {
         </span>
       </p>
       {plan.note && <div className="notice">{plan.note}</div>}
+      {plan.steps && plan.steps.length > 0 && (
+        <Part title={count(plan.steps.length, "step commit")}>
+          {plan.steps.map(([tree, message, files]) => (
+            <div key={tree + message}>
+              <p className="github-text mono">{message}</p>
+              <Lines items={files} />
+            </div>
+          ))}
+        </Part>
+      )}
       {plan.files.length > 0 ? (
         <Part title={`Commit, ${count(Math.max(plan.file_count, plan.files.length), "file")}`}>
           <p className="github-text mono">{plan.message}</p>

@@ -8,6 +8,7 @@ import { saveDraft } from "../../lib/draft";
 import { relativeTime } from "../../lib/format";
 import { issueName } from "../../lib/issues";
 import { showSpec, showTaskBoard } from "../../lib/specs";
+import { ClaimIssue } from "../ClaimIssue";
 import { Drawer } from "../Drawer";
 import { LoadError, LoadingState } from "../States";
 import { IssueWork } from "./IssueWork";
@@ -120,6 +121,7 @@ export function IssueDrawer(props: Props) {
           <ProviderChoice providers={providers} value={provider} onChange={onProvider} />
           {belonging.data && <IssueWork work={belonging.data} />}
           <IssueText issue={found} workspace={workspace} />
+          <ClaimIssue repo={repo} number={number} />
         </>
       )}
     </Drawer>

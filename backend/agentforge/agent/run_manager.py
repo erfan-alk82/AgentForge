@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from agentforge import pausing, repos, run_marks
+from agentforge import pausing, repos, run_marks, step_commits
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -44,6 +44,7 @@ from agentforge.config import Settings
 from agentforge.errors import AppError, ConflictError, NotFoundError
 from agentforge.github_service import GitHubService
 from agentforge.identity import actor_name, current_principal, project_for_new_rows
+from agentforge.issues import SETTING_PREFIX as ISSUES_PREFIX
 from agentforge.mcp_service import McpService, McpToolkit
 from agentforge.memory import MEMORY_GUIDE, MemoryService, brief
 from agentforge.memory.extract import EXTRACT_AGENT, digest, suggest
@@ -975,6 +976,18 @@ class RunManager:
         self, run_id: str, kind: str, data: dict[str, Any], *, closes: RunStatus | None = None
     ) -> None:
         self.bus.publish(await self._storage.add_event(run_id, kind, data, closes=closes))
+        if kind == "plan.step_completed":
+            await self._record_step(run_id)
+
+    async def _record_step(self, run_id: str) -> None:
+        """Keep the files of a task about an issue, so it can be committed step by step."""
+        root = self._roots.get(run_id)
+        if root is None or not await self._storage.get_setting(f"{ISSUES_PREFIX}:{run_id}"):
+            return
+        try:
+            await step_commits.record(self._storage, run_id, root)
+        except (AppError, OSError):
+            logger.warning("Could not keep the files of a step", exc_info=True)
 
     async def shutdown(self) -> None:
         # Runs stopped by a shutdown stay interrupted (not cancelled), so team runs can resume.

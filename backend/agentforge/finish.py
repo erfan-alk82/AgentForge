@@ -9,21 +9,19 @@ from __future__ import annotations
 
 import hashlib
 import json
-import tempfile
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from agentforge import pr_body, pr_template, pull_requests, repos
+from agentforge import pr_body, pr_template, pull_requests, repos, step_commits
 from agentforge.agent.github_tools import add_to_pull
 from agentforge.errors import AppError, ConflictError
 from agentforge.github_service import GitHubClient, GitHubError
 from agentforge.gitops import git, identity
 from agentforge.models import RunRecord, RunStatus
-from agentforge.projectmem import MEMORY_DIR
 from agentforge.services import Services
 from agentforge.specs import slug
-from agentforge.task_worktrees import LEFT_OUT
+from agentforge.task_worktrees import work_tree
 
 SETTING_PREFIX = "finished_runs"
 MAX_FILES_SHOWN = 100
@@ -40,6 +38,7 @@ class Options:
     comment: str = ""
     # Answers to review threads: (thread id, text).
     replies: tuple[tuple[int, str], ...] = ()
+    per_step: bool = False  # one commit for each step the task recorded
 
 
 @dataclass(frozen=True)
@@ -65,6 +64,8 @@ class Plan:
     # The lists above are cut at MAX_FILES_SHOWN; these say how many there really are.
     file_count: int = 0
     commit_count: int | None = 0  # None: the base branch can't be read here
+    # Commits made before the last one: (tree, message, files).
+    steps: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
 
     @property
     def digest(self) -> str:
@@ -106,7 +107,7 @@ async def apply(services: Services, run_id: str, options: Options, digest: str) 
                 for thread, text in plan.replies:
                     await _reply_once(client, plan.repo, pull, thread, run_id, text)
             if plan.comment:
-                await _comment_once(client, plan.repo, number, run_id, plan.comment)
+                await comment_once(client, plan.repo, number, run_id, plan.comment)
         outcome = Outcome(plan.head, committed, plan.push, url, pull, sha)
         await services.storage.set_setting(f"{SETTING_PREFIX}:{run_id}", asdict(outcome))
         return outcome
@@ -180,10 +181,14 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
     subject = pr_body.title_for(issue.title, redact)
     message = options.message.strip() or rules.commit_message(issue.title)
     message = pr_body.defuse(redact(message))
-    tree, files = await _changes(folder)
+    tree, files = await work_tree(folder)
     commits = await _commits(folder, base)
     if not files and commits == ():
         raise ConflictError("nothing_to_commit", "There is nothing new to commit.")
+    steps: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    if options.per_step and files:
+        recorded = await step_commits.of(services.storage, run.id)
+        steps = await step_commits.plan(folder, recorded, message)
     keyword = "Closes" if options.close else "Refs"
     summary = pr_body.inline(run.result or "", redact, 1500)
     closing = f"{keyword} #{issue.number}"
@@ -219,10 +224,13 @@ async def _plan(services: Services, run_id: str, options: Options) -> tuple[Plan
         push=options.push,
         open_pull=open_pull,
         tree=tree,
+        steps=steps,
         replies=tuple((i, pr_body.defuse(t.strip())) for i, t in options.replies if t.strip())
         if open_pull
         else (),
     )
+    if options.per_step and not steps:
+        plan = replace(plan, note=f"{plan.note} No steps were recorded: one commit.".strip())
     if not open_pull:
         plan = replace(plan, title="", body="", labels=(), reviewers=(), assignees=())
     return plan, folder, issue.number
@@ -235,28 +243,6 @@ async def _issue_of(services: Services, run: RunRecord) -> Any:
     if not attached or len({a.repo for a in attached}) != 1:
         raise ConflictError("no_issue", "This needs a task about issues of one repository.")
     return attached[0]
-
-
-async def _changes(folder: Path) -> tuple[str, tuple[str, ...]]:
-    """The tree a commit of everything would have, and the files it changes."""
-    with tempfile.TemporaryDirectory() as scratch:
-        index = Path(scratch) / "index"
-        await git(folder, "read-tree", "HEAD", index=index)
-        await git(folder, "add", "-A", "--", ".", *LEFT_OUT, index=index)
-        if await _only_our_ignores(folder):
-            await git(folder, "rm", "--cached", "-q", "--", ".gitignore", index=index)
-        tree = await git(folder, "write-tree", index=index)
-        names = await git(folder, "diff", "--cached", "--name-only", "HEAD", index=index)
-    return tree, tuple(names.splitlines())
-
-
-async def _only_our_ignores(folder: Path) -> bool:
-    """A new .gitignore that only hides AgentForge's own notes is not part of the work."""
-    path = folder / ".gitignore"
-    if not path.is_file() or await git(folder, "ls-files", "--", ".gitignore"):
-        return False
-    lines = [line.strip() for line in path.read_text("utf-8", errors="replace").splitlines()]
-    return all(line.startswith((f"{MEMORY_DIR}/", "#")) or not line for line in lines)
 
 
 async def _commits(folder: Path, base: str) -> tuple[str, ...] | None:
@@ -275,10 +261,13 @@ async def _commit(folder: Path, plan: Plan) -> bool:
         )
     if not plan.files:
         return False
-    if (await _changes(folder))[0] != plan.tree:
+    if (await work_tree(folder))[0] != plan.tree:
         raise ConflictError("preview_stale", "The files changed since you read them. Look again.")
+    for tree, message, _ in plan.steps:
+        await step_commits.commit(folder, tree, message)
     await git(folder, "read-tree", plan.tree)  # exactly what was shown, nothing staged besides
-    await git(folder, *await identity(folder), "commit", "-q", "-m", plan.message)
+    if await git(folder, "write-tree") != await git(folder, "rev-parse", "HEAD^{tree}"):
+        await git(folder, *await identity(folder), "commit", "-q", "-m", plan.message)
     return True
 
 
@@ -325,7 +314,7 @@ async def _already_said(client: GitHubClient, path: str, marker: str) -> bool:
     return False
 
 
-async def _comment_once(
+async def comment_once(
     client: GitHubClient, repo: str, number: int, run_id: str, text: str
 ) -> None:
     marker = f"<!-- agentforge:{run_id} -->"

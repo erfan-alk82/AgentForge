@@ -99,10 +99,13 @@ import type {
   LabelRule,
   LabelStatus,
   PullReview,
+  PullStatus,
   FinishOptions,
   FinishPlan,
   FinishState,
   AttachedIssue,
+  IssueClaim,
+  IssueClaimPlan,
   IssueDetail,
   IssueTask,
   IssueWork,
@@ -462,6 +465,19 @@ export const api = {
     request<FinishPlan>(`/api/v1/runs/${id}/finish/preview`, json("POST", options)),
   finishRun: (id: string, options: FinishOptions, digest: string) =>
     request<FinishState>(`/api/v1/runs/${id}/finish`, json("POST", { ...options, digest })),
+  pullStatus: (id: string) => request<PullStatus>(`/api/v1/runs/${id}/finish/status`),
+  cleanUpRun: (id: string) =>
+    request<void>(`/api/v1/runs/${id}/finish/cleanup`, { method: "POST" }),
+  previewClaim: (repo: string, number: number, claim: IssueClaim) =>
+    request<IssueClaimPlan>(
+      `/api/v1/repos/${repo}/issues/${number}/claim/preview`,
+      json("POST", claim),
+    ),
+  claimIssue: (repo: string, number: number, claim: IssueClaim, digest: string) =>
+    request<unknown>(
+      `/api/v1/repos/${repo}/issues/${number}/claim`,
+      json("POST", { ...claim, digest }),
+    ),
   pullReview: (id: string) => request<PullReview>(`/api/v1/runs/${id}/review`),
   addressComments: (id: string, threads: number[], instructions: string) =>
     request<Run>(`/api/v1/runs/${id}/review/follow-up`, json("POST", { threads, instructions })),

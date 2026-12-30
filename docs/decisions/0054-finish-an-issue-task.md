@@ -23,7 +23,16 @@
 
 The commit takes every change in the task's folder, which the preview lists.
 
-Not included: one commit per step, the repository's pull request template, assigning yourself or
-labelling the issue, commenting when work starts, the state of checks, review and merge on the
-task and the issue, cleanup after the merge, and tracked tasks (they keep their own pull request
-step).
+## Added later
+
+- **One commit per step** is a choice at finish time. While a task about an issue runs, the files
+  after each plan step are kept as a git tree; no commit and no ref is made until confirmed.
+  Trees made on another commit, or cleaned away by git, are left out.
+- **Saying work started** (comment, assignee, label) is something a person does from the issue,
+  each part off by default, previewed, and refused when the repository turns that action off.
+  Comments need `comment`; assignee and label need `open_issues`.
+- **The state** of the pull request is read from GitHub when shown; nothing is stored.
+- **Cleanup** needs a merged pull request and a local branch that is exactly the merged commit,
+  with nothing uncommitted. The branch on GitHub is not deleted.
+
+Not included: tracked tasks with a specification keep their own pull request step.
