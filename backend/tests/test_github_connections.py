@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import sqlite3
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -23,7 +22,6 @@ from fastapi.testclient import TestClient
 from test_issues import IssueWorld, _setup
 from test_pull_requests import api  # noqa: F401  (fixtures)
 
-from agentforge.config import Settings
 from agentforge.github_service import GitHubClient
 
 TOKENS = {"one": "token-of-account-one", "two": "token-of-account-two"}
@@ -182,9 +180,7 @@ def world() -> AppWorld:
 BASE = "/api/v1/integrations/github"
 
 
-def test_the_app_is_made_installed_used_and_revoked(
-    api: TestClient, world: AppWorld, settings: Settings
-) -> None:
+def test_the_app_is_made_installed_used_and_revoked(api: TestClient, world: AppWorld) -> None:
     start = api.post(f"{BASE}/app/start", json={"origin": "http://localhost:5173"}).json()
     manifest = json.loads(start["manifest"])
     assert manifest["redirect_url"] == "http://localhost:5173/?github_app=1"
@@ -202,8 +198,11 @@ def test_the_app_is_made_installed_used_and_revoked(
     assert shown["connected"] and shown["login"] == "forge-app[bot]"
     assert shown["token_hint"] is None
     assert "PRIVATE KEY" not in listed and "app-token-secret" not in listed
-    with sqlite3.connect(settings.data_dir / "agentforge.db") as db:
-        stored = " ".join(row[0] for row in db.execute("SELECT value FROM app_settings"))
+    # The rows as they are on disk, on SQLite and on PostgreSQL: nothing readable in them.
+    storage = api.app.state.services.storage  # type: ignore[attr-defined]
+    rows = api.portal.call(storage._run, "SELECT value FROM app_settings")  # type: ignore[union-attr]
+    stored = " ".join(row["value"] for row in rows)
+    assert rows
     assert "PRIVATE KEY" not in stored and "app-token-secret" not in stored
     assert api.delete(BASE).status_code == 204 and world.revoked == 1
     assert api.get(BASE).json()["connected"] is False
