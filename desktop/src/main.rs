@@ -3,6 +3,7 @@
 mod backend;
 mod native;
 mod tray;
+mod updates;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 fn show(app: &tauri::AppHandle) {
@@ -19,6 +20,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             tray::install(app.handle())?;
             let url = backend::start(app.handle())?;
@@ -45,6 +47,7 @@ fn main() {
                     let _ = target.hide();
                 }
             });
+            updates::check(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())
