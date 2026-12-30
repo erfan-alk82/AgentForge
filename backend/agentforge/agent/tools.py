@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from agentforge.agent.github_tools import GITHUB_TOOLS
@@ -88,12 +89,23 @@ async def _search_files(ws: Workspace, args: dict[str, Any]) -> str:
     return ws.truncate("\n".join([*lines, summary]))
 
 
+# A plain `git push`, with git's own options before it. Not a fence against a disguised one:
+# every command still goes through approval.
+GIT_PUSH = re.compile(
+    r"""\bgit(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:[^\s"]|"[^"]*")+|--?[\w-]+(?:=\S+)?))*\s+push\b"""
+)
+
+
 async def _run_command(ws: Workspace, args: dict[str, Any]) -> str:
     command = _string_arg(args, "command").strip()
     if not command:
         raise WorkspaceError("Command is empty.")
     if len(command) > MAX_COMMAND_CHARS:
         raise WorkspaceError(f"Command exceeds {MAX_COMMAND_CHARS} characters.")
+    connected = getattr(ws, "repos", None)
+    if connected is not None and connected.repos and GIT_PUSH.search(command):
+        # The repository's push rules, the base branch above all, live in git_push.
+        raise WorkspaceError("Push with the git_push tool, which follows the repository's rules.")
     result = await ws.run_command(command)
     if result.timed_out:
         return f"Command timed out and was stopped.\n{result.output}".rstrip()

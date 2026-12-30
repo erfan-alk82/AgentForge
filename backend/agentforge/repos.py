@@ -55,6 +55,14 @@ class RepoSettings(BaseModel):
     ci_fix_attempts: int | None = Field(default=None, ge=0, le=5)
     merge_policy: MergePolicy | None = None
     protected_paths: list[Name] | None = Field(default=None, max_length=50)
+    # Used when a task in the linked folder names none of its own.
+    agent_id: str | None = Field(default=None, max_length=64)
+    workflow_id: str | None = Field(default=None, max_length=64)
+    model_tier: Literal["local", "economy", "mid", "strong"] | None = None
+    # Replace the project's commands for work in this repository.
+    test_command: str | None = Field(default=None, max_length=1000)
+    lint_command: str | None = Field(default=None, max_length=1000)
+    pr_template: bool | None = None
 
     @field_validator("base_branch")
     @classmethod

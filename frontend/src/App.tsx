@@ -9,6 +9,7 @@ import { ConnectionBanner } from "./components/States";
 import { ToastHost } from "./components/ToastHost";
 import { Topbar } from "./components/Topbar";
 import { useHashRoute } from "./hooks/useHashRoute";
+import { RepositoryPage } from "./components/RepositoryPage";
 import { useProjectEvents } from "./hooks/useProjectEvents";
 import { useResource } from "./hooks/useResource";
 import { NewTaskView } from "./views/NewTaskView";
@@ -135,7 +136,12 @@ export function App() {
           )}
           {route.name === "agents" && <AgentsView providers={providers} />}
           {route.name === "monitoring" && <MonitoringView />}
-          {route.name === "integrations" && <IntegrationsView />}
+          {route.name === "integrations" &&
+            (route.repo ? (
+              <RepositoryPage key={route.repo} repo={route.repo} />
+            ) : (
+              <IntegrationsView />
+            ))}
           {route.name === "skills" && <SkillsView />}
           {route.name === "memory" && <MemoryView workspaces={workspaces} />}
           {route.name === "settings" && <SettingsView />}

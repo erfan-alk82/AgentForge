@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from agentforge import pr_body, repos
+from agentforge import pr_body, pr_template, repos
 from agentforge.agent.github_tools import add_to_pull
 from agentforge.agent.graph import UNUSABLE_REVIEW
 from agentforge.config import Settings
@@ -185,13 +185,21 @@ async def _build(
         else ("**The specification is not approved as it now reads.**",),
     )
     subject = spec.title if granularity == "spec" else task.title
+    body = pr_body.render(evidence, redact)
+    if rules and rules.pr_template:
+        try:
+            template = await pr_template.fetch(client, repo, base)
+        except GitHubError as exc:
+            raise AppError("github_error", str(exc), status_code=502) from exc
+        if template:
+            body = pr_template.fill(template, body)
     return (
         Preview(
             repo=repo,
             head=head,
             base=base,
             title=pr_body.title_for(subject, redact),
-            body=pr_body.render(evidence, redact),
+            body=body,
             number=int(existing["number"]) if existing else None,
             url=str(existing["html_url"]) if existing else None,
             sha=str(commit["sha"]),

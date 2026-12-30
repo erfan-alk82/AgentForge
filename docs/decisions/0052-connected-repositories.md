@@ -31,8 +31,13 @@ remote, and every repository had the same rules.
 
 - Connecting a repository makes comments, pushes, issues and pull requests ask even in a task whose
   permissions would not. That is deliberately the more careful direction.
-- The push rule covers AgentForge's `git_push`. A `git push` typed into `run_command` is still
-  governed by the command approval, not by these settings.
-- Not included: a default agent, workflow or model tier per repository, per-repository test and
-  lint commands, the repository's own pull request template, and a page per repository (settings
-  open in a side panel).
+- The push rule covers `git_push`, and a plain `git push` in `run_command` is refused while a
+  repository is connected. A disguised push is still only held by command approval.
+
+## Added later
+
+- **Per repository:** a default agent (single tasks), workflow (teams) and model tier, used when a
+  task in the linked folder chooses none; test and lint commands that replace the project's there.
+- **Pull request template:** off unless a setting turns it on. It is read from the base branch on
+  GitHub, so a task's own changes cannot alter it, and it can't mention anyone.
+- **A page per repository** under Integrations; only the project defaults open in a panel.
