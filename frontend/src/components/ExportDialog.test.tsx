@@ -24,13 +24,40 @@ describe("ExportDialog", () => {
     expect(screen.getByText(/models and keys, approval settings/)).toBeInTheDocument();
   });
 
+  it("says at the field what is wrong with the name", async () => {
+    const user = userEvent.setup();
+    const exported = vi.spyOn(api, "exportPackage").mockResolvedValue(RESULT);
+    render(<ExportDialog choice={{ title: "Writer", agentIds: ["a1"] }} onClose={vi.fn()} />);
+    await screen.findByText(/Writer holds/);
+
+    const name = screen.getByLabelText("Package name");
+    await user.clear(name);
+    await user.type(name, "My Package");
+    await user.click(screen.getByRole("button", { name: "Download" }));
+
+    expect(name).toHaveAccessibleDescription(/lowercase letters/);
+    expect(name).toHaveFocus();
+    expect(exported).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to try again when the contents can’t be read", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "exportPackage").mockRejectedValueOnce(new Error("Down")).mockResolvedValue(RESULT);
+    render(<ExportDialog choice={{ title: "Writer", agentIds: ["a1"] }} onClose={vi.fn()} />);
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText(/Writer holds/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
   it("copies the package with the details that were typed", async () => {
     const user = userEvent.setup();
     const exported = vi.spyOn(api, "exportPackage").mockResolvedValue(RESULT);
     render(<ExportDialog choice={{ title: "Writer", agentIds: ["a1"] }} onClose={vi.fn()} />);
     await screen.findByText(/Writer holds/);
 
-    await user.type(screen.getByLabelText("Author"), "Example");
+    await user.type(screen.getByLabelText("Author (optional)"), "Example");
     await user.click(screen.getByRole("button", { name: "Copy JSON" }));
 
     await waitFor(() =>

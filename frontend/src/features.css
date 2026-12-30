@@ -349,10 +349,6 @@
 }
 
 /* MCP servers: one bordered block per server, tool modes reuse .perm. */
-.mcp__add {
-  margin-left: auto;
-}
-
 .mcp {
   display: grid;
   gap: var(--space-3);
@@ -992,6 +988,9 @@
 
 .inbox__list {
   display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
@@ -1210,17 +1209,4 @@
   .inbox__keys {
     display: none;
   }
-}
-
-/* Text written on GitHub: shown as typed, never as markup. */
-.issue__text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.issue-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  align-items: end;
-  gap: 0.75rem;
 }

@@ -1,55 +1,54 @@
-import { useEffect, useState } from "react";
-import { CheckCircle2, Circle, Play, XCircle } from "lucide-react";
+import { useCallback, useId, useState } from "react";
+import { AlertTriangle, CheckCircle2, Circle, Play, RotateCw } from "lucide-react";
 import { api, errorMessage } from "../api/client";
-import type { Continuation, ContinueOptions, Permissions, Provider, Run } from "../api/types";
+import type { Continuation, ContinueOptions, Permissions, Run } from "../api/types";
+import { useResource } from "../hooks/useResource";
+import { modelLabel } from "../lib/format";
 import { Drawer } from "./Drawer";
 import { PermissionsPicker } from "./PermissionsPicker";
-import { LoadingState } from "./States";
+import { LoadError, LoadingState } from "./States";
+import { NumberField, numberProblem } from "./ui/NumberField";
 import { Select } from "./ui/Select";
 
 const STATE = {
-  finished: { Icon: CheckCircle2, text: "kept" },
-  stopped: { Icon: XCircle, text: "stopped here, goes on from its last step" },
-  pending: { Icon: Circle, text: "still to do" },
+  finished: { Icon: CheckCircle2, text: "Finished, its result is kept" },
+  stopped: { Icon: RotateCw, text: "Stopped, goes on from its last step" },
+  pending: { Icon: Circle, text: "Not started yet" },
 };
+const STEP_RANGE = { min: 1, max: 200 };
+
+type Props = { run: Run; onClose: () => void; onContinued: (run: Run) => void };
 
 /** What continuing a stopped task keeps and repeats, and what you may change first. */
-export function ContinueDrawer({
-  run,
-  onClose,
-  onContinued,
-}: {
-  run: Run;
-  onClose: () => void;
-  onContinued: (run: Run) => void;
-}) {
-  const [preview, setPreview] = useState<Continuation | null>(null);
-  const [providers, setProviders] = useState<Provider[]>([]);
+export function ContinueDrawer({ run, onClose, onContinued }: Props) {
+  const id = useId();
+  const loaded = useResource(useCallback(() => api.continuation(run.id), [run.id]));
   const [provider, setProvider] = useState("");
   const [scope, setScope] = useState<"all" | "failing">("all");
-  const [steps, setSteps] = useState("");
+  const [steps, setSteps] = useState<number | null>(null);
   const [instruction, setInstruction] = useState("");
   const [permissions, setPermissions] = useState<Permissions>(run.permissions);
   const [accepted, setAccepted] = useState(false);
+  const [needsAnswer, setNeedsAnswer] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
-
-  useEffect(() => {
-    api.continuation(run.id).then(setPreview, (err) => setError(errorMessage(err)));
-    api.listProviders().then(setProviders, () => setProviders([]));
-  }, [run.id]);
-
-  const needsAnswer = (preview?.changed_count ?? 0) > 0 && !accepted;
-  const canGo = preview?.can_continue === true && !needsAnswer && !isBusy;
+  const preview = loaded.data;
 
   const submit = async () => {
-    if (!canGo) return;
+    if (!preview?.can_continue || isBusy) return;
+    if (preview.changed_count > 0 && !accepted) {
+      setNeedsAnswer(true);
+      document.getElementById(`${id}-accept`)?.focus();
+      return;
+    }
+    // The field already says what is wrong with it.
+    if (steps !== null && numberProblem(steps, STEP_RANGE)) return;
     setBusy(true);
     setError(null);
     const options: ContinueOptions = {
       scope,
       ...(provider ? { provider_id: provider } : {}),
-      ...(steps ? { max_steps: Number(steps) } : {}),
+      ...(steps !== null ? { max_steps: steps } : {}),
       ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
       ...(JSON.stringify(permissions) !== JSON.stringify(run.permissions) ? { permissions } : {}),
       ...(accepted ? { accept_changes: true } : {}),
@@ -62,84 +61,102 @@ export function ContinueDrawer({
     }
   };
 
+  // Which agents a change is for is only a question once there is a change and a choice.
+  const asksScope = (preview?.steps.length ?? 0) > 1 && (provider !== "" || steps !== null);
+
   return (
     <Drawer
       isOpen
-      title="Continue this task"
+      title="Continue the stopped task"
       description="Finished agents are not run again. Approvals are asked again."
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
-        <button type="submit" className="btn btn--primary" disabled={!canGo}>
-          <Play size={14} aria-hidden /> {isBusy ? "Continuing…" : "Continue"}
-        </button>
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            {preview && !preview.can_continue ? "Close" : "Cancel"}
+          </button>
+          {preview?.can_continue !== false && (
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={!preview || isBusy}
+              aria-busy={isBusy}
+            >
+              <Play size={14} aria-hidden /> {isBusy ? "Continuing…" : "Continue"}
+            </button>
+          )}
+        </>
       }
     >
-      <div className="stack">
-        {error && (
-          <div className="notice notice--error" role="alert">
-            {error}
-          </div>
-        )}
-        {!preview && !error && <LoadingState label="Checking what can continue…" rows={3} />}
-        {preview && !preview.can_continue && <div className="notice">{preview.why_not}</div>}
-        {preview?.can_continue && (
-          <>
-            {(preview.error || preview.suggestion) && (
-              <p>
-                {preview.error} <strong>{preview.suggestion}</strong>
-              </p>
-            )}
-            <ul className="package-results" aria-label="What happens to each agent">
-              {preview.steps.map((step) => {
-                const { Icon, text } = STATE[step.state];
-                return (
-                  <li key={step.node}>
-                    <Icon size={15} aria-hidden />
-                    <span>
-                      {step.name}: {text}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {preview.changed_count > 0 && (
-              <fieldset className="form-section">
-                <legend className="field__label">
-                  {preview.changed_count} file(s) changed since the task stopped
-                </legend>
-                <p className="mono field__hint">{preview.changed_files.join(", ")}</p>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={accepted}
-                    onChange={(e) => setAccepted(e.target.checked)}
-                  />
-                  <span className="check__label">Continue with the folder as it is now</span>
-                </label>
-              </fieldset>
-            )}
-            {!preview.folder_checked && (
-              <p className="field__hint">
-                Changes made to the folder since the task stopped can’t be told.
-              </p>
-            )}
+      {!preview && !loaded.error && (
+        <LoadingState label="Checking what can continue…" rows={3} />
+      )}
+      {!preview && loaded.error && <LoadError message={loaded.error} onRetry={loaded.reload} />}
+      {preview && !preview.can_continue && (
+        <div className="notice">
+          <AlertTriangle size={16} aria-hidden /> <span>{preview.why_not}</span>
+        </div>
+      )}
+      {preview?.can_continue && (
+        <>
+          <WhatHappens preview={preview} />
+          {preview.changed_count > 0 && (
+            <fieldset className="form-section">
+              <legend className="field__label">
+                {preview.changed_count === 1
+                  ? "1 file changed since the task stopped"
+                  : `${preview.changed_count} files changed since the task stopped`}
+              </legend>
+              <ul className="path-list">
+                {preview.changed_files.map((path) => (
+                  <li key={path}>{path}</li>
+                ))}
+              </ul>
+              {preview.changed_count > preview.changed_files.length && (
+                <p className="field__hint">
+                  and {preview.changed_count - preview.changed_files.length} more
+                </p>
+              )}
+              <label className="check">
+                <input
+                  id={`${id}-accept`}
+                  type="checkbox"
+                  checked={accepted}
+                  aria-invalid={needsAnswer}
+                  aria-describedby={needsAnswer ? `${id}-answer` : undefined}
+                  onChange={(e) => {
+                    setAccepted(e.target.checked);
+                    setNeedsAnswer(false);
+                  }}
+                />
+                <span className="check__label">Continue with the folder as it is now</span>
+              </label>
+              {needsAnswer && (
+                <p className="field__error" id={`${id}-answer`} role="alert">
+                  Check these files first, then tick this box.
+                </p>
+              )}
+            </fieldset>
+          )}
+          {!preview.folder_checked && (
+            <p className="field__hint">
+              AgentForge can’t tell whether the folder changed since the task stopped.
+            </p>
+          )}
+          <ModelChoice value={provider} onChange={setProvider} />
+          <NumberField
+            label="Step limit (optional)"
+            value={steps}
+            onChange={setSteps}
+            {...STEP_RANGE}
+            isOptional
+          />
+          {asksScope && (
             <div className="field">
-              <span className="field__label">Model</span>
+              <span className="field__label">Use the changes above for</span>
               <Select
-                aria-label="Model"
-                value={provider}
-                options={[
-                  { value: "", label: "The same as before" },
-                  ...providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
-                ]}
-                onChange={setProvider}
-              />
-            </div>
-            <div className="field">
-              <span className="field__label">Change applies to</span>
-              <Select
-                aria-label="Change applies to"
+                aria-label="Use the changes above for"
                 value={scope}
                 options={[
                   { value: "all", label: "Every agent" },
@@ -148,31 +165,83 @@ export function ContinueDrawer({
                 onChange={(value) => setScope(value as "all" | "failing")}
               />
             </div>
-            <label className="field">
-              <span className="field__label">Step limit (optional)</span>
-              <input
-                className="input"
-                type="number"
-                min={1}
-                max={200}
-                value={steps}
-                onChange={(e) => setSteps(e.target.value)}
-              />
+          )}
+          <div className="field">
+            <label className="field__label" htmlFor={`${id}-instruction`}>
+              Extra instruction (optional)
             </label>
-            <label className="field">
-              <span className="field__label">Extra instruction (optional)</span>
-              <textarea
-                className="input"
-                rows={3}
-                maxLength={4000}
-                value={instruction}
-                onChange={(e) => setInstruction(e.target.value)}
-              />
-            </label>
-            <PermissionsPicker value={permissions} onChange={setPermissions} isCompact />
-          </>
-        )}
-      </div>
+            <textarea
+              id={`${id}-instruction`}
+              className="textarea textarea--short"
+              rows={3}
+              maxLength={4000}
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+            />
+          </div>
+          <PermissionsPicker value={permissions} onChange={setPermissions} isCompact />
+        </>
+      )}
+      {error && (
+        <div className="notice notice--error" role="alert">
+          {error}
+        </div>
+      )}
     </Drawer>
+  );
+}
+
+function WhatHappens({ preview }: { preview: Continuation }) {
+  return (
+    <>
+      {(preview.error || preview.suggestion) && (
+        <div className="notice">
+          <AlertTriangle size={16} aria-hidden />
+          <span className="stopped-why">
+            {preview.error && <span>{preview.error}</span>}
+            {preview.suggestion && <strong>{preview.suggestion}</strong>}
+          </span>
+        </div>
+      )}
+      <ul className="step-states" aria-label="What happens to each agent">
+        {preview.steps.map((step) => {
+          const { Icon, text } = STATE[step.state];
+          return (
+            <li key={step.node} data-state={step.state}>
+              <Icon size={16} aria-hidden />
+              <strong>{step.name}</strong>
+              <span className="field__hint">{text}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function ModelChoice({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const providers = useResource(api.listProviders);
+  return (
+    <div className="field">
+      <span className="field__label">Model</span>
+      <Select
+        aria-label="Model"
+        value={value}
+        options={[
+          { value: "", label: "The same as before" },
+          ...(providers.data ?? []).map((p) => ({
+            value: p.id,
+            label: modelLabel(p.name, p.model),
+          })),
+        ]}
+        onChange={onChange}
+      />
+      {providers.error && !providers.data && (
+        <LoadError
+          message={`Couldn’t load your other models. ${providers.error}`}
+          onRetry={providers.reload}
+        />
+      )}
+    </div>
   );
 }
