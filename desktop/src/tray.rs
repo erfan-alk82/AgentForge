@@ -9,8 +9,14 @@ use tauri_plugin_notification::NotificationExt;
 struct Status(MenuItem<Wry>);
 
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
-    let login = CheckMenuItem::with_id(app, "login", "Start at login", true,
-        app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
+    let login = CheckMenuItem::with_id(
+        app,
+        "login",
+        "Start at login",
+        true,
+        app.autolaunch().is_enabled().unwrap_or(false),
+        None::<&str>,
+    )?;
     let status = MenuItem::new(app, "Connecting…", false, None::<&str>)?;
     let menu = MenuBuilder::new(app)
         .text("show", "Open AgentForge")
@@ -48,14 +54,22 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn update(app: &AppHandle, line: &str) {
-    let Some(status) = app.try_state::<Status>() else { return };
+    let Some(status) = app.try_state::<Status>() else {
+        return;
+    };
     let Ok((active, pending, notify)) = serde_json::from_str::<(u64, u64, bool)>(line) else {
         let _ = status.0.set_text("Reconnecting…");
         return;
     };
-    let _ = status.0.set_text(format!("{active} active • {pending} awaiting approval"));
+    let _ = status
+        .0
+        .set_text(format!("{active} active • {pending} awaiting approval"));
     if notify {
-        let _ = app.notification().builder().title("AgentForge")
-            .body("A task needs your approval. Open AgentForge to review it.").show();
+        let _ = app
+            .notification()
+            .builder()
+            .title("AgentForge")
+            .body("A task needs your approval. Open AgentForge to review it.")
+            .show();
     }
 }

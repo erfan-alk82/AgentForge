@@ -3,8 +3,7 @@
   "version": "1.2.0",
   "identifier": "com.agentforge.desktop",
   "build": {
-    "frontendDist": "../frontend/dist",
-    "beforeBuildCommand": "npm run build --prefix ../frontend"
+    "frontendDist": "../frontend/dist"
   },
   "app": {
     "windows": [],

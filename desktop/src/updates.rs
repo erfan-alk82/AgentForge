@@ -14,25 +14,38 @@ pub fn check(app: &AppHandle) {
     });
 }
 
-async fn update(app: &AppHandle, key: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn update(
+    app: &AppHandle,
+    key: &str,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let endpoint = "https://github.com/erfan-alk82/AgentForge/releases/latest/download/latest.json";
-    let updater = app.updater_builder()
+    let updater = app
+        .updater_builder()
         .pubkey(key.trim())
         .endpoints(vec![endpoint.parse()?])?
         .build()?;
-    let Some(release) = updater.check().await? else { return Ok(()) };
+    let Some(release) = updater.check().await? else {
+        return Ok(());
+    };
     let question = format!(
-        "Install AgentForge {} and restart? Finish any running tasks first.", release.version
+        "Install AgentForge {} and restart? Finish any running tasks first.",
+        release.version
     );
     let dialog = app.clone();
     let accepted = tauri::async_runtime::spawn_blocking(move || {
-        dialog.dialog().message(question)
-            .buttons(MessageDialogButtons::OkCancel).blocking_show()
-    }).await?;
+        dialog
+            .dialog()
+            .message(question)
+            .buttons(MessageDialogButtons::OkCancel)
+            .blocking_show()
+    })
+    .await?;
     if accepted {
         // The plugin verifies the detached signature before invoking the installer.
         if let Err(err) = release.download_and_install(|_, _| {}, || {}).await {
-            app.dialog().message("Update failed. The new version was not activated.").show(|_| {});
+            app.dialog()
+                .message("Update failed. The new version was not activated.")
+                .show(|_| {});
             return Err(err.into());
         }
         app.restart();

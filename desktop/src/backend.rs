@@ -27,7 +27,9 @@ impl Backend {
 }
 
 impl Drop for Backend {
-    fn drop(&mut self) { self.stop(); }
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 pub fn command(app: &AppHandle) -> Result<(Command, PathBuf), Box<dyn std::error::Error>> {
@@ -36,9 +38,24 @@ pub fn command(app: &AppHandle) -> Result<(Command, PathBuf), Box<dyn std::error
     } else {
         app.path().resource_dir()?
     };
-    let data = app.path().app_data_dir()?.join("data");
+    let data = if crate::smoke() {
+        let profile = if std::env::var_os("AGENTFORGE_SMOKE_REINSTALL").is_some() {
+            "reinstall".to_string()
+        } else {
+            std::process::id().to_string()
+        };
+        std::env::temp_dir()
+            .join("agentforge-desktop-ci")
+            .join(profile)
+    } else {
+        app.path().app_data_dir()?.join("data")
+    };
     std::fs::create_dir_all(&data)?;
-    let python = if cfg!(windows) { "python.exe" } else { "bin/python3" };
+    let python = if cfg!(windows) {
+        "python.exe"
+    } else {
+        "bin/python3"
+    };
     let mut cmd = Command::new(root.join("payload/runtime").join(python));
     for (name, _) in std::env::vars_os() {
         let key = name.to_string_lossy().to_ascii_uppercase();
@@ -46,8 +63,10 @@ pub fn command(app: &AppHandle) -> Result<(Command, PathBuf), Box<dyn std::error
             cmd.env_remove(name);
         }
     }
-    cmd.current_dir(&data).env("AGENTFORGE_DATA_DIR", data)
-        .args(["-I", "-B"]).arg(root.join("server.py"));
+    cmd.current_dir(&data)
+        .env("AGENTFORGE_DATA_DIR", data)
+        .args(["-I", "-B"])
+        .arg(root.join("server.py"));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -58,8 +77,16 @@ pub fn command(app: &AppHandle) -> Result<(Command, PathBuf), Box<dyn std::error
 
 pub fn start(app: &AppHandle) -> Result<Url, Box<dyn std::error::Error>> {
     let (mut cmd, root) = command(app)?;
-    let ui = if cfg!(debug_assertions) { root.join("../frontend/dist") } else { root.join("ui") };
-    let mut child = cmd.arg(ui).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let ui = if cfg!(debug_assertions) {
+        root.join("../frontend/dist")
+    } else {
+        root.join("ui")
+    };
+    let mut child = cmd
+        .arg(ui)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
     let reader = BufReader::new(child.stdout.take().unwrap());
     app.manage(Backend(Mutex::new(child)));
     let (tx, rx) = mpsc::channel();
@@ -72,10 +99,16 @@ pub fn start(app: &AppHandle) -> Result<Url, Box<dyn std::error::Error>> {
                 crate::tray::update(&handle, status);
             }
         }
-        handle.exit(1);
+        if !crate::STOPPING.load(std::sync::atomic::Ordering::SeqCst) {
+            handle.exit(1);
+        }
     });
     let ready = rx.recv_timeout(Duration::from_secs(90))?;
-    let (port, nonce) = ready.split_once(' ').ok_or("Malformed readiness response")?;
+    let (port, nonce) = ready
+        .split_once(' ')
+        .ok_or("Malformed readiness response")?;
     let port: u16 = port.parse()?;
-    Ok(Url::parse(&format!("http://127.0.0.1:{port}/launch/{nonce}"))?)
+    Ok(Url::parse(&format!(
+        "http://127.0.0.1:{port}/launch/{nonce}"
+    ))?)
 }
