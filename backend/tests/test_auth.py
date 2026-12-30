@@ -63,8 +63,13 @@ def test_every_route_but_health_and_login_needs_credentials(local: TestClient) -
         if local.request(method, path).status_code != 401
     ]
 
-    # Login refuses the empty request with 422: it is the one other public route.
-    assert sorted(open_routes) == [("GET", "/health"), ("POST", "/api/v1/auth/login")]
+    # Login refuses the empty request with 422. The webhook checks GitHub's signature itself and
+    # does not exist (404) until an administrator has set a secret.
+    assert sorted(open_routes) == [
+        ("GET", "/health"),
+        ("POST", "/api/v1/auth/login"),
+        ("POST", "/api/v1/webhooks/github"),
+    ]
     assert local.get("/docs").status_code == 401
     assert local.get("/api/v1/nothing-here").status_code == 401
 

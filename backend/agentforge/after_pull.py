@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from agentforge import (
     finish,
     identity,
+    label_start,
     pr_body,
     pr_checks,
     pull_requests,
@@ -62,6 +63,8 @@ async def preview_claim(services: Services, repo: str, number: int, claim: Claim
         raise ConflictError("issues_off", "This project turns changes to issues off for it.")
     if not (comment or claim.assign or label):
         raise ConflictError("nothing_to_send", "Choose something to send.")
+    if label and label.lower() == await label_start.trigger(services, link.repo):
+        raise ConflictError("trigger_label", "That label starts tasks here; choose another one.")
     login = ""
     if claim.assign:
         login = str((await services.github.status())["login"] or "")

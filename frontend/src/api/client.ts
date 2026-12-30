@@ -100,6 +100,7 @@ import type {
   ContinueOptions,
   PausePolicy,
   LabelRule,
+  Planning,
   LabelStatus,
   PullReview,
   PullStatus,
@@ -148,8 +149,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 204) return undefined as T;
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string; details?: unknown } } | null)
-      ?.error;
+    const error = (
+      body as { error?: { code?: string; message?: string; details?: unknown } } | null
+    )?.error;
     if (error?.code === "login_required") window.dispatchEvent(new Event(LOGIN_REQUIRED_EVENT));
     throw new ApiError(
       response.status,
@@ -489,8 +491,7 @@ export const api = {
     request<Run>(`/api/v1/runs/${id}/review/update-branch/resolve`, json("POST", { digest })),
   abortUpdate: (id: string) =>
     request<void>(`/api/v1/runs/${id}/review/update-branch/abort`, { method: "POST" }),
-  replyDrafts: (id: string) =>
-    request<Record<string, string>>(`/api/v1/runs/${id}/review/drafts`),
+  replyDrafts: (id: string) => request<Record<string, string>>(`/api/v1/runs/${id}/review/drafts`),
   draftReview: (repo: string, number: number, provider_id: string) =>
     request<ReviewDraft>(
       `/api/v1/repos/${repo}/pulls/${number}/review/draft`,
@@ -519,14 +520,9 @@ export const api = {
   completeApp: (code: string, state: string) =>
     request<void>("/api/v1/integrations/github/app/complete", json("POST", { code, state })),
   appInstallations: () =>
-    request<{ id: number; account: string }[]>(
-      "/api/v1/integrations/github/app/installations",
-    ),
+    request<{ id: number; account: string }[]>("/api/v1/integrations/github/app/installations"),
   useInstallation: (installation_id: number, name: string) =>
-    request<void>(
-      "/api/v1/integrations/github/app/use",
-      json("POST", { installation_id, name }),
-    ),
+    request<void>("/api/v1/integrations/github/app/use", json("POST", { installation_id, name })),
   pullReview: (id: string) => request<PullReview>(`/api/v1/runs/${id}/review`),
   addressComments: (id: string, threads: number[], instructions: string) =>
     request<Run>(`/api/v1/runs/${id}/review/follow-up`, json("POST", { threads, instructions })),
@@ -534,8 +530,15 @@ export const api = {
   githubConnect: (token: string) =>
     request<GitHubStatus>("/api/v1/integrations/github", json("PUT", { token })),
   githubDisconnect: () => request<void>("/api/v1/integrations/github", json("DELETE")),
-  labelRule: (repo: string) =>
-    request<LabelStatus>(`/api/v1/settings/github/repos/${repo}/label`),
+  webhookState: () => request<{ enabled: boolean }>("/api/v1/integrations/github/webhook"),
+  setWebhook: (secret: string | null) =>
+    request<{ enabled: boolean }>("/api/v1/integrations/github/webhook", json("PUT", { secret })),
+  planning: (repo: string) => request<Planning>(`/api/v1/repos/${repo}/planning`),
+  importPlanning: (
+    repo: string,
+    body: { provider_id: string; milestone?: number; epic?: number },
+  ) => request<{ id: string }[]>(`/api/v1/repos/${repo}/planning/import`, json("POST", body)),
+  labelRule: (repo: string) => request<LabelStatus>(`/api/v1/settings/github/repos/${repo}/label`),
   saveLabelRule: (repo: string, rule: LabelRule) =>
     request<LabelStatus>(`/api/v1/settings/github/repos/${repo}/label`, json("PUT", rule)),
   listRepositories: () => request<Repositories>("/api/v1/settings/github/repos"),
@@ -634,14 +637,16 @@ export const api = {
       json("POST", { approval_ids: ids, decision, reason: reason || null }),
     ),
   decideApproval: (id: string, decision: "approve" | "reject", reason?: string) =>
-    request<Approval>(`/api/v1/approvals/${id}`, json("POST", { decision, reason: reason || null })),
+    request<Approval>(
+      `/api/v1/approvals/${id}`,
+      json("POST", { decision, reason: reason || null }),
+    ),
 };
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError || error instanceof Error) return error.message;
   return "Something went wrong.";
 }
-
 
 export type StreamHandlers = {
   onDelta: (text: string) => void;

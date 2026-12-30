@@ -29,6 +29,8 @@ PROJECT_COOKIE = "agentforge_project"
 
 # The only requests that need no credentials: the health check, and signing in.
 PUBLIC = frozenset({("GET", "/health"), ("HEAD", "/health"), ("POST", "/api/v1/auth/login")})
+# Signed by GitHub with a secret set here; the route checks that itself.
+PUBLIC |= {("POST", "/api/v1/webhooks/github")}
 
 
 def _refusal(status: int, code: str, message: str) -> JSONResponse:

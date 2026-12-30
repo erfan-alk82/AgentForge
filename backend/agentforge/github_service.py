@@ -8,6 +8,8 @@ remote URLs. Git authenticates through environment-scoped config instead.
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import re
 import ssl
 import time
@@ -44,6 +46,10 @@ GONE = (
 )
 _REPO_PATH = re.compile(r"^/repos/([^/]+/[^/?]+)")
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+
+
+MAX_ANSWERS = 500
+_answers: dict[str, tuple[str, bytes]] = {}
 
 
 class GitHubError(Exception):
@@ -104,7 +110,22 @@ class GitHubClient:
         }
 
     async def request(self, method: str, path: str, **kwargs: Any) -> Any:
-        response = await self._send(method, path, **kwargs)
+        if method != "GET":
+            response = await self._send(method, path, **kwargs)
+            return response.json() if response.content else None
+        # Asked conditionally: an unchanged answer costs nothing of the rate limit.
+        sent = self._headers(kwargs.get("about") or path).get("Authorization", "")
+        key = hashlib.sha256(
+            f"{sent}\0{self.api_base}{path}\0{kwargs.get('params')}".encode()
+        ).hexdigest()
+        known = _answers.get(key)
+        response = await self._send(method, path, etag=known[0] if known else "", **kwargs)
+        if response.status_code == 304 and known:
+            return json.loads(known[1])
+        if tag := response.headers.get("etag"):
+            while len(_answers) >= MAX_ANSWERS:
+                _answers.pop(next(iter(_answers)))
+            _answers[key] = (tag, response.content)
         return response.json() if response.content else None
 
     async def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -127,9 +148,18 @@ class GitHubClient:
         return response.json(), response.headers
 
     async def _send(
-        self, method: str, path: str, *, base: str | None = None, about: str = "", **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        *,
+        base: str | None = None,
+        about: str = "",
+        etag: str = "",
+        **kwargs: Any,
     ) -> httpx.Response:
         headers = self._headers(about or path)
+        if etag:
+            headers["If-None-Match"] = etag
         try:
             response = await self.http.request(
                 method,

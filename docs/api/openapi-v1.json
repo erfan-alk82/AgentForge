@@ -695,6 +695,25 @@
     ],
     "type": "object"
    },
+   "Board": {
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title",
+     "url"
+    ],
+    "type": "object"
+   },
    "BoardIn": {
     "properties": {
      "numbers": {
@@ -2725,6 +2744,41 @@
     ],
     "type": "object"
    },
+   "ImportIn": {
+    "properties": {
+     "epic": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "milestone": {
+      "anyOf": [
+       {
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "provider_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_id"
+    ],
+    "type": "object"
+   },
    "ImportResult": {
     "properties": {
      "agents": {
@@ -3239,16 +3293,33 @@
       "minLength": 1,
       "type": "string"
      },
+     "mode": {
+      "default": "start",
+      "enum": [
+       "start",
+       "board"
+      ],
+      "type": "string"
+     },
      "per_day": {
       "default": 3,
       "maximum": 20.0,
       "minimum": 1.0,
       "type": "integer"
      },
+     "progress_comment": {
+      "default": false,
+      "type": "boolean"
+     },
      "provider_id": {
       "default": "",
       "maxLength": 64,
       "type": "string"
+     },
+     "tokens_per_day": {
+      "default": 0,
+      "minimum": 0.0,
+      "type": "integer"
      }
     },
     "type": "object"
@@ -3269,11 +3340,23 @@
       "default": "",
       "type": "string"
      },
+     "mode": {
+      "default": "start",
+      "enum": [
+       "start",
+       "board"
+      ],
+      "type": "string"
+     },
      "per_day": {
       "default": 3,
       "maximum": 20.0,
       "minimum": 1.0,
       "type": "integer"
+     },
+     "progress_comment": {
+      "default": false,
+      "type": "boolean"
      },
      "provider_id": {
       "default": "",
@@ -3282,6 +3365,11 @@
      },
      "started_today": {
       "default": 0,
+      "type": "integer"
+     },
+     "tokens_per_day": {
+      "default": 0,
+      "minimum": 0.0,
       "type": "integer"
      }
     },
@@ -4042,6 +4130,25 @@
     },
     "type": "object"
    },
+   "Milestone": {
+    "properties": {
+     "number": {
+      "type": "integer"
+     },
+     "open_issues": {
+      "type": "integer"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "title",
+     "open_issues"
+    ],
+    "type": "object"
+   },
    "ModelCapabilities": {
     "properties": {
      "context_window": {
@@ -4586,6 +4693,34 @@
     },
     "required": [
      "spec_id"
+    ],
+    "type": "object"
+   },
+   "Planning": {
+    "properties": {
+     "milestones": {
+      "items": {
+       "$ref": "#/components/schemas/Milestone"
+      },
+      "type": "array"
+     },
+     "projects": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/Board"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "milestones",
+     "projects"
     ],
     "type": "object"
    },
@@ -5972,6 +6107,16 @@
         },
         "maxItems": 10,
         "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "auto_refresh": {
+      "anyOf": [
+       {
+        "type": "boolean"
        },
        {
         "type": "null"
@@ -8274,6 +8419,34 @@
     ],
     "type": "object"
    },
+   "WebhookIn": {
+    "properties": {
+     "secret": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "WebhookOut": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
    "WorkRun": {
     "properties": {
      "id": {
@@ -10365,6 +10538,55 @@
     ],
     "responses": {
      "204": {},
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/integrations/github/webhook": {
+   "get": {
+    "operationId": "webhook_state_api_v1_integrations_github_webhook_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebhookOut"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "operationId": "set_webhook_api_v1_integrations_github_webhook_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WebhookIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebhookOut"
+        }
+       }
+      }
+     },
      "422": {
       "content": {
        "application/json": {
@@ -12561,6 +12783,106 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/IssueWork"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/planning": {
+   "get": {
+    "operationId": "read_planning_api_v1_repos__owner___name__planning_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Planning"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repos/{owner}/{name}/planning/import": {
+   "post": {
+    "operationId": "import_planning_api_v1_repos__owner___name__planning_import_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "owner",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
         }
        }
       }
@@ -15610,6 +15932,25 @@
           "$ref": "#/components/schemas/ToolOut"
          },
          "type": "array"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/webhooks/github": {
+   "post": {
+    "operationId": "receive_api_v1_webhooks_github_post",
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
         }
        }
       }

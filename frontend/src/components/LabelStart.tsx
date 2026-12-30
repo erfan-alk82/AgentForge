@@ -12,6 +12,11 @@ import { NumberField, numberProblem } from "./ui/NumberField";
 import { Select } from "./ui/Select";
 
 const PER_DAY = { min: 1, max: 20 };
+const TOKENS = { min: 0, max: 1_000_000_000 };
+const MODES = [
+  { value: "start", label: "Start a task" },
+  { value: "board", label: "Only add it to the task board" },
+];
 
 /** Whether a labelled issue of this repository starts a task by itself. */
 export function LabelStart({ repo, onClosed }: { repo: string; onClosed?: () => void }) {
@@ -31,10 +36,7 @@ export function LabelStart({ repo, onClosed }: { repo: string; onClosed?: () => 
 }
 
 function LabelDrawer({ repo, onClose }: { repo: string; onClose: () => void }) {
-  const load = useCallback(
-    () => Promise.all([api.labelRule(repo), api.listProviders()]),
-    [repo],
-  );
+  const load = useCallback(() => Promise.all([api.labelRule(repo), api.listProviders()]), [repo]);
   const loaded = useResource(load);
   const description =
     "Only a label set by someone who can write to the repository counts. Tasks run as you and " +
@@ -62,7 +64,10 @@ function LabelDrawer({ repo, onClose }: { repo: string; onClose: () => void }) {
   );
 }
 
-type Draft = Omit<LabelRule, "per_day"> & { per_day: number | null };
+type Draft = Omit<LabelRule, "per_day" | "tokens_per_day"> & {
+  per_day: number | null;
+  tokens_per_day: number | null;
+};
 
 type FormProps = {
   repo: string;
@@ -79,6 +84,9 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
     label: status.label,
     provider_id: status.provider_id || providers[0]?.id || "",
     per_day: status.per_day,
+    mode: status.mode ?? "start",
+    tokens_per_day: status.tokens_per_day ?? 0,
+    progress_comment: status.progress_comment ?? false,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,12 +96,16 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
 
   const save = async () => {
     setTried(true);
-    if (busy || !rule.label.trim() || numberProblem(rule.per_day, PER_DAY)) return;
+    if (busy || !rule.label.trim()) return;
+    if (numberProblem(rule.per_day, PER_DAY) || numberProblem(rule.tokens_per_day, TOKENS)) return;
     setBusy(true);
     setError(null);
     try {
       await api.saveLabelRule(repo, { ...rule, label: rule.label.trim() } as LabelRule);
-      toast(rule.enabled ? `Issues labelled “${rule.label.trim()}” start tasks` : "Start from label is off");
+      const does = rule.mode === "board" ? "go onto the task board" : "start tasks";
+      toast(
+        rule.enabled ? `Issues labelled “${rule.label.trim()}” ${does}` : "Start from label is off",
+      );
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -113,7 +125,12 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn--primary" disabled={busy || providers.length === 0} aria-busy={busy}>
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={busy || providers.length === 0}
+            aria-busy={busy}
+          >
             {busy ? "Saving…" : "Save"}
           </button>
         </>
@@ -133,7 +150,7 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           checked={rule.enabled}
           onChange={(e) => setRule({ ...rule, enabled: e.target.checked })}
         />
-        <span className="check__label">Start a task for labelled issues</span>
+        <span className="check__label">Act on labelled issues</span>
       </label>
       <div className="field">
         <label className="field__label" htmlFor={`${id}-label`}>
@@ -164,12 +181,47 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           onChange={(provider_id) => setRule({ ...rule, provider_id })}
         />
       </div>
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-mode`}>
+          What happens
+        </label>
+        <Select
+          id={`${id}-mode`}
+          value={rule.mode ?? "start"}
+          options={MODES}
+          onChange={(mode) => setRule({ ...rule, mode: mode as LabelRule["mode"] })}
+        />
+      </div>
       <NumberField
         label="Tasks per day, at most"
         value={rule.per_day}
         onChange={(per_day) => setRule({ ...rule, per_day })}
         {...PER_DAY}
       />
+      <NumberField
+        label="Tokens per day, at most"
+        hint="0: no limit."
+        value={rule.tokens_per_day}
+        onChange={(tokens_per_day) => setRule({ ...rule, tokens_per_day })}
+        {...TOKENS}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={rule.progress_comment}
+          onChange={(e) => setRule({ ...rule, progress_comment: e.target.checked })}
+        />
+        <span className="check__label">
+          Keep one progress comment on the issue (needs “Comment: allowed”)
+        </span>
+      </label>
+      {rule.progress_comment && (
+        <p className="field__hint">
+          It says one of: “AgentForge is working on this.”, “… is waiting for a person’s approval.”,
+          “… finished its task. A person reviews the result next.” or “…’s task stopped before
+          finishing.”
+        </p>
+      )}
       {status.last && (
         <p className="field__hint">
           {status.last} Started today: {status.started_today}.

@@ -129,3 +129,22 @@ first). Every two minutes AgentForge looks for open issues with the label. A tas
 only when someone who can write to the repository set it, at most the chosen number a day and one
 at a time. It runs as you and asks before every change, even where the repository or the project would allow
 it without asking. So does every task that continues it.
+
+The same form can **only add the issue to the task board**, limit the tokens label tasks use in a
+day, and keep **one progress comment** on the issue. The comment needs "Comment: allowed", because
+nobody is there to approve it.
+
+### Webhooks (optional)
+
+AgentForge asks GitHub by itself, so nothing has to reach it. If GitHub can reach your
+installation, set a secret under **Integrations**, then add a webhook to the repository with the
+address `https://agentforge.example.com/api/v1/webhooks/github`, content type JSON and the same
+secret. The host must be in the allowed hosts. A delivery only makes AgentForge look sooner.
+
+### Milestones and epics
+
+A repository's page imports a milestone or an epic (by its issue number) as tasks on the board,
+in "blocked by" order. Nothing starts. GitHub Projects are listed, read only.
+
+Connected repositories are checked again in the background; **Check access and health again now
+and then** in the repository's settings turns that off.

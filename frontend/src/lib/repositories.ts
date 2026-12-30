@@ -79,7 +79,8 @@ export type Draft = Record<
   | "model_tier"
   | "test_command"
   | "lint_command"
-  | "pr_template",
+  | "pr_template"
+  | "auto_refresh",
   string
 > & { actions: Partial<Record<RepoAction, RepoMode>> };
 
@@ -113,6 +114,7 @@ export function toDraft(settings: RepoSettings): Draft {
     test_command: settings.test_command ?? "",
     lint_command: settings.lint_command ?? "",
     pr_template: flag(settings.pr_template),
+    auto_refresh: flag(settings.auto_refresh),
     actions: settings.actions ?? {},
   };
 }
@@ -135,6 +137,7 @@ export function fromDraft(draft: Draft): RepoSettings {
     test_command: draft.test_command.trim() || null,
     lint_command: draft.lint_command.trim() || null,
     pr_template: draft.pr_template === "" ? null : draft.pr_template === "true",
+    auto_refresh: draft.auto_refresh === "" ? null : draft.auto_refresh === "true",
     actions: draft.actions,
   };
 }
@@ -166,6 +169,10 @@ export const PR_TEMPLATE = [
   { value: "true", label: "Follow it" },
   { value: "false", label: "Ignore it" },
 ] as const;
+export const AUTO_REFRESH = [
+  { value: "true", label: "Yes" },
+  { value: "false", label: "No" },
+] as const;
 export const MERGE_POLICY = [
   { value: "manual", label: "A person merges" },
   { value: "low_risk", label: "Merge low-risk changes after checks pass" },
@@ -188,6 +195,7 @@ export const BUILT_IN: Draft = {
   commit_style: "{title}",
   pr_draft: "false",
   pr_template: "false",
+  auto_refresh: "true",
   actions: {
     read: "allowed",
     comment: "ask",

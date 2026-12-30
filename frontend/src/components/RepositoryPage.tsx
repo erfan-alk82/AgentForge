@@ -11,6 +11,7 @@ import { toast } from "../lib/toast";
 import { RepoAccess } from "./integrations/RepoAccess";
 import { RepoLabel } from "./integrations/RepoLabel";
 import { RepoSettingsForm } from "./integrations/RepoSettingsForm";
+import { ImportPlanning } from "./ImportPlanning";
 import { ReviewPull } from "./ReviewPull";
 import { LoadError, LoadingState, StaleNotice } from "./States";
 
@@ -71,6 +72,7 @@ export function RepositoryPage({ repo }: { repo: string }) {
           <RepoAccess link={found} reload={stored.reload} />
           <RepoLabel repo={found.repo} hasFolder={Boolean(found.workspace)} />
           <ReviewPull repo={found.repo} />
+          <ImportPlanning repo={found.repo} />
           <RepoSettingsForm link={found} defaults={stored.data.defaults} reload={stored.reload} />
           <Disconnect link={found} />
         </>

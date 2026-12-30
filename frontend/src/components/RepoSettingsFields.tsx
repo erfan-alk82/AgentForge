@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { RepoAction, RepoMode } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import {
+  AUTO_REFRESH,
   FIX_ATTEMPTS,
   MERGE_POLICY,
   MODES,
@@ -208,6 +209,9 @@ export function RepoSettingsFields({ draft, onChange, inherited, fallback, probl
           mono: true,
           hint: "Never merged without a person.",
         })}
+      </SettingsGroup>
+      <SettingsGroup title="In the background">
+        {pick("auto_refresh", "Check access and health again now and then", AUTO_REFRESH)}
       </SettingsGroup>
       <SettingsGroup
         title="Tasks in its folder"

@@ -214,7 +214,70 @@ export function GitHubConnections() {
             ))}
           </div>
         ))}
+        <Webhook />
       </div>
     </details>
+  );
+}
+
+/** Optional: GitHub says when something changed, instead of only being asked. */
+function Webhook() {
+  const id = useId();
+  const state = useResource(api.webhookState);
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const save = async (value: string | null) => {
+    setError(null);
+    try {
+      await api.setWebhook(value);
+      setSecret("");
+      await state.reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+  return (
+    <form
+      className="stack"
+      aria-label="Webhooks"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(secret.trim());
+      }}
+    >
+      <h3 className="section-title">Webhooks (optional)</h3>
+      <p className="field__hint">
+        Only if GitHub can reach this installation. Add a webhook to the repository with the address
+        <span className="mono"> {window.location.origin}/api/v1/webhooks/github</span>, content type
+        JSON and the same secret. {state.data?.enabled ? "They are on." : "They are off."}
+      </p>
+      {error && (
+        <div className="notice notice--error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="field">
+        <label className="field__label" htmlFor={`${id}-secret`}>
+          Webhook secret (16 characters or more)
+        </label>
+        <PasswordInput
+          id={`${id}-secret`}
+          className="input mono"
+          autoComplete="off"
+          value={secret}
+          onChange={(e) => setSecret(e.target.value)}
+        />
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn" disabled={secret.trim().length < 16}>
+          Save secret
+        </button>
+        {state.data?.enabled && (
+          <button type="button" className="btn btn--ghost" onClick={() => void save(null)}>
+            Turn webhooks off
+          </button>
+        )}
+      </div>
+    </form>
   );
 }

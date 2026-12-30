@@ -63,6 +63,8 @@ class RepoSettings(BaseModel):
     test_command: str | None = Field(default=None, max_length=1000)
     lint_command: str | None = Field(default=None, max_length=1000)
     pr_template: bool | None = None
+    # Check rights and health again now and then, in the background. None means yes.
+    auto_refresh: bool | None = None
 
     @field_validator("base_branch")
     @classmethod

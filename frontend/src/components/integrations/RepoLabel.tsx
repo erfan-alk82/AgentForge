@@ -28,7 +28,7 @@ export function RepoLabel({ repo, hasFolder }: { repo: string; hasFolder: boolea
       {rule.error && !rule.data && <LoadError message={rule.error} onRetry={rule.reload} />}
       <p className="field__hint">
         {rule.data?.enabled
-          ? `An issue labelled “${rule.data.label}” starts a task, at most ${rule.data.per_day} a day. Started today: ${rule.data.started_today}.`
+          ? `An issue labelled “${rule.data.label}” ${rule.data.mode === "board" ? "goes onto the task board" : "starts a task"}, at most ${rule.data.per_day} a day. Today: ${rule.data.started_today}.`
           : "Set a label on an issue and AgentForge starts a task for it."}
         {!hasFolder && " Link a folder below first: the task needs one to work in."}
       </p>
