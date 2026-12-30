@@ -11,7 +11,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Per repository: default agent, workflow and model tier, test and lint commands, following its pull request template, and a page of its own (#202).
 
 ### Changed
+- The Integrations page says what a token needs and when it ends, replaces it without disconnecting, and lists each repository with its state. A repository's page explains what a missing right stops and shows the default behind every empty setting; unsaved edits are kept.
 - With a repository connected, `git push` in a command is refused; agents push with `git_push` (#202).
+
+### Fixed
+- Integrations no longer runs off the side of a phone screen, and says so when the GitHub connection or the repositories can't be loaded.
 
 ## [1.1.0] - 2026-12-29
 

@@ -349,10 +349,6 @@
 }
 
 /* MCP servers: one bordered block per server, tool modes reuse .perm. */
-.mcp__add {
-  margin-left: auto;
-}
-
 .mcp {
   display: grid;
   gap: var(--space-3);
