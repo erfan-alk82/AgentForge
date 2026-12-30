@@ -11,6 +11,7 @@ import { toast } from "../lib/toast";
 import { RepoAccess } from "./integrations/RepoAccess";
 import { RepoLabel } from "./integrations/RepoLabel";
 import { RepoSettingsForm } from "./integrations/RepoSettingsForm";
+import { ReviewPull } from "./ReviewPull";
 import { LoadError, LoadingState, StaleNotice } from "./States";
 
 /** One connected repository: what may be done with it, and its rules. */
@@ -49,9 +50,7 @@ export function RepositoryPage({ repo }: { repo: string }) {
           </a>
         )}
       </header>
-      {stored.loading && !stored.data && (
-        <LoadingState label="Loading the repository…" rows={5} />
-      )}
+      {stored.loading && !stored.data && <LoadingState label="Loading the repository…" rows={5} />}
       {stored.error &&
         (stored.data ? (
           <StaleNotice onRetry={stored.reload} />
@@ -71,6 +70,7 @@ export function RepositoryPage({ repo }: { repo: string }) {
         <>
           <RepoAccess link={found} reload={stored.reload} />
           <RepoLabel repo={found.repo} hasFolder={Boolean(found.workspace)} />
+          <ReviewPull repo={found.repo} />
           <RepoSettingsForm link={found} defaults={stored.data.defaults} reload={stored.reload} />
           <Disconnect link={found} />
         </>

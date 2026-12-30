@@ -29,7 +29,7 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const threads = review.data?.threads ?? [];
-  const chosen = picked ?? threads.filter((t) => t.trusted).map((t) => t.id);
+  const chosen = picked ?? threads.filter((t) => t.trusted && !t.resolved).map((t) => t.id);
 
   const address = async () => {
     if (busy) return;
@@ -76,9 +76,7 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
       }
     >
       {!review.data && !review.error && <LoadingState label="Loading comments" />}
-      {!review.data && review.error && (
-        <LoadError message={review.error} onRetry={review.reload} />
-      )}
+      {!review.data && review.error && <LoadError message={review.error} onRetry={review.reload} />}
       {review.data && <Verdicts review={review.data} onRefresh={review.reload} />}
       {threads.length > 0 && (
         <>
@@ -174,7 +172,9 @@ function Verdicts({ review, onRefresh }: { review: PullReview; onRefresh: () => 
         </ul>
       )}
       {!isEmpty && review.threads.length === 0 && (
-        <p className="field__hint">Nobody commented on a line of code, so there is nothing to hand to an agent.</p>
+        <p className="field__hint">
+          Nobody commented on a line of code, so there is nothing to hand to an agent.
+        </p>
       )}
     </>
   );
@@ -196,6 +196,8 @@ function Thread({ thread, isChosen, onToggle }: ThreadProps) {
         <span className="mono">
           {thread.path}
           {thread.line !== null && `:${thread.line}`}
+          {thread.resolved && " "}
+          {thread.resolved && <span className="tag">resolved</span>}
         </span>
       </label>
       {!thread.trusted && (

@@ -50,6 +50,23 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
     useCallback(async () => (parentId ? answerable(parentId) : NO_THREADS), [parentId]),
   );
 
+  // The follow-up's own answers fill the fields still empty; the person edits and sends.
+  useEffect(() => {
+    let isCurrent = true;
+    if (!parentId) return;
+    api
+      .replyDrafts(runId)
+      .then((drafts) => {
+        if (isCurrent && Object.keys(drafts ?? {}).length > 0) {
+          setOptions((old) => ({ ...old, replies: { ...drafts, ...old.replies } }));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      isCurrent = false;
+    };
+  }, [parentId, runId]);
+
   // The preview is below the form: bring it into view, for eyes and for screen readers.
   useEffect(() => {
     if (!plan) return;

@@ -1,4 +1,6 @@
 import type {
+  BranchUpdate,
+  ReviewDraft,
   AuditEntry,
   CommandRule,
   AddedTemplate,
@@ -477,6 +479,26 @@ export const api = {
     request<unknown>(
       `/api/v1/repos/${repo}/issues/${number}/claim`,
       json("POST", { ...claim, digest }),
+    ),
+  previewUpdate: (id: string) =>
+    request<BranchUpdate>(`/api/v1/runs/${id}/review/update-branch/preview`, { method: "POST" }),
+  updateBranch: (id: string, digest: string) =>
+    request<void>(`/api/v1/runs/${id}/review/update-branch`, json("POST", { digest })),
+  resolveConflicts: (id: string, digest: string) =>
+    request<Run>(`/api/v1/runs/${id}/review/update-branch/resolve`, json("POST", { digest })),
+  abortUpdate: (id: string) =>
+    request<void>(`/api/v1/runs/${id}/review/update-branch/abort`, { method: "POST" }),
+  replyDrafts: (id: string) =>
+    request<Record<string, string>>(`/api/v1/runs/${id}/review/drafts`),
+  draftReview: (repo: string, number: number, provider_id: string) =>
+    request<ReviewDraft>(
+      `/api/v1/repos/${repo}/pulls/${number}/review/draft`,
+      json("POST", { provider_id }),
+    ),
+  postReview: (repo: string, number: number, sha: string, body: string) =>
+    request<{ url: string }>(
+      `/api/v1/repos/${repo}/pulls/${number}/review`,
+      json("POST", { sha, body }),
     ),
   pullReview: (id: string) => request<PullReview>(`/api/v1/runs/${id}/review`),
   addressComments: (id: string, threads: number[], instructions: string) =>

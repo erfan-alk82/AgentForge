@@ -6,6 +6,7 @@ import { useResource } from "../hooks/useResource";
 import { FinishDrawer } from "./github/FinishDrawer";
 import { PullStatus } from "./PullStatus";
 import { ReviewComments } from "./ReviewComments";
+import { UpdateBranch } from "./UpdateBranch";
 import { LoadError } from "./States";
 
 /** Where the work of a finished issue task stands, and the next step for it. */
@@ -46,6 +47,7 @@ export function FinishTask({
         )}
       </p>
       {done?.url && <PullStatus runId={runId} />}
+      {done?.url && <UpdateBranch runId={runId} />}
       <div className="form-actions">
         {done?.url && (
           <a className="btn btn--primary" href={done.url} target="_blank" rel="noopener noreferrer">

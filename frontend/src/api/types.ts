@@ -968,7 +968,28 @@ export interface ReviewThread {
   line: number | null;
   /** Written by someone who can write to the repository. */
   trusted: boolean;
+  resolved?: boolean | null;
   comments: { author: string; body: string }[];
+}
+
+export interface BranchUpdate {
+  branch: string;
+  base: string;
+  behind: number;
+  unpushed: number;
+  conflicts: boolean;
+  merging: boolean;
+  digest: string;
+}
+
+export interface ReviewDraft {
+  repo: string;
+  number: number;
+  sha: string;
+  title: string;
+  from_fork: boolean;
+  body: string;
+  left_out: string[];
 }
 
 export interface PullReview {
