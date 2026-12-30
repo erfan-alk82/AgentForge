@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import type { FileList as WorkspaceFiles, Run, Workspace } from "../api/types";
-import { firstLine, formatBytes, relativeTime, STATUS_LABEL } from "../lib/format";
+import { firstLine, formatBytes, relativeTime, runState } from "../lib/format";
 import { Drawer } from "./Drawer";
 import { ClearButton } from "./ui/ClearButton";
 
@@ -526,11 +526,11 @@ function ContextDrawer({
                         onChange={() => toggle(run.id)}
                       />
                       <span className="check__label">
-                        <span className="status-dot" data-status={run.status} aria-hidden />
+                        <span className="status-dot" data-status={runState(run).tone} aria-hidden />
                         {firstLine(run.task)}
                       </span>
                       <span className="check__hint">
-                        {STATUS_LABEL[run.status]} · {relativeTime(run.created_at)} ·{" "}
+                        {runState(run).label} · {relativeTime(run.created_at)} ·{" "}
                         <span className="mono">{run.workspace}</span>
                       </span>
                     </label>

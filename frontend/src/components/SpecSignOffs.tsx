@@ -3,8 +3,7 @@ import { api } from "../api/client";
 import { routeHref } from "../hooks/useHashRoute";
 import { useProjectEvents } from "../hooks/useProjectEvents";
 import { useResource } from "../hooks/useResource";
-import { writeKept } from "../lib/persist";
-import { SPEC_SELECTED_KEY } from "../lib/specs";
+import { rememberSpec } from "../lib/specs";
 
 /** Specs waiting for the owner, shown with the other decisions. Hidden when there are none. */
 export function SpecSignOffs() {
@@ -25,7 +24,7 @@ export function SpecSignOffs() {
           key={spec.id}
           className="attention"
           href={routeHref.specs}
-          onClick={() => writeKept(SPEC_SELECTED_KEY, spec.id)}
+          onClick={() => rememberSpec(spec.id)}
         >
           <FileText size={18} aria-hidden />
           <span className="attention__text">{spec.title}</span>

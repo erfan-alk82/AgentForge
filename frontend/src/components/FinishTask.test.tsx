@@ -41,17 +41,29 @@ describe("finishing a task", () => {
     });
     render(<FinishTask runId="r1" />);
 
-    await userEvent.click(screen.getByRole("button", { name: /Commit and open/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Commit and open/ }));
     await userEvent.click(screen.getByRole("button", { name: "Show preview" }));
     expect(await screen.findByText("Closes #3")).toBeTruthy();
     expect(screen.getByText(/2 more files are not listed/)).toBeTruthy();
     expect(screen.getByText(/origin\/main can't be read/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Commit, push and open pull request" }));
 
     const sent = fetchMock.mock.calls
       .map(([, init]) => String(init?.body ?? ""))
       .find((body) => body.includes("digest"));
     expect(JSON.parse(sent ?? "{}").digest).toBe(PLAN.digest);
-    expect(await screen.findByRole("link", { name: "Pull request" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /View pull request/ })).toBeTruthy();
+  });
+
+  it("offers no second commit while the state is unknown", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("Down"))
+      .mockImplementation(async () => json({ branch: "b", committed: true, pushed: true, url: "https://x.test/1" }));
+    render(<FinishTask runId="r2" />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("link", { name: /View pull request/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Commit and open/ })).toBeNull();
   });
 });

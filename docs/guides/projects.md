@@ -33,7 +33,7 @@ only committed files: no `.env` or `node_modules` from your folder
 
 ## Pull requests
 
-With GitHub connected, a done task on the task board has a **Pull request** button. It shows
+With GitHub connected, a done task on the task board (**Specs → Tasks**) has a **Pull request** button. It shows
 the repository, the branches and the whole description before anything is sent; confirming it
 opens the pull request with your own GitHub token (members and owners).
 

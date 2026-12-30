@@ -1,11 +1,20 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { api } from "../api/client";
-import type { RepoAction, RepoMode, RepoSettings } from "../api/types";
+import type { RepoAction, RepoMode } from "../api/types";
 import { useResource } from "../hooks/useResource";
-import { TIERS } from "../lib/tiers";
-import { Select } from "./ui/Select";
+import {
+  FIX_ATTEMPTS,
+  MERGE_POLICY,
+  MODES,
+  PR_DRAFT,
+  PR_TEMPLATE,
+  TIER_OPTIONS,
+  type Draft,
+  type DraftKey,
+} from "../lib/repositories";
+import { Select, type SelectOption } from "./ui/Select";
 
-const ACTIONS: [RepoAction, string][] = [
+const ACTIONS: readonly [RepoAction, string][] = [
   ["read", "Read"],
   ["comment", "Comment"],
   ["open_issues", "Open issues"],
@@ -13,219 +22,218 @@ const ACTIONS: [RepoAction, string][] = [
   ["open_prs", "Open pull requests"],
 ];
 
-/** The form's own shape: lists as text, "" for "not said here". */
-export type Draft = Record<
-  | "base_branch"
-  | "branch_pattern"
-  | "commit_style"
-  | "pr_draft"
-  | "labels"
-  | "reviewers"
-  | "assignees"
-  | "ci_fix_attempts"
-  | "merge_policy"
-  | "protected_paths"
-  | "agent_id"
-  | "workflow_id"
-  | "model_tier"
-  | "test_command"
-  | "lint_command"
-  | "pr_template",
-  string
-> & { actions: Partial<Record<RepoAction, RepoMode>> };
-
-const list = (items?: string[] | null) => (items ?? []).join(", ");
-const items = (text: string) => {
-  const found = text
-    .split(/[,\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return found.length ? found : null;
-};
-
-export function toDraft(settings: RepoSettings): Draft {
-  return {
-    base_branch: settings.base_branch ?? "",
-    branch_pattern: settings.branch_pattern ?? "",
-    commit_style: settings.commit_style ?? "",
-    pr_draft: settings.pr_draft == null ? "" : String(settings.pr_draft),
-    labels: list(settings.labels),
-    reviewers: list(settings.reviewers),
-    assignees: list(settings.assignees),
-    ci_fix_attempts: settings.ci_fix_attempts == null ? "" : String(settings.ci_fix_attempts),
-    merge_policy: settings.merge_policy ?? "",
-    protected_paths: list(settings.protected_paths),
-    agent_id: settings.agent_id ?? "",
-    workflow_id: settings.workflow_id ?? "",
-    model_tier: settings.model_tier ?? "",
-    test_command: settings.test_command ?? "",
-    lint_command: settings.lint_command ?? "",
-    pr_template: settings.pr_template == null ? "" : String(settings.pr_template),
-    actions: settings.actions ?? {},
-  };
-}
-
-export function fromDraft(draft: Draft): RepoSettings {
-  return {
-    base_branch: draft.base_branch.trim() || null,
-    branch_pattern: draft.branch_pattern.trim() || null,
-    commit_style: draft.commit_style.trim() || null,
-    pr_draft: draft.pr_draft === "" ? null : draft.pr_draft === "true",
-    labels: items(draft.labels),
-    reviewers: items(draft.reviewers),
-    assignees: items(draft.assignees),
-    ci_fix_attempts: draft.ci_fix_attempts === "" ? null : Number(draft.ci_fix_attempts),
-    merge_policy: (draft.merge_policy || null) as RepoSettings["merge_policy"],
-    protected_paths: items(draft.protected_paths),
-    agent_id: draft.agent_id || null,
-    workflow_id: draft.workflow_id || null,
-    model_tier: (draft.model_tier || null) as RepoSettings["model_tier"],
-    test_command: draft.test_command.trim() || null,
-    lint_command: draft.lint_command.trim() || null,
-    pr_template: draft.pr_template === "" ? null : draft.pr_template === "true",
-    actions: draft.actions,
-  };
-}
-
 type Props = {
   draft: Draft;
   onChange: (draft: Draft) => void;
-  /** What an empty field falls back to: "project default" or "AgentForge's". */
-  inherited: string;
+  /** What an empty field falls back to; shown in it, so nobody has to look it up. */
+  inherited: Draft;
+  /** What to say where nothing at all is set, by field. */
+  fallback?: Partial<Record<DraftKey, string>>;
+  problems: Partial<Record<DraftKey, string>>;
 };
 
-export function RepoSettingsFields({ draft, onChange, inherited }: Props) {
+type FieldProps = {
+  id: string;
+  label: string;
+  hint?: ReactNode;
+  error?: string;
+  children: (describedBy: string | undefined) => ReactNode;
+};
+
+function Field({ id, label, hint, error, children }: FieldProps) {
+  const described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
+  return (
+    <div className="field">
+      <label className="field__label" htmlFor={id}>
+        {label}
+      </label>
+      {children(described || undefined)}
+      {error && (
+        <span className="field__error" id={`${id}-error`} role="alert">
+          {error}
+        </span>
+      )}
+      {hint && (
+        <span className="field__hint" id={`${id}-hint`}>
+          {hint}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A group of settings: its name and purpose beside its fields, stacked where it is narrow. */
+export function SettingsGroup({
+  title,
+  about,
+  children,
+}: {
+  title: string;
+  about?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="split repo-group" aria-labelledby={id}>
+      <div className="split__intro">
+        <h3 className="panel__title" id={id}>
+          {title}
+        </h3>
+        {about && <p className="field__hint">{about}</p>}
+      </div>
+      <div className="split__body repo-fields">{children}</div>
+    </section>
+  );
+}
+
+/** The value picked before its list is there, or after its agent was deleted. */
+function withCurrent(options: SelectOption[], value: string, isLoaded: boolean): SelectOption[] {
+  if (!value || options.some((option) => option.value === value)) return options;
+  return [...options, { value, label: isLoaded ? "No longer available" : "Loading…" }];
+}
+
+export function RepoSettingsFields({ draft, onChange, inherited, fallback, problems }: Props) {
   const id = useId();
   const agents = useResource(api.listAgents);
   const workflows = useResource(api.listWorkflows);
-  const set = (key: keyof Draft, value: Draft[keyof Draft]) => onChange({ ...draft, [key]: value });
-  const text = (key: Exclude<keyof Draft, "actions">, label: string, hint?: string) => (
-    <div className="field">
-      <label className="field__label" htmlFor={`${id}-${key}`}>
-        {label}
-      </label>
-      <input
-        id={`${id}-${key}`}
-        className="input"
-        value={draft[key]}
-        placeholder={inherited}
-        onChange={(e) => set(key, e.target.value)}
-      />
-      {hint && <span className="field__hint">{hint}</span>}
-    </div>
+  const set = (key: DraftKey, value: string) => onChange({ ...draft, [key]: value });
+  const unset = (key: DraftKey) => fallback?.[key] ?? "none";
+
+  const text = (key: DraftKey, label: string, options: { hint?: string; mono?: boolean } = {}) => (
+    <Field id={`${id}-${key}`} label={label} hint={options.hint} error={problems[key]}>
+      {(describedBy) => (
+        <input
+          id={`${id}-${key}`}
+          className={options.mono ? "input mono" : "input"}
+          value={draft[key]}
+          placeholder={`Default: ${inherited[key] || unset(key)}`}
+          aria-invalid={Boolean(problems[key])}
+          aria-describedby={describedBy}
+          onChange={(event) => set(key, event.target.value)}
+        />
+      )}
+    </Field>
   );
-  const select = (
+
+  const choice = (
     name: string,
     label: string,
-    value: string,
-    options: [string, string][],
+    [value, below, whenUnset]: [string, string, string],
+    options: SelectOption[],
     onPick: (value: string) => void,
-  ) => (
-    <div className="field" key={name}>
-      <label className="field__label" htmlFor={`${id}-${name}`}>
-        {label}
-      </label>
-      <Select
-        id={`${id}-${name}`}
-        className="input"
-        value={value}
-        options={[
-          { value: "", label: inherited },
-          ...options.map(([option, shown]) => ({ value: option, label: shown })),
-        ]}
-        onChange={onPick}
-      />
-    </div>
+    hint?: string,
+  ) => {
+    const inheritedLabel = options.find((option) => option.value === below)?.label ?? whenUnset;
+    return (
+      <Field key={name} id={`${id}-${name}`} label={label} hint={hint}>
+        {(describedBy) => (
+          <Select
+            id={`${id}-${name}`}
+            className="input"
+            value={value}
+            options={[{ value: "", label: `Default: ${inheritedLabel}` }, ...options]}
+            aria-describedby={describedBy}
+            onChange={onPick}
+          />
+        )}
+      </Field>
+    );
+  };
+  const pick = (
+    key: DraftKey,
+    label: string,
+    options: readonly SelectOption[],
+    hint?: string,
+    isLoaded = true,
+  ) =>
+    choice(
+      key,
+      label,
+      [draft[key], inherited[key], unset(key)],
+      withCurrent([...options], draft[key], isLoaded),
+      (value) => set(key, value),
+      hint,
+    );
+
+  const setAction = (action: RepoAction, mode: string) => {
+    const { [action]: _, ...rest } = draft.actions;
+    onChange({ ...draft, actions: mode ? { ...rest, [action]: mode as RepoMode } : rest });
+  };
+  const title = (draft.commit_style || inherited.commit_style || "{title}").replaceAll(
+    "{title}",
+    "Add the delete button",
   );
-  const example = (draft.commit_style || "{title}").replace("{title}", "Add the delete button");
 
   return (
     <>
-      <h3 className="section-title">Branches and commits</h3>
-      {text("base_branch", "Base branch")}
-      {text("branch_pattern", "Branch name pattern", "Uses {id}, and may use {slug}.")}
-      {text("commit_style", "Commit message style", `Uses {title}. Example: ${example}`)}
-      <h3 className="section-title">Pull requests</h3>
-      {select(
-        "pr_draft",
-        "Open as",
-        draft.pr_draft,
-        [
-          ["true", "Draft"],
-          ["false", "Ready for review"],
-        ],
-        (value) => set("pr_draft", value),
-      )}
-      {text("labels", "Labels", "Separate several with commas.")}
-      {text("reviewers", "Reviewers")}
-      {text("assignees", "Assignees")}
-      {select(
-        "pr_template",
-        "The repository’s pull request template",
-        draft.pr_template,
-        [
-          ["true", "Follow it"],
-          ["false", "Ignore it"],
-        ],
-        (value) => set("pr_template", value),
-      )}
-      <h3 className="section-title">Tasks in its folder</h3>
-      {select(
-        "agent_id",
-        "Agent for a single task",
-        draft.agent_id,
-        (Array.isArray(agents.data) ? agents.data : []).map((a) => [a.id, a.name]),
-        (value) => set("agent_id", value),
-      )}
-      {select(
-        "workflow_id",
-        "Workflow for a team",
-        draft.workflow_id,
-        (Array.isArray(workflows.data) ? workflows.data : []).map((w) => [w.id, w.name]),
-        (value) => set("workflow_id", value),
-      )}
-      {select(
-        "model_tier",
-        "Model tier",
-        draft.model_tier,
-        TIERS.map((t) => [t.value, t.label]),
-        (value) => set("model_tier", value),
-      )}
-      {text("test_command", "Test command", "Run before an agent’s work counts as done.")}
-      {text("lint_command", "Lint command")}
-      <h3 className="section-title">What agents may do</h3>
-      {ACTIONS.map(([action, label]) =>
-        select(
-          action,
-          label,
-          draft.actions[action] ?? "",
-          [
-            ["off", "Off"],
-            ["ask", "Ask first"],
-            ["allowed", "Allowed without asking"],
-          ],
-          (value) => {
-            const actions = { ...draft.actions };
-            if (value) actions[action] = value as RepoMode;
-            else delete actions[action];
-            set("actions", actions);
-          },
-        ),
-      )}
-      <p className="field__hint">Pushing to the base branch is never allowed.</p>
-      <h3 className="section-title">After a pull request</h3>
-      {text("ci_fix_attempts", "CI fix attempts", "0 to 5.")}
-      {select(
-        "merge_policy",
-        "Merge policy",
-        draft.merge_policy,
-        [
-          ["manual", "A person merges"],
-          ["low_risk", "Merge low-risk changes after checks pass"],
-        ],
-        (value) => set("merge_policy", value),
-      )}
-      {text("protected_paths", "Protected paths", "Never merged without a person.")}
+      <SettingsGroup
+        title="What agents may do"
+        about="Pushing to the base branch is never allowed."
+      >
+        {ACTIONS.map(([action, label]) =>
+          choice(
+            action,
+            label,
+            [draft.actions[action] ?? "", inherited.actions[action] ?? "", "Ask first"],
+            [...MODES],
+            (mode) => setAction(action, mode),
+          ),
+        )}
+      </SettingsGroup>
+      <SettingsGroup title="Branches and commits">
+        {text("base_branch", "Base branch", { mono: true, hint: "Where pull requests go." })}
+        {text("branch_pattern", "Branch name pattern", {
+          mono: true,
+          hint: "Uses {id}, and may use {slug}.",
+        })}
+        {text("commit_style", "Commit message style", {
+          mono: true,
+          hint: `Uses {title}. Example: ${title}`,
+        })}
+      </SettingsGroup>
+      <SettingsGroup title="Pull requests" about="Separate several names with commas.">
+        {pick("pr_draft", "Open as", PR_DRAFT)}
+        {pick("pr_template", "The repository’s pull request template", PR_TEMPLATE)}
+        {text("labels", "Labels")}
+        {text("reviewers", "Reviewers")}
+        {text("assignees", "Assignees")}
+      </SettingsGroup>
+      <SettingsGroup
+        title="After a pull request"
+        about="What happens while its checks run and when they pass."
+      >
+        {pick("ci_fix_attempts", "Attempts to fix failing checks", FIX_ATTEMPTS)}
+        {pick("merge_policy", "Merging", MERGE_POLICY)}
+        {text("protected_paths", "Protected paths", {
+          mono: true,
+          hint: "Never merged without a person.",
+        })}
+      </SettingsGroup>
+      <SettingsGroup
+        title="Tasks in its folder"
+        about="Used by a task that does not choose its own."
+      >
+        {pick(
+          "agent_id",
+          "Agent for a single task",
+          (agents.data ?? []).map((agent) => ({ value: agent.id, label: agent.name })),
+          undefined,
+          Boolean(agents.data),
+        )}
+        {pick(
+          "workflow_id",
+          "Workflow for a team",
+          (workflows.data ?? []).map((flow) => ({ value: flow.id, label: flow.name })),
+          undefined,
+          Boolean(workflows.data),
+        )}
+        {pick("model_tier", "Model tier", TIER_OPTIONS)}
+        {text("test_command", "Test command", {
+          mono: true,
+          hint: "Run before an agent’s work counts as done.",
+        })}
+        {text("lint_command", "Lint command", { mono: true })}
+      </SettingsGroup>
     </>
   );
 }
