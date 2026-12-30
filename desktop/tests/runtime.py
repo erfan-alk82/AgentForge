@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert token and previous != token
                 previous = token
                 origin = "http://127.0.0.1:" + port
+                assert next(s for s in proc.stdout if s.startswith("STATUS ")).strip() == (
+                    "STATUS [0, 0, false]"
+                )
                 with httpx.Client(base_url=origin, trust_env=False) as client:
                     url = "/api/v1/monitoring/summary"
                     assert client.get(url).status_code == 401
