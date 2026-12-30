@@ -7,6 +7,7 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   Background,
@@ -67,6 +68,8 @@ type Props = {
   providers: readonly Provider[];
   onSaved: (workflow: Workflow) => void;
   onDeleted: () => void;
+  /** More steps for a saved workflow, beside its delete button. */
+  actions?: ReactNode;
 };
 
 const AGENT_MIME = "application/x-agentforge-agent";
@@ -100,7 +103,7 @@ export function WorkflowEditor(props: Props) {
   );
 }
 
-function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
+function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Props) {
   const id = useId();
   const flow = useReactFlow<AgentFlowNode, HandoffFlowEdge>();
   // Unsaved edits (with their undo history) survive visiting other pages; they are
@@ -425,6 +428,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted }: Props) {
                 <Star size={15} aria-hidden /> {isManaging ? "Saving…" : "Make default"}
               </button>
             )}
+            {actions}
             <button type="button" className="btn btn--ghost btn--danger" onClick={() => void remove()}>
               <Trash2 size={15} aria-hidden /> Delete workflow
             </button>

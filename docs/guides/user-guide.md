@@ -64,7 +64,15 @@ subtask to an agent later in the flow. One workflow is the default for team task
 
 To try ready-made ones, install an [example package](../../examples/README.md).
 
-## 5. Chat
+## 5. Agree on a spec first
+
+For larger work, **Specs** settles what to build before anyone builds it. Describe the need, answer
+the questions, and have the spec and its plan written; not sure yet, try a throwaway prototype
+first. The spec is a file committed to the workspace, so the folder must be a git repository.
+An owner approves it or asks for changes. Then press **Start the work** for one team task, or start
+the planned tasks one by one under **Tasks** ([projects](projects.md)).
+
+## 6. Chat
 
 **Chat** is a conversation with a connected model. It has no tools and changes nothing in
 your folders. Replies stream as they are written; a stopped or failed reply is not saved.

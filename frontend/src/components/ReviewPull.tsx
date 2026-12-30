@@ -88,7 +88,7 @@ export function ReviewPull({ repo }: { repo: string }) {
       )}
       {draft && (
         <div className="stack">
-          <p className="issue__text">
+          <p className="github-text">
             #{draft.number} {draft.title}
             {draft.from_fork && " (from a fork)"}
           </p>

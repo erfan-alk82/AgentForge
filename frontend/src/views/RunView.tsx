@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { api, errorMessage } from "../api/client";
 import { CopyButton } from "../components/ui/CopyButton";
-import { ACTIVE_STATUSES, type Provider, type Run, type RunStatus } from "../api/types";
+import { ACTIVE_STATUSES, type Provider, type Run } from "../api/types";
 import { PlanPanel } from "../components/PlanPanel";
 import { RunIssues } from "../components/RunIssues";
 import { AgentCards } from "../components/AgentCards";
@@ -35,7 +35,7 @@ import { permissionSummary } from "../components/PermissionsPicker";
 import { buildPlan } from "../lib/plan";
 import { useRunEvents } from "../hooks/useRunEvents";
 import { LoadError, LoadingState } from "../components/States";
-import { firstLine, formatTokens, modelLabel, STATUS_LABEL } from "../lib/format";
+import { firstLine, formatTokens, modelLabel, runState } from "../lib/format";
 import { buildTimeline, findPendingApproval, latestUsage } from "../lib/timeline";
 
 /** Above this many characters (or four lines) the task is folded. */
@@ -172,6 +172,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           >
             {run.task}
           </h1>
+          <div className="run-head__actions">
           {isActive && (
             <button type="button" className="btn" onClick={() => void pause()}>
               <Pause size={14} aria-hidden /> Pause
@@ -179,7 +180,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           )}
           {run.paused && (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
-              <Square size={14} aria-hidden /> Stop
+              <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
             </button>
           )}
           {isActive ? (
@@ -200,6 +201,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
               <RotateCcw size={14} aria-hidden /> Run again
             </button>
           )}
+          </div>
         </div>
         {isLongTask && (
           <button
@@ -214,7 +216,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
         )}
         {run.resumable && !isActive && (
           <p className="notice" id="resume-note">
-            <Play size={16} aria-hidden />
+            {run.paused ? <Pause size={16} aria-hidden /> : <AlertCircle size={16} aria-hidden />}
             <span>
               {run.paused && <strong>Paused. {pauseReason(run.paused)}. </strong>}
               {run.suggestion ?? "This task stopped."} <strong>Continue</strong> picks it up after
@@ -237,7 +239,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           Details
         </h2>
         <div className="run-head__meta">
-          <StatusBadge status={run.status} />
+          <StatusBadge run={run} />
           {run.mode === "team" && (
             <span>
               <Users size={14} aria-hidden /> Team
@@ -345,11 +347,12 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   );
 }
 
-function StatusBadge({ status }: { status: RunStatus }) {
+function StatusBadge({ run }: { run: Run }) {
+  const { tone, label } = runState(run);
   return (
-    <span className="badge" data-status={status}>
-      <span className="status-dot" data-status={status} aria-hidden />
-      {STATUS_LABEL[status]}
+    <span className="badge" data-status={tone}>
+      <span className="status-dot" data-status={tone} aria-hidden />
+      {label}
     </span>
   );
 }
