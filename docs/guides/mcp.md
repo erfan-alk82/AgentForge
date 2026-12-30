@@ -21,6 +21,7 @@ supported yet.
    back to the browser and never reach a model, and they are removed from error messages.
    When you edit a server, a bare `NAME` keeps its saved value and deleting a line removes it.
 4. Press **Discover tools**. AgentForge starts the server, lists its tools and stops it again.
+   Later the list folds away behind a line such as "3 tools: 1 on Auto, 2 off".
 
 ## Choose what agents may use
 

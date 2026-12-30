@@ -113,6 +113,19 @@ def make_repository(workspace: Path) -> None:
     git(workspace, "commit", "-q", "-m", "first")
 
 
+@pytest.mark.parametrize("step", ["draft", "prototype"])
+def test_a_folder_without_git_is_refused_before_the_model_is_asked(
+    api: TestClient, model: Model, step: str
+) -> None:
+    model.replies = [{"questions": []}, "unused"]
+    spec = create_spec(api)
+
+    refused = api.post(f"/api/v1/specs/{spec['id']}/{step}")
+
+    assert refused.json()["error"]["code"] == "not_a_repository"
+    assert model.replies == ["unused"]
+
+
 def test_a_prototype_is_built_apart_and_discarded_with_the_feedback_kept(
     api: TestClient, model: Model, settings: Settings
 ) -> None:

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { takeDraft } from "../lib/draft";
 import { parseIssueRef } from "../lib/issues";
+import { forget } from "../lib/persist";
 import { IssuesView } from "./IssuesView";
 
 const json = (body: unknown) =>
@@ -22,7 +23,11 @@ const ISSUE = {
   updated_at: "2026-12-01T00:00:00Z",
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  // The page remembers its repository and filters.
+  ["issues.repo", "issues.state", "issues.filters"].forEach(forget);
+});
 
 describe("issues", () => {
   it("reads an address or a short reference", () => {
@@ -51,5 +56,43 @@ describe("issues", () => {
     await userEvent.click(screen.getByRole("button", { name: /Work on this issue/ }));
 
     expect(takeDraft()?.issues).toEqual([{ repo: "octo/app", number: 3 }]);
+  });
+
+  it("never shows the issues of the repository you left", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/github/repos")) {
+        const repos = ["octo/app", "octo/docs"].map((repo) => ({ repo, settings: {} }));
+        return json({ defaults: {}, repos });
+      }
+      if (decodeURIComponent(url).includes("octo/docs")) throw new TypeError("Down");
+      return json({ issues: [ISSUE], page: 1, has_more: false });
+    });
+    render(<IssuesView />);
+    await screen.findByRole("button", { name: /Delete button/ });
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Repository" }));
+    await userEvent.click(await screen.findByRole("option", { name: "octo/docs" }));
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Delete button/ })).toBeNull();
+  });
+
+  it("clears the filters from an empty result", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/github/repos")) {
+        return json({ defaults: {}, repos: [{ repo: "octo/app", settings: {} }] });
+      }
+      return json({ issues: url.includes("zzz") ? [] : [ISSUE], page: 1, has_more: false });
+    });
+    render(<IssuesView />);
+
+    await userEvent.type(await screen.findByLabelText("Search"), "zzz{Enter}");
+    await screen.findByText("No issues match");
+    await userEvent.click(screen.getAllByRole("button", { name: "Clear filters" }).at(-1)!);
+
+    expect(await screen.findByRole("button", { name: /Delete button/ })).toBeTruthy();
+    expect(screen.getByLabelText("Search")).toHaveValue("");
   });
 });

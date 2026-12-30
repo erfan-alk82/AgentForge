@@ -43,7 +43,7 @@ export function ContinueBox({ run, onStarted }: Props) {
   return (
     <form className="continue" onSubmit={submit} noValidate>
       <label className="field__label" htmlFor={`${id}-next`}>
-        <CornerDownRight size={14} aria-hidden /> Continue this task
+        <CornerDownRight size={14} aria-hidden /> Follow up on this task
       </label>
       <div className="continue__row">
         <textarea
@@ -62,7 +62,7 @@ export function ContinueBox({ run, onStarted }: Props) {
           aria-describedby={`${id}-hint`}
         />
         <button type="submit" className="btn btn--primary" disabled={isStarting}>
-          {isStarting ? "Starting…" : "Continue"}
+          {isStarting ? "Starting…" : "Start follow-up"}
         </button>
       </div>
       <span className="field__hint" id={`${id}-hint`}>

@@ -1,0 +1,460 @@
+/* Integrations: the account, the list of repositories, and one repository's page. */
+
+.integration__head {
+  flex-wrap: wrap;
+}
+
+.integration__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+@container main (max-width: 599px) {
+  /* One button fits beside the title; several share the line below it. */
+  .integration__actions:not(:has(> .btn:only-child)) {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .integration__actions > .btn:not(:only-child) {
+    flex: 1 1 auto;
+  }
+
+  .mcp__actions .switch-field {
+    width: 100%;
+  }
+}
+
+.disclosure > summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.disclosure > summary:hover {
+  color: var(--text);
+}
+
+.disclosure[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+/* Tool names can be long and unbroken; the choices go below them instead of off the page. */
+.mcp .perm,
+.mcp .perm__label {
+  min-width: 0;
+}
+
+.mcp .perm {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mcp .perm__label {
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+}
+
+.mcp .perm__label > span {
+  min-width: 0;
+}
+
+.mcp .perm__modes {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.token-expiry[data-soon="true"] {
+  color: var(--gate);
+  font-weight: 600;
+}
+
+/* ---- Connecting: two steps, numbered because the order matters -------------- */
+
+.token-steps ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.token-steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  justify-items: start;
+  padding-left: calc(28px + var(--space-3));
+  counter-increment: step;
+}
+
+.token-steps li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  content: counter(step);
+}
+
+.token-steps__title {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.token-steps p {
+  margin: 0;
+}
+
+.token-steps .field {
+  width: 100%;
+  max-width: 520px;
+}
+
+.token-rights {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.token-rights > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.token-rights dt {
+  font-weight: 600;
+}
+
+.token-rights dd {
+  margin: 0;
+}
+
+.token-rights__use {
+  color: var(--text-3);
+}
+
+/* ---- Repositories ------------------------------------------------------------ */
+
+.repo-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.repo-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.repo-row + .repo-row {
+  border-top: 1px solid var(--border);
+}
+
+.repo-row:hover {
+  background: var(--surface-2);
+}
+
+.repo-row:first-child {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.repo-row:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.repo-row:only-child {
+  border-radius: var(--radius);
+}
+
+.repo-row__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.repo-row__name {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The whole row opens the page; the link itself stays the one thing to tab to. */
+.repo-row__name::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.repo-row__name:focus-visible {
+  outline: none;
+}
+
+.repo-row__name:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.repo-row:hover .repo-row__name {
+  text-decoration: underline;
+}
+
+.repo-row__facts,
+.repo-row__why {
+  overflow-wrap: anywhere;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.repo-row__why {
+  color: var(--text-2);
+}
+
+.repo-row__go {
+  color: var(--text-3);
+}
+
+@container main (max-width: 599px) {
+  .repo-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .repo-row .badge {
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+/* ---- Choosing a repository ---------------------------------------------------- */
+
+.repo-options {
+  display: grid;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+}
+
+.repo-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.repo-option:hover {
+  background: var(--surface-2);
+}
+
+.repo-option__tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.drawer-error {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* ---- One repository ------------------------------------------------------------ */
+
+.btn.repo-back {
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-3));
+}
+
+.repo-title {
+  overflow-wrap: anywhere;
+}
+
+.repo-title__facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.page--integrations > form.panel {
+  margin-top: var(--section-gap);
+}
+
+.page--integrations > .panel p {
+  margin-block: 0;
+}
+
+.rights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.right {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.right svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ok);
+}
+
+.right[data-has="false"] svg {
+  color: var(--danger);
+}
+
+.right__without {
+  color: var(--text-2);
+}
+
+.repo-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.repo-settings__head {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-5);
+}
+
+.repo-settings__head .panel__title,
+.repo-disconnect .panel__title {
+  margin: 0;
+}
+
+.repo-group {
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--border);
+}
+
+.repo-group .panel__title {
+  font-size: var(--text-md);
+}
+
+.repo-settings > .repo-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.repo-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.repo-settings__path {
+  overflow-wrap: anywhere;
+}
+
+/* With changes it stays in view, because the fields are longer than the screen. */
+.repo-settings__save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 calc(-1 * var(--panel-pad, var(--space-5))) calc(-1 * var(--panel-pad, var(--space-5)));
+  padding: var(--space-3) var(--panel-pad, var(--space-5));
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface);
+}
+
+.repo-settings__save[data-dirty="true"] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+/* A message must not cover the buttons that are pinned below it. */
+body:has(.repo-settings__save[data-dirty="true"]) .toasts {
+  bottom: calc(var(--space-7) + var(--space-6));
+}
+
+@media (max-width: 860px) {
+  body:has(.repo-settings__save[data-dirty="true"]) .toasts {
+    bottom: 120px;
+  }
+}
+
+.repo-settings__state:focus {
+  outline: none;
+}
+
+.repo-settings__state {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.repo-settings__save[data-dirty="true"] .repo-settings__state {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.repo-settings__save .field__error {
+  flex: 1 1 100%;
+  order: -1;
+}
+
+.repo-settings__save .form-actions {
+  margin: 0 0 0 auto;
+}
+
+.repo-disconnect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
