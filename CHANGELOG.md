@@ -21,6 +21,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Emptying a number in the pause or label settings no longer saves 0.
 - A long issue title no longer makes a task page wider than a phone.
 - A finished task no longer offers to open a second pull request while its state is unknown, and says when it can't be loaded.
+- Closing a side panel gives keyboard focus back to the button that opened it.
 - Adding an issue twice, or a sixth one, is explained instead of ignored.
 
 ## [1.1.0] - 2026-12-29
