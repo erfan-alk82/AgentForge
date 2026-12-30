@@ -14,6 +14,7 @@ import "./theme.css";
 import "./system.css";
 import "./layout.css";
 import "./controls.css";
+import "./specs.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");

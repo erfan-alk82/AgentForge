@@ -9,6 +9,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Added
 - A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
 
+### Changed
+
+- **Specs** shows each spec as a readable document with its four steps and the next thing to do on top. The project's tasks have their own tab, as a board that can show one spec.
+
+### Fixed
+
+- Specs: a workspace without git is explained before the questions instead of failing after them.
+- Specs: approving a spec whose file was changed elsewhere now shows the changed text.
+- Specs: unsent answers, notes and edits are kept when you leave the page.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

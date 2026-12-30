@@ -1189,6 +1189,10 @@ export interface SpecQuestionRound {
 export interface Spec {
   id: string;
   title: string;
+  request: string;
+  updated_at: string;
+  /** What the owner said about prototypes and earlier versions. */
+  feedback: string[];
   status: string;
   rounds: SpecQuestionRound[];
   content: string;
@@ -1200,6 +1204,7 @@ export interface Spec {
 
 export interface ProjectTask {
   id: string;
+  spec_id: string;
   title: string;
   detail: string;
   status: "todo" | "in_progress" | "done";
