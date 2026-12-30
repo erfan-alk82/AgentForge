@@ -19,6 +19,7 @@ import { CopyButton } from "./ui/CopyButton";
 import { Select } from "./ui/Select";
 import { withAcknowledgement } from "../lib/acknowledge";
 import { confirmAction } from "../lib/confirm";
+import { modelLabel } from "../lib/format";
 import { toast } from "../lib/toast";
 import type {
   Agent,
@@ -97,6 +98,7 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
         }),
       );
       if (saved === null) return;
+      toast(`${preview.package.name} ${preview.package.version} installed`);
       setPreview(null);
       setSource("");
       await installed.reload();
@@ -282,7 +284,9 @@ function PackageReview({
           <summary>
             {agent.name} · {agent.role}
           </summary>
-          <p className="field__hint">Tools this agent can use:</p>
+          <p className="field__hint">
+            {agent.tools.length > 0 ? "Tools this agent can use:" : "This agent uses no tools."}
+          </p>
           <ul className="package-tools">
             {agent.tools.map((tool) => (
               <li key={tool.name}>
@@ -316,7 +320,8 @@ function PackageReview({
       )}
       {choices}
       {unanswered > 0 && (
-        <p className="field__hint">Choose what happens to your changes before installing.</p>
+        <p className="field__hint">{unanswered === 1 ? "One item you changed needs" : `${unanswered} items you changed need`} an
+          answer above before you can install.</p>
       )}
       <div className="package-review__actions">
         <button
@@ -353,15 +358,19 @@ function InstalledPackage({
   const [results, setResults] = useState<PackageEvalResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const target = chosen || providers[0]?.id;
+  const [isLooking, setLooking] = useState(false);
   const [update, setUpdate] = useState<{ version: string; source: string } | "none" | null>(null);
 
   const look = async () => {
     setError(null);
+    setLooking(true);
     try {
       const found = await api.checkPackageUpdate(info.name);
       setUpdate(found.available ? found : "none");
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setLooking(false);
     }
   };
   const tests = info.agents.reduce((sum, agent) => sum + agent.evals, 0);
@@ -397,7 +406,7 @@ function InstalledPackage({
             <Select
               aria-label={`Model to test ${info.name} with`}
               value={target ?? ""}
-              options={providers.map((p) => ({ value: p.id, label: p.name }))}
+              options={providers.map((p) => ({ value: p.id, label: modelLabel(p.name, p.model) }))}
               onChange={setChosen}
             />
             <button type="button" className="btn" disabled={isRunning} onClick={() => void evaluate()}>
@@ -407,8 +416,8 @@ function InstalledPackage({
           </>
         )}
         {info.has_source && (
-          <button type="button" className="btn" onClick={() => void look()}>
-            Check for update
+          <button type="button" className="btn" disabled={isLooking} onClick={() => void look()}>
+            {isLooking ? "Checking…" : "Check for update"}
           </button>
         )}
         {info.has_previous && (

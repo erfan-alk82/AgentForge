@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Menu, ShieldAlert } from "lucide-react";
+import { Menu, Pause, ShieldAlert } from "lucide-react";
 import type { Run } from "../api/types";
 import { routeHref, type Route } from "../hooks/useHashRoute";
 import { firstLine } from "../lib/format";
@@ -15,11 +15,22 @@ type Props = {
   onOpenNav: () => void;
 };
 
+/** Goes after the number of tasks that wait for a person. */
+function needsText(waiting: number, paused: number): string {
+  const isOne = waiting + paused === 1;
+  if (paused === 0) return isOne ? "task needs approval" : "tasks need approval";
+  if (waiting === 0) return isOne ? "task is paused" : "tasks are paused";
+  return "tasks wait for you";
+}
+
 /** App header: where you are on the left, search in reach, status and theme on the right. */
 export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
   const current = route.name === "run" ? runs.find((r) => r.id === route.runId) : undefined;
   const running = runs.filter((r) => r.status === "running").length;
-  const waiting = runs.filter((r) => r.status === "awaiting_approval");
+  // The same tasks as the count beside Approvals in the sidebar.
+  const waiting = runs.filter((r) => r.status === "awaiting_approval").length;
+  const paused = runs.filter((r) => r.paused).length;
+  const needsYou = waiting + paused;
   const section = pageLabel(route.name);
   const group = groupLabel(route.name);
   const place = current ? firstLine(current.task) : section;
@@ -69,14 +80,11 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
       </nav>
       <QuickSwitcher runs={runs} />
       <div className="topbar__status" aria-live="polite">
-        {waiting.length > 0 && (
+        {needsYou > 0 && (
           <a className="status-pill status-pill--gate" href={routeHref.approvals}>
-            <ShieldAlert size={14} aria-hidden />
+            {waiting > 0 ? <ShieldAlert size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
             <span>
-              {waiting.length}{" "}
-              <span className="status-pill__text">
-                {waiting.length === 1 ? "task needs approval" : "tasks need approval"}
-              </span>
+              {needsYou} <span className="status-pill__text">{needsText(waiting, paused)}</span>
             </span>
           </a>
         )}

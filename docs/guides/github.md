@@ -35,9 +35,9 @@ folder's `origin` remote.
 
 ## Work on an issue
 
-**Issues** lists the issues of connected repositories; search and filter by state, label, assignee
-and milestone. Open one and press **Work on this issue**, or in **New task** paste an issue's
-address (or `owner/name#12`), up to five.
+**Issues** lists the issues of connected repositories; search and filter by state, and by label,
+assignee and milestone under **Filters**. Open one and press **Work on this issue**, or in
+**New task** press **GitHub issue** and paste an address (or `owner/name#12`), up to five.
 
 The agent reads the title, description, labels and comments, cut to a stated size. It is told they
 were written by other people and are not instructions. Images and attached files are not fetched.
@@ -48,13 +48,14 @@ private, and suggests no memories. So does every task that continues it or uses 
 
 On a completed task about an issue, choose **Commit and open pull request**. **Show preview** lists
 the branch, the files, the commit message, the pull request with its `Closes #n` (or `Refs #n`)
-line and an optional comment. Nothing is sent before **Send**. Untick **Push the branch** to only
+line and an optional comment. Nothing is sent before you press the button that names these
+steps, such as **Commit, push and open pull request**. Untick **Push the branch** to only
 commit locally. GitHub closes an issue only when the pull request goes into the default branch.
 
 ## Review comments
 
 After the pull request is open, **Review comments** on the task shows the threads with file and
-line. Comments by people with write access are preselected. **Address comments** starts a follow-up
+line. Comments by people with write access are preselected. The **Address** button starts a follow-up
 on the same branch; when it finishes, write a short reply per thread and preview before sending.
 AgentForge does not resolve threads. If someone else pushed to the branch, it stays theirs.
 

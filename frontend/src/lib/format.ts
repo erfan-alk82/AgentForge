@@ -1,4 +1,4 @@
-import type { RunStatus } from "../api/types";
+import type { Run, RunStatus } from "../api/types";
 
 export const STATUS_LABEL: Record<RunStatus, string> = {
   running: "Running",
@@ -7,6 +7,13 @@ export const STATUS_LABEL: Record<RunStatus, string> = {
   failed: "Failed",
   cancelled: "Cancelled",
 };
+
+/** A paused task keeps the status "failed" in the API, but it waits for you: say that instead. */
+export function runState(run: Pick<Run, "status" | "paused">): { tone: string; label: string } {
+  return run.paused
+    ? { tone: "paused", label: "Paused" }
+    : { tone: run.status, label: STATUS_LABEL[run.status] };
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

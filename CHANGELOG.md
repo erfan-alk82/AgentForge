@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Issues, finishing a task, review comments, continuing a task, paused tasks, issues in a new task, agent tests and packages have clearer screens on desktop and phones: every load can be tried again, errors sit at their field, and buttons say what they do.
+- Paused tasks show as **Paused**, not **Failed**, and can be continued from Approvals.
+
+### Fixed
+
+- Issues no longer shows the issues of the repository you just left, or a blank page while loading.
+- Emptying a number in the pause or label settings no longer saves 0.
+- A long issue title no longer makes a task page wider than a phone.
+- A finished task no longer offers to open a second pull request while its state is unknown, and says when it can't be loaded.
+- Adding an issue twice, or a sixth one, is explained instead of ignored.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

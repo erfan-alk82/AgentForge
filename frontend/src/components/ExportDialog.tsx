@@ -4,7 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { PackageExport, PackageExportInput } from "../api/types";
 import { toast } from "../lib/toast";
 import { Drawer } from "./Drawer";
-import { LoadingState } from "./States";
+import { LoadError, LoadingState } from "./States";
 
 export type ExportChoice = {
   /** Shown in the title and used for the suggested package name. */
@@ -44,32 +44,38 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
     changelog: "",
   });
   const [contents, setContents] = useState<PackageExport | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [wasTried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
   const ids = { agent_ids: choice.agentIds ?? [], workflow_ids: choice.workflowIds ?? [] };
 
+  const read = async () => {
+    setLoadError(null);
+    try {
+      setContents(await api.exportPackage({ name: slug(choice.title), ...ids }));
+    } catch (err) {
+      setLoadError(errorMessage(err));
+    }
+  };
   useEffect(() => {
-    let isCurrent = true;
-    api
-      .exportPackage({ name: slug(choice.title), ...ids })
-      .then((result) => isCurrent && setContents(result))
-      .catch((err) => isCurrent && setError(errorMessage(err)));
-    return () => {
-      isCurrent = false;
-    };
+    void read();
     // The choice is fixed for the life of this form (see its key).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const problem = !PACKAGE_NAME.test(form.name)
-    ? "The name takes lowercase letters, digits, - and _."
-    : !VERSION.test(form.version)
-      ? "Write the version like 1.0.0."
-      : null;
+  const problems: Partial<Record<keyof typeof form, string>> = {
+    ...(PACKAGE_NAME.test(form.name)
+      ? {}
+      : { name: "Use lowercase letters, digits, - and _, for example code-review." }),
+    ...(VERSION.test(form.version) ? {} : { version: "Write the version like 1.0.0." }),
+  };
 
   const build = async (deliver: (input: PackageExport) => Promise<void> | void) => {
-    if (problem) {
-      setError(problem);
+    setTried(true);
+    const [first] = Object.keys(problems);
+    if (first) {
+      document.getElementById(`${id}-${first}`)?.focus();
       return;
     }
     setBusy(true);
@@ -94,6 +100,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
       link.download = `${form.name}.agentpkg.json`;
       link.click();
       URL.revokeObjectURL(url);
+      toast("Package downloaded");
       onClose();
     });
 
@@ -104,7 +111,10 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
     });
 
   const field = (key: keyof typeof form, label: string, multiline = false) => {
+    const problem = wasTried ? problems[key] : undefined;
     const shared = {
+      "aria-invalid": Boolean(problem),
+      "aria-describedby": problem ? `${id}-${key}-error` : undefined,
       id: `${id}-${key}`,
       value: form[key],
       onChange: (event: { target: { value: string } }) =>
@@ -116,9 +126,14 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
           {label}
         </label>
         {multiline ? (
-          <textarea className="input" rows={3} {...shared} />
+          <textarea className="textarea textarea--short" rows={3} {...shared} />
         ) : (
           <input className="input" {...shared} />
+        )}
+        {problem && (
+          <span className="field__error" id={`${id}-${key}-error`} role="alert">
+            {problem}
+          </span>
         )}
       </div>
     );
@@ -151,19 +166,8 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
       }
     >
       <div className="stack">
-        {error && (
-          <div className="notice notice--error" role="alert">
-            {error}
-          </div>
-        )}
-        {field("name", "Package name")}
-        {field("version", "Version")}
-        {field("description", "Description", true)}
-        {field("author", "Author")}
-        {field("license", "Licence")}
-        {field("changelog", "What changed in this version", true)}
-
-        {!contents && !error && <LoadingState label="Reading what is inside…" rows={2} />}
+        {loadError && <LoadError message={loadError} onRetry={read} />}
+        {!contents && !loadError && <LoadingState label="Reading what is inside…" rows={2} />}
         {contents && (
           <section aria-label="Inside the package">
             {lists.map(
@@ -181,7 +185,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
           </section>
         )}
         {contents && contents.warnings.length > 0 && (
-          <div className="notice notice--info" role="alert">
+          <div className="notice notice--info" role="status">
             <p>Check before you share:</p>
             <ul>
               {contents.warnings.map((warning) => (
@@ -190,6 +194,17 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+        {field("name", "Package name")}
+        {field("version", "Version")}
+        {field("description", "Description (optional)", true)}
+        {field("author", "Author (optional)")}
+        {field("license", "License (optional)")}
+        {field("changelog", "What changed in this version (optional)", true)}
+        {error && (
+          <div className="notice notice--error" role="alert">
+            {error}
           </div>
         )}
       </div>

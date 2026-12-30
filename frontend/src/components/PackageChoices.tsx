@@ -6,6 +6,7 @@ import type {
   PackagePreview,
   Provider,
 } from "../api/types";
+import { modelLabel } from "../lib/format";
 import { Select } from "./ui/Select";
 
 const CHOICES: { value: PackageChoice; label: string }[] = [
@@ -13,6 +14,8 @@ const CHOICES: { value: PackageChoice; label: string }[] = [
   { value: "theirs", label: "Take the package’s" },
   { value: "both", label: "Keep both" },
 ];
+
+const MIXED = "mixed";
 
 /** What to take from a package, what to do with your edits, and which models to use. */
 export function usePackageChoices() {
@@ -93,8 +96,10 @@ export function PackageChoices({
     (kind === "agent" ? installed?.agents : installed?.workflows)?.find((c) => c.key === key);
   const modelOptions = [
     { value: "", label: "Keep or use the default" },
-    ...providers.map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` })),
+    ...providers.map((p) => ({ value: p.id, label: modelLabel(p.name, p.model) })),
   ];
+  const picked = new Set(agents.map((a) => state.models[a.key] ?? ""));
+  const isMixed = picked.size > 1;
   const setAll = (value: string) =>
     state.setModels(Object.fromEntries(agents.map((a) => [a.key, value])));
 
@@ -106,10 +111,15 @@ export function PackageChoices({
       {providers.length > 0 && agents.length > 1 && (
         <div className="field">
           <span className="field__hint">Model for all agents</span>
-          <Select aria-label="Model for all agents" value="" options={modelOptions} onChange={setAll} />
+          <Select
+            aria-label="Model for all agents"
+            value={isMixed ? MIXED : ([...picked][0] ?? "")}
+            options={isMixed ? [{ value: MIXED, label: "Different models" }, ...modelOptions] : modelOptions}
+            onChange={(value) => value !== MIXED && setAll(value)}
+          />
         </div>
       )}
-      <ul className="package-results">
+      <ul className="package-choices">
         {items.map(({ kind, key, name }) => {
           const ref = `${kind}:${key}`;
           const change = changeOf(kind, key);
