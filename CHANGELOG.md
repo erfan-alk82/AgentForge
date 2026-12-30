@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
 ### Added
 - A package can name the MCP servers it needs; the import lists what is missing, and a changed skill has its own line (#197).
 - Per repository: default agent, workflow and model tier, test and lint commands, following its pull request template, and a page of its own (#202).
