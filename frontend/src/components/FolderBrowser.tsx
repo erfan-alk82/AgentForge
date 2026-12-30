@@ -71,6 +71,17 @@ export function FolderBrowser({ isOpen, onClose, onPick }: Props) {
     }
   };
 
+  const native = "agentForgeNative" in window;
+  useEffect(() => {
+    if (!native || !isOpen || isSaving) return;
+    const selected = (event: Event) => {
+      const path = (event as CustomEvent<unknown>).detail;
+      if (typeof path === "string" && path) void pick(path, false);
+    };
+    window.addEventListener("desktop-folder", selected);
+    return () => window.removeEventListener("desktop-folder", selected);
+  });
+
   const createFolder = (event: FormEvent) => {
     event.preventDefault();
     // React events bubble through portals: keep this submit away from enclosing forms.
@@ -159,6 +170,12 @@ export function FolderBrowser({ isOpen, onClose, onPick }: Props) {
       </form>
 
       <footer className="dialog__foot">
+        {native && (
+          <button type="button" className="btn" disabled={isSaving}
+            onClick={() => window.location.assign("/desktop/pick")}>
+            Browse on computer
+          </button>
+        )}
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Cancel
         </button>

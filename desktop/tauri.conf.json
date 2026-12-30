@@ -1,0 +1,31 @@
+{
+  "productName": "AgentForge",
+  "version": "1.2.0",
+  "identifier": "com.agentforge.desktop",
+  "plugins": {
+    "updater": { "pubkey": "", "requireSignedVersion": true }
+  },
+  "build": {
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'"
+    }
+  },
+  "bundle": {
+    "resources": { "payload/": "payload/", "server.py": "server.py", "../frontend/dist/": "ui/" },
+    "active": true,
+    "targets": [
+      "nsis",
+      "appimage",
+      "dmg"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ]
+  }
+}

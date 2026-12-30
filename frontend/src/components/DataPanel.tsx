@@ -107,6 +107,11 @@ function TransferSection() {
           >
             <Download size={14} aria-hidden /> {busy === "export" ? "Exporting…" : "Export"}
           </button>
+          {"agentForgeNative" in window && (
+            <button type="button" className="btn" onClick={() => window.location.assign("/desktop/export")}>
+              Save full database backup
+            </button>
+          )}
         </div>
         <label className="check">
           <input
