@@ -6,6 +6,12 @@ mod tray;
 mod updates;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
+static STOPPING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn smoke() -> bool {
+    std::env::args_os().any(|arg| arg == "--desktop-smoke")
+}
+
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -26,13 +32,42 @@ fn main() {
             let url = backend::start(app.handle())?;
             let origin = url.origin();
             let handle = app.handle().clone();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url));
+            if smoke() {
+                builder = builder.visible(false).initialization_script(
+                    r#"
+                    window.addEventListener('load', async () => {
+                      const r = await fetch('/api/v1/monitoring/summary');
+                      if (r.ok && typeof (await r.json()).active_runs === 'number'
+                          && document.querySelector('#root > *')) location.assign('/desktop/ready');
+                    });
+                "#,
+                );
+                let timeout = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                    timeout.exit(2);
+                });
+            }
+            let window = builder
                 .initialization_script("window.agentForgeNative = true")
                 .on_navigation(move |next| {
-                    if next.origin() != origin { return false; }
+                    if next.origin() != origin {
+                        return false;
+                    }
                     match next.path() {
-                        "/desktop/pick" => { native::pick(&handle); false }
-                        "/desktop/export" => { native::export(&handle); false }
+                        "/desktop/ready" if smoke() => {
+                            handle.exit(0);
+                            false
+                        }
+                        "/desktop/pick" => {
+                            native::pick(&handle);
+                            false
+                        }
+                        "/desktop/export" => {
+                            native::export(&handle);
+                            false
+                        }
                         _ => true,
                     }
                 })
@@ -47,13 +82,16 @@ fn main() {
                     let _ = target.hide();
                 }
             });
-            updates::check(app.handle());
+            if !smoke() {
+                updates::check(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("AgentForge Desktop failed to start")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
                 if let Some(server) = app.try_state::<backend::Backend>() {
                     server.stop();
                 }
