@@ -1,0 +1,35 @@
+/* Follow the existing color-scheme switch, including the system preference. */
+:root[data-web] {
+  --bg: light-dark(#f8fafc, #1b2428);
+  --surface: light-dark(#ffffff, #2e3b41);
+  --surface-2: light-dark(#ecf0f0, #263238);
+  --surface-3: light-dark(#dce5e4, #394a50);
+  --border: light-dark(#d6e0df, #43545a);
+  --border-strong: light-dark(#748783, #839599);
+  --text: light-dark(#263238, #f8fafc);
+  --text-2: light-dark(#485d65, #c6d1d4);
+  --text-3: light-dark(#546771, #b1bfc3);
+  --accent: light-dark(#527d78, #d2bfa1);
+  --accent-hover: light-dark(#385f5b, #e4d4bc);
+  --accent-ink: light-dark(#ffffff, #263238);
+  --accent-soft: light-dark(#e1edeb, #49443a);
+  --focus: var(--accent-hover);
+  --rail: var(--surface-2);
+  --rail-2: var(--surface);
+  --rail-border: var(--border);
+  --rail-text: var(--text);
+  --rail-text-2: var(--text-2);
+  --rail-text-3: var(--text-3);
+  --rail-accent: var(--accent);
+  --rail-accent-hover: var(--accent-hover);
+  --rail-accent-ink: var(--accent-ink);
+}
+
+:root[data-web] .sidebar {
+  color-scheme: inherit;
+}
+
+:root[data-web] .nav-item[aria-current="page"] {
+  color: var(--accent);
+}
+
