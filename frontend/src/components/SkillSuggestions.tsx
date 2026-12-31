@@ -51,7 +51,7 @@ export function SkillSuggestions({ workspaceId }: { workspaceId: string }) {
         {list.map((s) => (
           <li key={`${s.source}/${s.name}`} className="provider-row">
             <div>
-              <div className="provider-row__name">{s.name}</div>
+              <div dir="auto" className="provider-row__name">{s.name}</div>
               <div className="provider-row__meta">
                 <span>Because {s.reason}</span>
                 <span>From {s.source}</span>

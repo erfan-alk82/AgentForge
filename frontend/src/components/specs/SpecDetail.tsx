@@ -109,7 +109,7 @@ export function SpecDetail({
         </p>
       )}
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}
@@ -122,17 +122,17 @@ export function SpecDetail({
         <ArrowLeft size={16} aria-hidden /> All specs
       </button>
       <header className="spec__head">
-        <h2 className="panel__title spec__title" id="spec-title" tabIndex={-1}>
+        <h2 dir="auto" className="panel__title spec__title" id="spec-title" tabIndex={-1}>
           {spec.title}
         </h2>
-        <span className="badge" data-status={status.tone}>
+        <span dir="auto" className="badge" data-status={status.tone}>
           {status.label}
         </span>
       </header>
       <SpecSteps current={status.step} />
 
       <section className="spec-next" aria-labelledby="spec-next-title">
-        <h3 className="spec-next__title" id="spec-next-title" ref={nextRef} tabIndex={-1}>
+        <h3 dir="auto" className="spec-next__title" id="spec-next-title" ref={nextRef} tabIndex={-1}>
           {nextStep(spec, tasks)}
         </h3>
         {open && (

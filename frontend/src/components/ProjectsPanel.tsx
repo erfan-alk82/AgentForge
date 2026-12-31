@@ -115,7 +115,7 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
           </form>
         )}
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}
@@ -163,7 +163,7 @@ function Members({ project }: { project: Project }) {
         <ul className="member-list">
           {members.data.map((member) => (
             <li key={member.user_id} className="member-list__row">
-              <span className="member-list__name">{member.name}</span>
+              <span dir="auto" className="member-list__name">{member.name}</span>
               <span className="tag">{member.role}</span>
               {isOwner && (
                 <button
@@ -210,7 +210,7 @@ function Members({ project }: { project: Project }) {
         </form>
       )}
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}

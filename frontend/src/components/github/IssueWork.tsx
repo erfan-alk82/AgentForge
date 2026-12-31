@@ -8,7 +8,7 @@ export function IssueWork({ work }: { work: Work }) {
   const count = work.tasks.length + work.runs.length + work.specs.length;
   return (
     <section aria-label="In AgentForge">
-      <p className="field__hint">{work.reason}</p>
+      <p dir="auto" className="field__hint">{work.reason}</p>
       {count > 0 && (
         <ul className="tool-list">
           {work.specs.map((spec) => (
@@ -31,7 +31,7 @@ export function IssueWork({ work }: { work: Work }) {
             ))}
           {work.runs.map((run) => (
             <li key={run.id}>
-              <a href={routeHref.run(run.id)}>{run.task}</a> · {run.status}
+              <a dir="auto" href={routeHref.run(run.id)}>{run.task}</a> · {run.status}
               {run.status === "completed" && <PullStatus runId={run.id} />}
             </li>
           ))}

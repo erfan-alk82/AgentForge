@@ -25,10 +25,10 @@ export function PlanPanel({ plan }: { plan: PlanView }) {
       </header>
       {plan.activeAgent && (
         <p className="plan__active" role="status">
-          <span className="agent-badge" data-agent={plan.activeAgent.role}>
+          <span dir="auto" className="agent-badge" data-agent={plan.activeAgent.role}>
             {ROLE_LABEL[plan.activeAgent.role]}
           </span>{" "}
-          <span>{plan.activeAgent.title}</span>
+          <span dir="auto">{plan.activeAgent.title}</span>
         </p>
       )}
       {plan.isFallback && (
@@ -46,9 +46,9 @@ export function PlanPanel({ plan }: { plan: PlanView }) {
                   <span className="visually-hidden">, {STATUS_LABEL[step.status]}</span>
                 </span>
                 {step.detail && step.status !== "done" && (
-                  <span className="plan__detail">{step.detail}</span>
+                  <span dir="auto" className="plan__detail">{step.detail}</span>
                 )}
-                {step.summary && <span className="plan__detail">{step.summary}</span>}
+                {step.summary && <span dir="auto" className="plan__detail">{step.summary}</span>}
               </div>
             </li>
           );
@@ -66,7 +66,7 @@ export function PlanPanel({ plan }: { plan: PlanView }) {
               {lastReview.verdict === "approve" ? "Reviewer approved" : "Reviewer requested changes"}
             </strong>
             {plan.reviews.length > 1 && <span className="field__hint"> · round {plan.reviews.length}</span>}
-            {lastReview.summary && <p className="plan__detail">{lastReview.summary}</p>}
+            {lastReview.summary && <p dir="auto" className="plan__detail">{lastReview.summary}</p>}
           </div>
         </div>
       )}

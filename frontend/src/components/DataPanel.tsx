@@ -136,11 +136,11 @@ function TransferSection() {
           </FileButton>
         </div>
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}
-        <p className="field__hint" role="status">
+        <p dir="auto" className="field__hint" role="status">
           {busy === "import" ? "Importing…" : message}
         </p>
       </div>
@@ -233,7 +233,7 @@ function RetentionSection() {
       <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
         {RULES.map((rule) => (
           <label className="field" key={rule.key}>
-            <span className="field__label">{rule.label}</span>
+            <span dir="auto" className="field__label">{rule.label}</span>
             <input
               className="input"
               type="number"
@@ -247,11 +247,11 @@ function RetentionSection() {
                 setStatus("idle");
               }}
             />
-            <span className="field__hint">{rule.hint}</span>
+            <span dir="auto" className="field__hint">{rule.hint}</span>
           </label>
         ))}
         {(error ?? stored.error) && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error ?? stored.error}
           </p>
         )}

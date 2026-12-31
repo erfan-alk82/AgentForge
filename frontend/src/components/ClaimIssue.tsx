@@ -75,7 +75,7 @@ export function ClaimIssue({ repo, number }: { repo: string; number: number }) {
           />
         </div>
         {error && (
-          <div className="notice notice--error" role="alert">
+          <div dir="auto" className="notice notice--error" role="alert">
             {error}
           </div>
         )}

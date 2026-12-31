@@ -17,7 +17,7 @@ export function FinishPreview({ plan }: { plan: FinishPlan }) {
           <span className="mono">{plan.head}</span> into <span className="mono">{plan.base}</span>
         </span>
       </p>
-      {plan.note && <div className="notice">{plan.note}</div>}
+      {plan.note && <div dir="auto" className="notice">{plan.note}</div>}
       {plan.steps && plan.steps.length > 0 && (
         <Part title={count(plan.steps.length, "step commit")}>
           {plan.steps.map(([tree, message, files]) => (
@@ -52,8 +52,8 @@ export function FinishPreview({ plan }: { plan: FinishPlan }) {
       )}
       {plan.open_pull && (
         <Part title={plan.draft ? "Draft pull request" : "Pull request"}>
-          <p className="finish-preview__pull">{plan.title}</p>
-          <p className="github-text">{plan.body}</p>
+          <p dir="auto" className="finish-preview__pull">{plan.title}</p>
+          <p dir="auto" className="github-text">{plan.body}</p>
           {extras.map(([label, names]) => (
             <p key={label} className="field__hint">
               {label}: {names.join(", ")}
@@ -64,7 +64,7 @@ export function FinishPreview({ plan }: { plan: FinishPlan }) {
       {plan.replies?.length > 0 && (
         <Part title={count(plan.replies.length, "reply", "replies")}>
           {plan.replies.map(([thread, text]) => (
-            <p key={thread} className="github-text">
+            <p dir="auto" key={thread} className="github-text">
               {text}
             </p>
           ))}
@@ -72,7 +72,7 @@ export function FinishPreview({ plan }: { plan: FinishPlan }) {
       )}
       {plan.comment && (
         <Part title="Comment on the issue">
-          <p className="github-text">{plan.comment}</p>
+          <p dir="auto" className="github-text">{plan.comment}</p>
         </Part>
       )}
     </>
@@ -85,7 +85,7 @@ const count = (total: number, one: string, many = `${one}s`) =>
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="finish-preview__part">
-      <h4 className="field__label">{title}</h4>
+      <h4 dir="auto" className="field__label">{title}</h4>
       {children}
     </section>
   );

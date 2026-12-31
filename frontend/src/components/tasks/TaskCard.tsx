@@ -103,8 +103,8 @@ export function TaskCard({
 
   return (
     <li className="task-card">
-      <h4 className="task-card__title" data-task={task.id} tabIndex={-1}>{task.title}</h4>
-      {specTitle && <p className="task-card__meta">{specTitle}</p>}
+      <h4 dir="auto" className="task-card__title" data-task={task.id} tabIndex={-1}>{task.title}</h4>
+      {specTitle && <p dir="auto" className="task-card__meta">{specTitle}</p>}
       {waitsFor && <p className="task-card__waits">{waitsFor}</p>}
       {task.ci && <CiState ci={task.ci} />}
       {(task.detail || task.branch || (task.tier && task.tier !== "default")) && (
@@ -112,7 +112,7 @@ export function TaskCard({
           <summary>
             Details<span className="visually-hidden"> of {task.title}</span>
           </summary>
-          {task.detail && <p>{task.detail}</p>}
+          {task.detail && <p dir="auto">{task.detail}</p>}
           {task.tier && task.tier !== "default" && (
             <p>
               Model tier: {task.tier}
@@ -127,7 +127,7 @@ export function TaskCard({
         </details>
       )}
       {actions.failed?.id === task.id && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {actions.failed.message}
         </p>
       )}

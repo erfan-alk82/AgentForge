@@ -33,7 +33,7 @@ export function RepositoryPage({ repo }: { repo: string }) {
           <h1 className="page__title repo-title">{found?.repo ?? repo}</h1>
           {found && state && (
             <p className="repo-title__facts">
-              <span className="badge" data-status={state.tone}>
+              <span dir="auto" className="badge" data-status={state.tone}>
                 {state.label}
               </span>
               {found.rights && (found.rights.private ? "Private" : "Public")}
@@ -110,7 +110,7 @@ function Disconnect({ link }: { link: ConnectedRepo }) {
           Forgets the link and these settings. Nothing on GitHub or on disk is deleted.
         </p>
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}

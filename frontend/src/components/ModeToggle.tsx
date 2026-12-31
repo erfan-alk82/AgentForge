@@ -36,7 +36,7 @@ export function ModeToggle({ value, onChange }: Props) {
           </label>
         ))}
       </div>
-      <span className="field__hint" id={`${id}-hint`}>
+      <span dir="auto" className="field__hint" id={`${id}-hint`}>
         {current.hint}
       </span>
     </fieldset>

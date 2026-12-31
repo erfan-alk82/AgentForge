@@ -63,7 +63,7 @@ export function UpdateBranch({ runId }: { runId: string }) {
       {plan && !plan.merging && !plan.conflicts && (plan.behind > 0 || plan.unpushed > 0) &&
         button("Merge and push", () => void merge(plan), true)}
       {error && (
-        <span className="field__error" role="alert">
+        <span dir="auto" className="field__error" role="alert">
           {error}
         </span>
       )}

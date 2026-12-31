@@ -82,10 +82,10 @@ export function ConfirmHost() {
           <Icon size={20} />
         </span>
         <div>
-          <h2 className="confirm__title" id={`${id}-title`}>
+          <h2 dir="auto" className="confirm__title" id={`${id}-title`}>
             {pending.request.confirmLabel}
           </h2>
-          <p className="confirm__message" id={`${id}-message`}>
+          <p dir="auto" className="confirm__message" id={`${id}-message`}>
             {pending.request.message}
           </p>
           {pending.request.details}

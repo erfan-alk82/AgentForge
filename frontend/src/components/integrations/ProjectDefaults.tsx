@@ -59,7 +59,7 @@ export function ProjectDefaults({ settings, onClose, onDone }: Props) {
       footer={
         <>
           {error && (
-            <p className="field__error drawer-error" role="alert">
+            <p dir="auto" className="field__error drawer-error" role="alert">
               {error}
             </p>
           )}

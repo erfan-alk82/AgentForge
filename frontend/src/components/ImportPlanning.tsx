@@ -102,7 +102,7 @@ function ImportForm({ repo }: { repo: string }) {
         />
       </div>
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}

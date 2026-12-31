@@ -40,7 +40,7 @@ export function ToastHost() {
       {items.map((item) => (
         <div key={item.id} className="toast">
           <CheckCircle2 size={18} aria-hidden />
-          <span className="toast__message">{item.message}</span>
+          <span dir="auto" className="toast__message">{item.message}</span>
           <button
             type="button"
             className="icon-btn toast__close"

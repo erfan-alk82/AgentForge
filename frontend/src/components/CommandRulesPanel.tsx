@@ -126,7 +126,7 @@ export function CommandRulesForm({
           </ul>
         )}
         {removeError && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {removeError}
           </p>
         )}
@@ -185,7 +185,7 @@ export function CommandRulesForm({
             <span className="check__label">Only commands that look like they use the network</span>
           </label>
           {error && (
-            <p className="field__error" role="alert">
+            <p dir="auto" className="field__error" role="alert">
               {error}
             </p>
           )}

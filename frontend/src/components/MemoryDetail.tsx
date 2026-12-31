@@ -184,7 +184,7 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
       }
     >
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}
@@ -220,8 +220,8 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
                 return (
                   <li key={link.id}>
                     <span>
-                      {isSource ? "This" : <strong>{titleOf(other)}</strong>} {LINK_LABEL[link.kind]}{" "}
-                      {isSource ? <strong>{titleOf(other)}</strong> : "this"}
+                      {isSource ? "This" : <strong dir="auto">{titleOf(other)}</strong>} {LINK_LABEL[link.kind]}{" "}
+                      {isSource ? <strong dir="auto">{titleOf(other)}</strong> : "this"}
                     </span>
                     <button
                       type="button"
@@ -288,7 +288,7 @@ export function MemoryDetail({ itemId, workspace, items, onClose, onChanged }: P
             {detail.history.map((change) => (
               <li key={change.id}>
                 <span>
-                  <strong>{ACTION_LABEL[change.action] ?? change.action}</strong> by{" "}
+                  <strong dir="auto">{ACTION_LABEL[change.action] ?? change.action}</strong> by{" "}
                   {change.actor === "user" ? "you" : change.actor}
                   {describeChange(change.before, change.after)}
                 </span>

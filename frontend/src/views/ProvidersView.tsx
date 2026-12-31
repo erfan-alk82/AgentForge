@@ -186,12 +186,12 @@ function ProviderRow({ provider, fallback, health, onEdit, onDeleted, onShared }
             </span>
           )}
         </div>
-        {health?.message && <p className="field__hint">{health.message}</p>}
+        {health?.message && <p dir="auto" className="field__hint">{health.message}</p>}
         <div className="provider-row__meta">
           {modelLabel(provider.name, provider.model) !== provider.name && (
             <span className="mono">{provider.model}</span>
           )}
-          <span>{provider.base_url}</span>
+          <span dir="auto">{provider.base_url}</span>
           <span>
             <KeyRound size={12} aria-hidden />{" "}
             {provider.has_api_key ? `key ${provider.api_key_hint ?? "saved"}` : "no key"}

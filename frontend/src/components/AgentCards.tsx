@@ -41,7 +41,7 @@ export function AgentCards({ agents, workflowName, edges = [] }: Props) {
     <section className="agents-strip" aria-label="Agents on this task">
       {workflowName && (
         <p className="agents-strip__flow">
-          Workflow <strong>{workflowName}</strong>
+          Workflow <strong dir="auto">{workflowName}</strong>
           <span className="field__hint">
             {" "}
             · {agents.length} {agents.length === 1 ? "step" : "steps"}
@@ -95,13 +95,13 @@ function AgentCard({ agent, next }: { agent: AgentState; next: string[] }) {
           {label}
         </span>
       </div>
-      <span className="agent-card__name">{agent.name}</span>
+      <span dir="auto" className="agent-card__name">{agent.name}</span>
       {agent.job && <span className="agent-card__job">{agent.job}</span>}
       <span className="agent-card__model">
         <Bot size={12} aria-hidden />
-        <span>{modelLabel(agent.provider_name, agent.model)}</span>
+        <span dir="auto">{modelLabel(agent.provider_name, agent.model)}</span>
       </span>
-      {agent.currentTitle && <span className="agent-card__task">{agent.currentTitle}</span>}
+      {agent.currentTitle && <span dir="auto" className="agent-card__task">{agent.currentTitle}</span>}
       {agent.inputTokens + agent.outputTokens > 0 && (
         <span className="agent-card__tokens">
           {formatTokens(agent.inputTokens)} in · {formatTokens(agent.outputTokens)} out

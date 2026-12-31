@@ -111,11 +111,11 @@ function NavLink({ item, isCurrent, count }: { item: NavItem; isCurrent: boolean
       title={item.label}
       aria-current={isCurrent ? "page" : undefined}
     >
-      <Icon size={16} aria-hidden /> <span className="sidebar__label">{item.label}</span>
+      <Icon size={16} aria-hidden /> <span dir="auto" className="sidebar__label">{item.label}</span>
       {count > 0 && (
         <span className="nav-item__count">
           {count}
-          <span className="visually-hidden">
+          <span dir="auto" className="visually-hidden">
             {count === 1 ? " task waiting" : " tasks waiting"}
           </span>
         </span>
@@ -227,7 +227,7 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
                 aria-current={route.name === "run" && route.runId === run.id ? "page" : undefined}
               >
                 <span className="status-dot" data-status={runState(run).tone} aria-hidden />
-                <span className="run-link__task">{firstLine(run.task)}</span>
+                <span dir="auto" className="run-link__task">{firstLine(run.task)}</span>
                 <span className="run-link__meta">
                   <span className="visually-hidden">{runState(run).label}, </span>
                   {run.mode === "team" && (

@@ -107,7 +107,7 @@ export function PullRequestDrawer({ task, onClose, onPublished }: Props) {
     >
       {FIELDS.map(({ name, label, placeholder }) => (
         <label className="field" key={name}>
-          <span className="field__label">{label}</span>
+          <span dir="auto" className="field__label">{label}</span>
           <input
             className="input mono"
             value={target[name]}
@@ -120,14 +120,14 @@ export function PullRequestDrawer({ task, onClose, onPublished }: Props) {
         </label>
       ))}
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}
       {busy === "loading" && <LoadingState label="Writing the description…" />}
       {preview && busy !== "loading" && (
         <div>
-          <h3 className="section-title">{preview.title}</h3>
+          <h3 dir="auto" className="section-title">{preview.title}</h3>
           <pre className="code-block" tabIndex={0} aria-label="Pull request description">
             {preview.body}
           </pre>

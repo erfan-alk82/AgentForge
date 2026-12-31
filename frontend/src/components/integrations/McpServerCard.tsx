@@ -83,7 +83,7 @@ export function McpServerCard({ server, onEdit, onChanged }: Props) {
     <article className="mcp" aria-labelledby={`${id}-name`} aria-busy={isBusy}>
       <header className="mcp__head">
         <div className="mcp__titles">
-          <h3 className="mcp__name" id={`${id}-name`}>
+          <h3 dir="auto" className="mcp__name" id={`${id}-name`}>
             {server.name}
           </h3>
           <span className="copy-row">
@@ -125,7 +125,7 @@ export function McpServerCard({ server, onEdit, onChanged }: Props) {
       </header>
 
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}
@@ -148,7 +148,7 @@ export function McpServerCard({ server, onEdit, onChanged }: Props) {
               <fieldset key={tool.name} className="perm__row">
                 <legend className="perm__label">
                   <span className="mono">{tool.name}</span>
-                  {tool.description && <span className="perm__tools">{tool.description}</span>}
+                  {tool.description && <span dir="auto" className="perm__tools">{tool.description}</span>}
                 </legend>
                 <div className="perm__modes">
                   {MODES.map(({ mode, label, hint }) => (

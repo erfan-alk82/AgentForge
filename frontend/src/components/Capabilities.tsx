@@ -70,9 +70,9 @@ export function CapabilitySummary({ caps, showWarnings = true }: Props) {
   return (
     <div className="caps">
       <ul className="caps__list" aria-label="Model capabilities">
-        <li className={toolsClass}>{toolsLabel}</li>
+        <li dir="auto" className={toolsClass}>{toolsLabel}</li>
         {caps.vision !== null && <li className="tag">{caps.vision ? "Vision" : "No vision"}</li>}
-        <li className="tag">{context}</li>
+        <li dir="auto" className="tag">{context}</li>
         <li className="tag">{price ?? "Price unknown"}</li>
         {caps.local && <li className="tag">Runs locally</li>}
       </ul>

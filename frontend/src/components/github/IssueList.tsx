@@ -152,7 +152,7 @@ function IssueRow({ issue, isChosen, onChoose, onOpen }: RowProps) {
       <button type="button" className="issue-row" onClick={onOpen}>
         <Icon size={16} aria-hidden className="issue-row__state" data-state={issue.state} />
         <span className="issue-row__main">
-          <span className="issue-row__title">{issue.title}</span>
+          <span dir="auto" className="issue-row__title">{issue.title}</span>
           <span className="issue-row__meta">
             <span>#{issue.number}</span>
             {!isOpen && <span>closed</span>}
@@ -164,7 +164,7 @@ function IssueRow({ issue, isChosen, onChoose, onOpen }: RowProps) {
           {issue.labels.length > 0 && (
             <span className="issue-row__labels">
               {issue.labels.map((label) => (
-                <span key={label} className="tag">
+                <span dir="auto" key={label} className="tag">
                   {label}
                 </span>
               ))}
@@ -174,7 +174,7 @@ function IssueRow({ issue, isChosen, onChoose, onOpen }: RowProps) {
         {issue.comments > 0 && (
           <span className="issue-row__comments">
             <MessageSquare size={14} aria-hidden /> {issue.comments}
-            <span className="visually-hidden">
+            <span dir="auto" className="visually-hidden">
               {issue.comments === 1 ? " comment" : " comments"}
             </span>
           </span>

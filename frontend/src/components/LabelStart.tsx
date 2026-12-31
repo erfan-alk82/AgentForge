@@ -165,7 +165,7 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
           onChange={(e) => setRule({ ...rule, label: e.target.value })}
         />
         {labelError && (
-          <span className="field__error" id={`${id}-label-error`} role="alert">
+          <span dir="auto" className="field__error" id={`${id}-label-error`} role="alert">
             {labelError}
           </span>
         )}
@@ -228,7 +228,7 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
         </p>
       )}
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}

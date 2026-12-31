@@ -84,7 +84,7 @@ function VersionList({
   return (
     <div className="stack">
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}
@@ -104,10 +104,10 @@ function VersionList({
                   <div className="version-row__main">
                     <span>
                       {when(version.saved_at)}{" "}
-                      <span className="tag">{sourceName(version.source)}</span>
+                      <span dir="auto" className="tag">{sourceName(version.source)}</span>
                       {ref && <span className="mono field__hint"> {ref}</span>}
                     </span>
-                    <span className="version-row__desc">{version.description}</span>
+                    <span dir="auto" className="version-row__desc">{version.description}</span>
                   </div>
                   <div className="provider-row__actions">
                     <button

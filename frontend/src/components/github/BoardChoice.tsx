@@ -38,7 +38,7 @@ export function BoardChoice({ repo, chosen, providers, provider, onProvider, onA
     <div className="panel stack" role="region" aria-label="Chosen issues">
       <ProviderChoice providers={providers} value={provider} onChange={onProvider} />
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}

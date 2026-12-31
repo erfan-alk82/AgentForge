@@ -14,11 +14,11 @@ export function Switch({ isChecked, onChange, label, description, isDisabled = f
   return (
     <div className="switch-field" data-disabled={isDisabled}>
       <div className="switch-field__text">
-        <span className="switch-field__label" id={`${id}-label`}>
+        <span dir="auto" className="switch-field__label" id={`${id}-label`}>
           {label}
         </span>
         {description && (
-          <span className="field__hint" id={`${id}-desc`}>
+          <span dir="auto" className="field__hint" id={`${id}-desc`}>
             {description}
           </span>
         )}

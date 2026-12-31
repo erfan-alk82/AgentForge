@@ -58,11 +58,11 @@ export function Drawer({
     <>
       <header className="drawer__head">
         <div className="drawer__titles">
-          <h2 className="drawer__title" id={`${id}-title`}>
+          <h2 dir="auto" className="drawer__title" id={`${id}-title`}>
             {title}
           </h2>
           {description && (
-            <p className="drawer__description" id={`${id}-desc`}>
+            <p dir="auto" className="drawer__description" id={`${id}-desc`}>
               {description}
             </p>
           )}
@@ -108,7 +108,7 @@ export function Drawer({
             {content}
           </form>
         ) : (
-          <div className="drawer__form">{content}</div>
+          <div dir="auto" className="drawer__form">{content}</div>
         ))}
     </dialog>,
     document.body,

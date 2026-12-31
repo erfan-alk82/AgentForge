@@ -182,7 +182,7 @@ export function PackageChoices({
               .filter((skill) => skill.status !== "unchanged")
               .map((skill) => (
                 <li key={skill.key}>
-                  <strong>{skill.name}</strong>{" "}
+                  <strong dir="auto">{skill.name}</strong>{" "}
                   <span className="field__hint">
                     {describeChange(skill)}
                     {skill.edited && " · you changed it"}

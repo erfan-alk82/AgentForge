@@ -160,7 +160,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
       {draft && (
         <>
           {error && (
-            <p className="notice notice--error" role="alert" ref={errorRef} tabIndex={-1}>
+            <p dir="auto" className="notice notice--error" role="alert" ref={errorRef} tabIndex={-1}>
               {error}
             </p>
           )}
@@ -329,7 +329,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                     <span className="check__label">
                       <Sparkles size={13} aria-hidden /> {skill.name}
                     </span>
-                    <span className="check__hint">{skill.description}</span>
+                    <span dir="auto" className="check__hint">{skill.description}</span>
                   </label>
                 ))}
               </div>
@@ -348,7 +348,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                       <span className="mono">{tool.name}</span>
                       <span className="tag">every agent</span>
                     </span>
-                    <span className="check__hint">{tool.description}</span>
+                    <span dir="auto" className="check__hint">{tool.description}</span>
                   </label>
                 ))}
               </div>
@@ -362,7 +362,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
 
           {groups.map((group) => (
             <section key={group.label} className="form-section" aria-label={group.label}>
-              <h3 className="form-section__title">{group.label}</h3>
+              <h3 dir="auto" className="form-section__title">{group.label}</h3>
               <div className="check-list">
                 {group.items.map((tool) => {
                   const isLocked = isReadOnly && tool.requires_approval;
@@ -383,7 +383,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                           </span>
                         )}
                       </span>
-                      <span className="check__hint">{tool.description}</span>
+                      <span dir="auto" className="check__hint">{tool.description}</span>
                     </label>
                   );
                 })}

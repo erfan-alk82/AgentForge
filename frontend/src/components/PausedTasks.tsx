@@ -35,8 +35,8 @@ export function PausedTasks() {
           <li key={run.id} className="paused__item">
             <Pause size={16} aria-hidden />
             <div className="paused__text">
-              <a href={routeHref.run(run.id)}>{firstLine(run.task)}</a>
-              <span className="field__hint">{pauseReason(run.paused!)}</span>
+              <a dir="auto" href={routeHref.run(run.id)}>{firstLine(run.task)}</a>
+              <span dir="auto" className="field__hint">{pauseReason(run.paused!)}</span>
             </div>
             {run.resumable ? (
               <button

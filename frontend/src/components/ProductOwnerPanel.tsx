@@ -163,7 +163,7 @@ function ProductOwnerForm({
           </>
         )}
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}

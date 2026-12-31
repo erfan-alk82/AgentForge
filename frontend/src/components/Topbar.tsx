@@ -86,7 +86,7 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
           <a className="status-pill status-pill--gate" href={destination}>
             {waiting > 0 ? <ShieldAlert size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
             <span>
-              {needsYou} <span className="status-pill__text">{needsText(waiting, paused)}</span>
+              {needsYou} <span dir="auto" className="status-pill__text">{needsText(waiting, paused)}</span>
             </span>
           </a>
         )}

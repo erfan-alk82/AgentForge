@@ -378,7 +378,7 @@ function CloneDrawer({
       }
     >
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}

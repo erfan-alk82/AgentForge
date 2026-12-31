@@ -1,0 +1,55 @@
+.answer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.65;
+}
+
+.answer :is(p, li, th, td, blockquote) {
+  text-align: start;
+  white-space: pre-wrap;
+}
+
+.answer p {
+  unicode-bidi: plaintext;
+}
+
+.answer :is(ul, ol) {
+  padding-inline: 1.6em;
+}
+
+.answer blockquote {
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--border-strong);
+}
+
+.answer table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.answer :is(th, td) {
+  border: 1px solid var(--border);
+  padding: var(--space-2);
+}
+
+.answer pre {
+  overflow: auto;
+  white-space: pre;
+}
+
+.answer > * + * {
+  margin-top: var(--space-2);
+}
+
+pre, code, kbd, samp, .mono, .code-block, .diff, .terminal {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+:where(p, h1, h2, h3, h4, dd, td, th, span, a, strong)[dir="auto"] {
+  overflow-wrap: anywhere;
+  text-align: start;
+}

@@ -126,7 +126,7 @@ export function RepoSettingsForm({ link, defaults, reload }: Props) {
           {isDirty ? "Unsaved changes" : "All changes saved"}
         </p>
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}

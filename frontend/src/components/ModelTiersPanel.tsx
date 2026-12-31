@@ -83,7 +83,7 @@ function ModelTiersForm({
       <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
         {TIERS.map((tier) => (
           <div className="field" key={tier.value}>
-            <label className="field__label" htmlFor={`${id}-${tier.value}`}>
+            <label dir="auto" className="field__label" htmlFor={`${id}-${tier.value}`}>
               {tier.label}
             </label>
             <Select
@@ -108,7 +108,7 @@ function ModelTiersForm({
           </div>
         ))}
         {error && (
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
         )}

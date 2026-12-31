@@ -11,7 +11,7 @@ export function LoadError({
   return (
     <div className="notice notice--error load-error" role="alert">
       <XCircle size={16} aria-hidden />
-      <span className="load-error__message">{message}</span>
+      <span dir="auto" className="load-error__message">{message}</span>
       <button type="button" className="btn load-error__retry" onClick={() => void onRetry()}>
         <RotateCw size={14} aria-hidden /> Try again
       </button>
@@ -38,7 +38,7 @@ export function StaleNotice({ onRetry }: { onRetry: () => void | Promise<void> }
 export function LoadingState({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
     <div className="loading-state" role="status">
-      <p className="working">{label}</p>
+      <p dir="auto" className="working">{label}</p>
       <div className="loading-state__rows" aria-hidden>
         {Array.from({ length: rows }, (_, index) => (
           <span key={index} className="skeleton loading-state__row" />

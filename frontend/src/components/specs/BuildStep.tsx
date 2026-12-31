@@ -41,8 +41,8 @@ export function BuildStep({
             const state = taskState(task);
             return (
               <li key={task.id}>
-                <span>{task.title}</span>
-                <span className="badge" data-status={state.tone}>
+                <span dir="auto">{task.title}</span>
+                <span dir="auto" className="badge" data-status={state.tone}>
                   {state.label}
                 </span>
               </li>

@@ -154,7 +154,7 @@ function IssueFilters({ repos, repo, state, filters, onRepo, onState, onFilters 
   };
   const field = (key: keyof Filters, label: string) => (
     <div className="field" key={key}>
-      <label className="field__label" htmlFor={`${id}-${key}`}>
+      <label dir="auto" className="field__label" htmlFor={`${id}-${key}`}>
         {label}
       </label>
       <input

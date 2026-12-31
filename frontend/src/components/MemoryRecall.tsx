@@ -67,7 +67,7 @@ export function MemoryRecall({ workspace, onOpen }: Props) {
         </button>
       </form>
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}
@@ -80,11 +80,11 @@ export function MemoryRecall({ workspace, onOpen }: Props) {
             {results.map((r) => (
               <li key={r.item.id}>
                 <button type="button" className="memory-recall__item" onClick={() => onOpen(r.item.id)}>
-                  <span className="memory-kind" data-kind={r.item.kind}>
+                  <span dir="auto" className="memory-kind" data-kind={r.item.kind}>
                     {KIND_LABEL[r.item.kind]}
                   </span>
-                  <span className="memory-recall__name">{r.item.title}</span>
-                  <span className="field__hint">{r.reason}</span>
+                  <span dir="auto" className="memory-recall__name">{r.item.title}</span>
+                  <span dir="auto" className="field__hint">{r.reason}</span>
                 </button>
               </li>
             ))}

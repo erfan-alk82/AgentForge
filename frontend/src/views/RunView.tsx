@@ -200,7 +200,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     <div className="page page--run">
       <header className="run-head">
         <div className="run-head__top">
-          <h1
+          <h1 dir="auto"
             className="run-head__task"
             id="run-task"
             data-clamped={isLongTask && !isTaskOpen}
@@ -275,7 +275,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           {provider && (
             <span>
               <Bot size={14} aria-hidden />
-              <span>{modelLabel(provider.name, provider.model)}</span>
+              <span dir="auto">{modelLabel(provider.name, provider.model)}</span>
             </span>
           )}
           {usage.input + usage.output > 0 && (
@@ -300,7 +300,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           <Link2 size={14} aria-hidden />
           {run.parent_run_id ? "Continues" : "Context from"}
           {run.context_run_ids.map((id) => (
-            <a key={id} className="chip" href={routeHref.run(id)}>
+            <a dir="auto" key={id} className="chip" href={routeHref.run(id)}>
               {firstLine(taskOf(id))}
             </a>
           ))}
@@ -332,7 +332,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
       {isCustomized(run.permissions) && (
         <p className="context-chips">
           <ShieldCheck size={14} aria-hidden /> Approvals
-          <span className="tag">{permissionSummary(run.permissions)}</span>
+          <span dir="auto" className="tag">{permissionSummary(run.permissions)}</span>
         </p>
       )}
 
@@ -348,7 +348,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
       <div ref={activity} tabIndex={-1} role="region" aria-label="Current task step">
       {canContinue && (
         <section className="panel stack" aria-labelledby="resume-title">
-          <h2 className="panel__title" id="resume-title">
+          <h2 dir="auto" className="panel__title" id="resume-title">
             {run.paused ? pauseReason(run.paused) : "Task stopped"}
           </h2>
           <p id="resume-note">

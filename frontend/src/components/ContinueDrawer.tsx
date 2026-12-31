@@ -118,7 +118,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
               </legend>
               <ul className="path-list">
                 {preview.changed_files.map((path) => (
-                  <li key={path}>{path}</li>
+                  <li dir="ltr" key={path}>{path}</li>
                 ))}
               </ul>
               {preview.changed_count > preview.changed_files.length && (
@@ -191,7 +191,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
         </>
       )}
       {error && preview?.can_continue && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}
@@ -213,7 +213,7 @@ function WhatHappens({ preview }: { preview: Continuation }) {
         <div className="notice">
           <AlertTriangle size={16} aria-hidden />
           <span className="stopped-why">
-            {preview.error && <span>{preview.error}</span>}
+            {preview.error && <span dir="auto">{preview.error}</span>}
             {preview.suggestion && <strong>{preview.suggestion}</strong>}
           </span>
         </div>
@@ -224,8 +224,8 @@ function WhatHappens({ preview }: { preview: Continuation }) {
           return (
             <li key={step.node} data-state={step.state}>
               <Icon size={16} aria-hidden />
-              <strong>{step.name}</strong>
-              <span className="field__hint">{text}</span>
+              <strong dir="auto">{step.name}</strong>
+              <span dir="auto" className="field__hint">{text}</span>
             </li>
           );
         })}

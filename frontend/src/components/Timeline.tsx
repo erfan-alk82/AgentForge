@@ -1,3 +1,4 @@
+import { Answer } from "./Answer";
 import {
   Archive,
   ArrowUpCircle,
@@ -33,7 +34,7 @@ import { ROLE_LABEL, type AgentRole } from "../lib/plan";
 function AgentBadge({ agent, name }: { agent: string; name?: string | null }) {
   const role = ROLE_LABEL[agent as AgentRole] ?? agent;
   return (
-    <span className="agent-badge" data-agent={agent} title={name ? role : undefined}>
+    <span dir="auto" className="agent-badge" data-agent={agent} title={name ? role : undefined}>
       {name || role}
     </span>
   );
@@ -91,13 +92,13 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           icon={MessageSquare}
           label={entry.agent ? <AgentBadge agent={entry.agent} /> : <strong>Agent</strong>}
         >
-          <p className="tl-message">{entry.text}</p>
+          <div className="tl-message"><Answer text={entry.text} /></div>
         </Row>
       );
     case "phase":
       return (
         <li className="tl-phase">
-          <AgentBadge agent={entry.agent} /> <span>{entry.title}</span>
+          <AgentBadge agent={entry.agent} /> <span dir="auto">{entry.title}</span>
         </li>
       );
     case "model":
@@ -106,11 +107,11 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           icon={Cpu}
           label={
             <>
-              <strong>{entry.agentName}</strong> uses <span className="mono">{entry.model}</span>
+              <strong dir="auto">{entry.agentName}</strong> uses <span className="mono">{entry.model}</span>
             </>
           }
         >
-          <p className="tl-message">{entry.reason}</p>
+          <p dir="auto" className="tl-message">{entry.reason}</p>
         </Row>
       );
     case "fallback":
@@ -120,14 +121,14 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           tone="gate"
           label={
             <>
-              <strong>{entry.agentName}</strong> switched from {entry.from} to <span className="mono">{entry.model}</span>
+              <strong dir="auto">{entry.agentName}</strong> switched from {entry.from} to <span className="mono">{entry.model}</span>
             </>
           }
         >
           <p className="tl-message">
             {entry.from}: {entry.reason}.
           </p>
-          {entry.message && <p className="field__hint">{entry.message}</p>}
+          {entry.message && <p dir="auto" className="field__hint">{entry.message}</p>}
         </Row>
       );
     case "escalation":
@@ -138,17 +139,17 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           label={
             entry.from ? (
               <>
-                <strong>{entry.agentName}</strong> moved up from the {entry.from} tier to the {entry.tier} tier,{" "}
+                <strong dir="auto">{entry.agentName}</strong> moved up from the {entry.from} tier to the {entry.tier} tier,{" "}
                 <span className="mono">{entry.model}</span>
               </>
             ) : (
               <>
-                <strong>{entry.agentName}</strong> tries again on the {entry.tier} tier
+                <strong dir="auto">{entry.agentName}</strong> tries again on the {entry.tier} tier
               </>
             )
           }
         >
-          <p className="tl-message">{entry.reason}</p>
+          <p dir="auto" className="tl-message">{entry.reason}</p>
         </Row>
       );
     case "compacted":
@@ -157,7 +158,7 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           icon={Archive}
           label={
             <>
-              <strong>{entry.agentName}</strong>’s older history was{" "}
+              <strong dir="auto">{entry.agentName}</strong>’s older history was{" "}
               {entry.summarised ? "summarized" : "dropped"}
             </>
           }
@@ -175,14 +176,14 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
           label={
             entry.model ? (
               <>
-                <strong>{entry.agentName}</strong> reviews with <span className="mono">{entry.model}</span>
+                <strong dir="auto">{entry.agentName}</strong> reviews with <span className="mono">{entry.model}</span>
               </>
             ) : (
               <strong>Acceptance tests</strong>
             )
           }
         >
-          <p className="tl-message">{entry.message}</p>
+          <p dir="auto" className="tl-message">{entry.message}</p>
         </Row>
       );
     case "review":
@@ -194,7 +195,7 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
             <strong>{entry.verdict === "approve" ? "Review: approved" : "Review: changes requested"}</strong>
           }
         >
-          {entry.summary && <p className="tl-message">{entry.summary}</p>}
+          {entry.summary && <p dir="auto" className="tl-message">{entry.summary}</p>}
           {entry.issues.length > 0 && (
             <ul className="tl-issues">
               {entry.issues.map((issue) => (
@@ -214,11 +215,11 @@ function TimelineRow({ entry }: { entry: TimelineEntry }) {
 }
 
 function MemoryRow({ entry }: { entry: MemoryEntry }) {
-  const who = entry.agentName ? <strong>{entry.agentName}</strong> : null;
+  const who = entry.agentName ? <strong dir="auto">{entry.agentName}</strong> : null;
   if (entry.action === "failed") {
     return (
       <Row icon={BookPlus} tone="error" label={<>{who} could not use memory</>}>
-        <p className="tl-message">{entry.message}</p>
+        <p dir="auto" className="tl-message">{entry.message}</p>
       </Row>
     );
   }
@@ -314,7 +315,7 @@ function ToolRow({ entry }: { entry: ToolEntry }) {
         />
       )}
       {!isPending && entry.approval && entry.approvalReason && (
-        <p className="field__hint">{entry.approvalReason}</p>
+        <p dir="auto" className="field__hint">{entry.approvalReason}</p>
       )}
       {!isPending && entry.decisions.length > 0 && (
         <p className="field__hint">
@@ -366,7 +367,7 @@ function ToolOutput({ entry }: { entry: ToolEntry }) {
       </div>
     );
   const isShort = result.output.length < 160 && !result.output.includes("\n");
-  if (isShort) return <p className="tl-message">{result.output}</p>;
+  if (isShort) return <p dir="ltr" className="tl-message">{result.output}</p>;
   return (
     <details className="output" open={entry.tool === "run_command"}>
       <summary>Output</summary>
@@ -386,9 +387,13 @@ function EndRow({ status, text }: { status: EndStatus; text: string }) {
     cancelled: { icon: Ban, title: "Cancelled", tone: undefined },
   }[status];
   return (
-    <Row icon={config.icon} tone={config.tone} label={<strong>{config.title}</strong>}>
+    <Row icon={config.icon} tone={config.tone} label={<strong dir="auto">{config.title}</strong>}>
       <div className={`result result--${status} enter`} role={status === "failed" ? "alert" : "status"}>
-        <p className="result__text">{text || (status === "cancelled" ? "The run was stopped." : "")}</p>
+        {status === "completed" ? (
+          <div className="result__text"><Answer text={text} /></div>
+        ) : (
+          <p dir="auto" className="result__text">{text || (status === "cancelled" ? "The run was stopped." : "")}</p>
+        )}
       </div>
     </Row>
   );
@@ -408,7 +413,7 @@ function Row({ icon: Icon, label, tone, children }: RowProps) {
         <Icon size={13} />
       </span>
       <div className="tl-item__body">
-        <div className="tl-item__label">{label}</div>
+        <div dir="auto" className="tl-item__label">{label}</div>
         {children}
       </div>
     </li>

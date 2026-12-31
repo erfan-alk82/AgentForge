@@ -125,7 +125,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
     };
     return (
       <div className="field">
-        <label className="field__label" htmlFor={`${id}-${key}`}>
+        <label dir="auto" className="field__label" htmlFor={`${id}-${key}`}>
           {label}
         </label>
         {multiline ? (
@@ -215,7 +215,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
                     )
                   }
                 />
-                <span className="check__label">{server.name}</span>
+                <span dir="auto" className="check__label">{server.name}</span>
               </label>
             ))}
             <span className="field__hint">
@@ -230,7 +230,7 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
         {field("license", "License (optional)")}
         {field("changelog", "What changed in this version (optional)", true)}
         {error && (
-          <div className="notice notice--error" role="alert">
+          <div dir="auto" className="notice notice--error" role="alert">
             {error}
           </div>
         )}

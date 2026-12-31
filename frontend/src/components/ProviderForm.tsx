@@ -207,7 +207,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
 
   return (
     <form ref={formRef} className="panel stack" onSubmit={handleSubmit} noValidate aria-labelledby={`${id}-title`}>
-      <h2 className="panel__title" id={`${id}-title`}>
+      <h2 dir="auto" className="panel__title" id={`${id}-title`}>
         {editing ? `Edit ${editing.name}` : "Connect an AI provider"}
       </h2>
       {errors.form && (
@@ -283,7 +283,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
               Leave a field empty to use the built-in value. Useful for local or new models the
               registry doesn't know. Prices are dollars per million tokens.
             </p>
-            {errors.capabilities && <p className="field__error" role="alert" tabIndex={-1}>{errors.capabilities}</p>}
+            {errors.capabilities && <p dir="auto" className="field__error" role="alert" tabIndex={-1}>{errors.capabilities}</p>}
             <div className="form-grid">
               <Field id={`${id}-tools`} label="Tool calling">
                 <Select
@@ -357,10 +357,10 @@ type FieldProps = { id: string; label: string; hint?: string; error?: string; cl
 function Field({ id, label, hint, error, className, children }: FieldProps) {
   return (
     <div className={`field ${className ?? ""}`}>
-      <label className="field__label" htmlFor={id}>{label}</label>
+      <label dir="auto" className="field__label" htmlFor={id}>{label}</label>
       {children}
-      {hint && <span className="field__hint" id={`${id}-hint`}>{hint}</span>}
-      {error && <span className="field__error" id={`${id}-error`}>{error}</span>}
+      {hint && <span dir="auto" className="field__hint" id={`${id}-hint`}>{hint}</span>}
+      {error && <span dir="auto" className="field__error" id={`${id}-error`}>{error}</span>}
     </div>
   );
 }

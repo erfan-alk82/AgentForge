@@ -169,7 +169,7 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
             {hub.data.map((entry) => (
               <li key={entry.url}>
                 <span>
-                  <strong>{entry.name}</strong> {entry.description}
+                  <strong dir="auto">{entry.name}</strong> {entry.description}
                 </span>
                 <button
                   type="button"
@@ -261,10 +261,10 @@ function PackageReview({
   return (
     <div className="package-review" role="group" aria-label={`Review ${info.name}`}>
       <p className="package-review__title">
-        <strong>{info.name}</strong> {info.version}
+        <strong dir="auto">{info.name}</strong> {info.version}
         {info.author && <span className="field__hint"> by {info.author}</span>}
       </p>
-      {info.description && <p>{info.description}</p>}
+      {info.description && <p dir="auto">{info.description}</p>}
       <p className="package-review__signature" data-status={info.signature}>
         {isTrusted ? <ShieldCheck size={15} aria-hidden /> : <ShieldAlert size={15} aria-hidden />}
         {SIGNATURE_LABEL[info.signature]}
@@ -398,7 +398,7 @@ function InstalledPackage({
         </div>
         <div className="provider-row__meta">
           <span>{info.agents.map((a) => a.name).join(", ")}</span>
-          <span>{SIGNATURE_LABEL[info.signature]}</span>
+          <span dir="auto">{SIGNATURE_LABEL[info.signature]}</span>
         </div>
       </div>
       <div className="provider-row__actions">
@@ -432,7 +432,7 @@ function InstalledPackage({
       </div>
       <div className="provider-row__result" aria-live="polite">
         <PackageNeeds missing={info.missing} />
-        {error && <div className="notice notice--error">{error}</div>}
+        {error && <div dir="auto" className="notice notice--error">{error}</div>}
         {update === "none" && <p className="field__hint">This is the latest version.</p>}
         {update && update !== "none" && (
           <p>
@@ -499,7 +499,7 @@ function ExportPackage({
                       checked={group.chosen.includes(item.id)}
                       onChange={() => group.set((list) => toggle(list, item.id))}
                     />
-                    <span className="check__label">{item.name}</span>
+                    <span dir="auto" className="check__label">{item.name}</span>
                   </label>
                 ))}
               </div>

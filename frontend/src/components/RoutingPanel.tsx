@@ -62,7 +62,7 @@ export function RoutingPanel({ data }: { data: RoutingReport }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={`${row.kind}:${row.tier}`}>
-                  <th scope="row">{kindName(row.kind)}</th>
+                  <th dir="auto" scope="row">{kindName(row.kind)}</th>
                   <td className="data-table__text">
                     {tierName(row.tier)}
                     {row.models.length > 0 && (

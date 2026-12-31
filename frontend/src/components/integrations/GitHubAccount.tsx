@@ -101,7 +101,7 @@ export function GitHubAccount({ status, tools, expires, onChanged }: Props) {
       {status.loading && !github && <LoadingState label="Checking the connection…" rows={1} />}
       {status.error && !github && <LoadError message={status.error} onRetry={status.reload} />}
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}
@@ -118,7 +118,7 @@ export function GitHubAccount({ status, tools, expires, onChanged }: Props) {
           {expiry && (
             <>
               {" · "}
-              <span className="token-expiry" data-soon={expiry.isSoon}>
+              <span dir="auto" className="token-expiry" data-soon={expiry.isSoon}>
                 {expiry.text}
               </span>
             </>
@@ -149,7 +149,7 @@ export function GitHubAccount({ status, tools, expires, onChanged }: Props) {
             {tools.map((tool) => (
               <li key={tool.name}>
                 <span className="mono">{tool.name}</span>
-                <span className="field__hint">{tool.description}</span>
+                <span dir="auto" className="field__hint">{tool.description}</span>
                 {tool.requires_approval && (
                   <span className="toolset__tag">
                     <Lock size={11} aria-hidden /> approval
@@ -208,7 +208,7 @@ function TokenForm({ url, isReplacing, onSaved, onCancel }: TokenFormProps) {
           <dl className="token-rights">
             {PERMISSIONS.map(([name, level, use]) => (
               <div key={name}>
-                <dt>{name}</dt>
+                <dt dir="auto">{name}</dt>
                 <dd>
                   {level}
                   <span className="token-rights__use"> – {use}</span>
@@ -240,7 +240,7 @@ function TokenForm({ url, isReplacing, onSaved, onCancel }: TokenFormProps) {
               }}
             />
             {error && (
-              <span className="field__error" id={`${id}-token-error`} role="alert">
+              <span dir="auto" className="field__error" id={`${id}-token-error`} role="alert">
                 {error}
               </span>
             )}

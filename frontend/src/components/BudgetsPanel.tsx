@@ -53,7 +53,7 @@ function BudgetRow({ provider }: { provider: ProviderBudget }) {
       <div className="budget__head">
         <span className="budget__name">
           <Gauge size={14} aria-hidden />
-          <span>{modelLabel(provider.name, provider.model)}</span>
+          <span dir="auto">{modelLabel(provider.name, provider.model)}</span>
         </span>
         <span className="field__hint">
           {today.requests} {today.requests === 1 ? "call" : "calls"} ·{" "}
@@ -75,10 +75,10 @@ function BudgetMeter({ meter, name }: { meter: Meter; name: string }) {
   return (
     <div className="meter" data-level={level}>
       <div className="meter__head">
-        <span className="meter__label">{meter.label}</span>
+        <span dir="auto" className="meter__label">{meter.label}</span>
         <span className="meter__value">
           {formatAmount(meter.used, meter.unit)} of {formatAmount(meter.limit, meter.unit)}{" "}
-          {LEVEL_LABEL[level] && <span className="meter__state">{LEVEL_LABEL[level]}</span>}
+          {LEVEL_LABEL[level] && <span dir="auto" className="meter__state">{LEVEL_LABEL[level]}</span>}
         </span>
       </div>
       <div

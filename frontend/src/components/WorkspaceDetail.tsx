@@ -48,7 +48,7 @@ export function WorkspaceDetail({ workspace }: Props) {
     <section className="ws-detail" aria-labelledby="ws-detail-title">
       <header className="ws-detail__head">
         <div className="ws-detail__titles">
-          <h2 className="ws-detail__title" id="ws-detail-title">
+          <h2 dir="auto" className="ws-detail__title" id="ws-detail-title">
             {workspace.name}
           </h2>
           <span className="copy-row">
@@ -129,7 +129,7 @@ function OverviewPanel({
           <li className="tile">
             <span className="tile__label">Size</span>
             <span className="tile__value">{formatBytes(stats.bytes)}</span>
-            <span className="tile__note">{stats.truncated ? "partial: very large folder" : "excluding dependencies"}</span>
+            <span dir="auto" className="tile__note">{stats.truncated ? "partial: very large folder" : "excluding dependencies"}</span>
           </li>
           <li className="tile">
             <span className="tile__label">Tasks</span>
@@ -237,7 +237,7 @@ function TasksPanel({
         <li key={run.id} className="provider-row">
           <a className="failure" href={routeHref.run(run.id)}>
             <span className="status-dot" data-status={runState(run).tone} aria-hidden />
-            <span className="failure__task">{firstLine(run.task)}</span>
+            <span dir="auto" className="failure__task">{firstLine(run.task)}</span>
             <span className="field__hint">
               {runState(run).label} · {relativeTime(run.created_at)}
             </span>
@@ -368,7 +368,7 @@ function FilesPanel({ workspace }: { workspace: Workspace }) {
                     ) : (
                       <File size={14} aria-hidden />
                     )}
-                    <span className="file-row__name">{entry.name}</span>
+                    <span dir="auto" className="file-row__name">{entry.name}</span>
                     <span className="file-row__meta">
                       {entry.size !== null ? formatBytes(entry.size) : ""}
                       {entry.modified ? ` · ${relativeTime(entry.modified)}` : ""}
