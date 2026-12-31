@@ -1,0 +1,21 @@
+.brand__wordmark {
+  display: block;
+  width: 156px;
+  max-width: 100%;
+}
+
+:root[data-theme="dark"] .brand__wordmark {
+  content: url("/brand/dark.svg");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand__wordmark {
+    content: url("/brand/dark.svg");
+  }
+}
+
+@media (max-width: 480px) {
+  .brand__wordmark {
+    width: 122px;
+  }
+}
