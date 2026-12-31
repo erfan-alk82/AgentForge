@@ -9,6 +9,25 @@ You can decide in two places:
 - **In the approval inbox** (**Approvals** in the sidebar, or the "needs approval" badge in
   the header): every pending request across all tasks, oldest first.
 
+## When Auto still asks
+
+The project sets defaults for new tasks. Check the per-task override before starting a task.
+Changing defaults does not silently grant more access to existing work. A continuation uses
+the saved choices unless you explicitly change them, subject to project restrictions.
+Delegated work uses the assigned member's tools. Planners and reviewers remain read-only.
+
+| Action | What determines the decision |
+| --- | --- |
+| File change | Files mode, protected paths and recorded decisions about the file |
+| Command | Commands mode, command review and project rules. File edits and publishing also depend on their respective permissions. |
+| GitHub action | GitHub mode and repository policy |
+| MCP action | The individual tool's mode on its server |
+| Interrupted action with no recorded result | Confirm before repeating an action that may already have happened. |
+
+Off removes access. An explicit denial still wins. Tasks with mandatory review and actions
+that always require confirmation can still ask even when the category is Auto.
+An outage, quota, budget or step limit pauses a task independently of approval settings.
+
 ## The inbox
 
 Each request shows what will happen (the diff for an edit, the content of a new file, the
