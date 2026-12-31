@@ -1,3 +1,4 @@
+import { Answer } from "../components/Answer";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   AlertCircle,
@@ -305,7 +306,7 @@ function Conversation({
                     </div>
                   ) : streamed ? (
                     <div className="msg__bubble msg__bubble--streaming" aria-busy="true">
-                      <MessageBody text={streamed} />
+                      <Answer text={streamed} />
                     </div>
                   ) : (
                     <p className="working" role="status">
@@ -371,7 +372,7 @@ function MessageBubble({ message, providerId }: { message: ChatMessage; provider
   return (
     <li className={isUser ? "msg msg--user" : "msg msg--assistant"}>
       <div className="msg__bubble">
-        <MessageBody text={message.content} />
+        {isUser ? <MessageBody text={message.content} /> : <Answer text={message.content} />}
       </div>
       <div className="msg__actions">
         <CopyButton text={message.content} what="message" showLabel className="msg__action" />
