@@ -289,7 +289,7 @@ export function NewTaskView({ providers, workspaces, runs, onCreated }: Props) {
               <label className="visually-hidden" htmlFor={`${id}-task`}>
                 Task
               </label>
-              <textarea
+              <textarea dir="auto"
                 ref={taskRef}
                 id={`${id}-task`}
                 className="textarea new-task__input"

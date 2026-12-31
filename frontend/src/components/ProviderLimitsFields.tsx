@@ -44,7 +44,7 @@ export function ProviderLimitsFields({ draft, onChange, error, isPriced }: Props
                 <label className="field__label" htmlFor={`${id}-${key}`}>
                   {label}
                 </label>
-                <input
+                <input dir="auto"
                   id={`${id}-${key}`}
                   className="input mono"
                   inputMode={whole ? "numeric" : "decimal"}

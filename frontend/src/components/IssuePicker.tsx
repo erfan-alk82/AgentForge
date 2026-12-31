@@ -62,7 +62,7 @@ export function IssuePicker({ issues, onChange }: Props) {
             Issue address or owner/name#12
           </label>
           <div className="issue-picker__row">
-            <input
+            <input dir="auto"
               ref={inputRef}
               id={id}
               className="input mono"

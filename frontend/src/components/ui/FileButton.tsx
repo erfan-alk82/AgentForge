@@ -4,7 +4,7 @@ import { Upload } from "lucide-react";
 type Props = {
   /** What the button does, e.g. "Open a file". */
   children: ReactNode;
-  /** File types to offer, as in <input accept>. */
+  /** File types to offer, as in <input dir="auto" accept>. */
   accept?: string;
   disabled?: boolean;
   onPick: (file: File) => void;

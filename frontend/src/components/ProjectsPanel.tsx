@@ -101,7 +101,7 @@ function Projects({ isAdmin }: { isAdmin: boolean }) {
         {current && <Members key={current.id} project={current} />}
         {isAdmin && (
           <form className="specs-inline" onSubmit={(event) => void create(event)}>
-            <input
+            <input dir="auto"
               className="input"
               aria-label="New project name"
               placeholder="New project name"
@@ -190,7 +190,7 @@ function Members({ project }: { project: Project }) {
             }, "Member saved");
           }}
         >
-          <input
+          <input dir="auto"
             className="input"
             aria-label="User name"
             placeholder="User name"

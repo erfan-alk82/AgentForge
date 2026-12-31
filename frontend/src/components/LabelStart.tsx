@@ -156,7 +156,7 @@ function LabelForm({ repo, status, providers, description, onClose }: FormProps)
         <label className="field__label" htmlFor={`${id}-label`}>
           Label
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-label`}
           className="input"
           value={rule.label}

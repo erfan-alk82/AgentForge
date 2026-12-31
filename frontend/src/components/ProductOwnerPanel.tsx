@@ -147,7 +147,7 @@ function ProductOwnerForm({
               <label className="field__label" htmlFor={`${id}-instructions`}>
                 Project instructions
               </label>
-              <textarea
+              <textarea dir="auto"
                 id={`${id}-instructions`}
                 className="textarea textarea--short"
                 rows={4}

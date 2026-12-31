@@ -167,7 +167,7 @@ export function PullRequestSettings({
         {policy !== "manual" && (
           <label className="field">
             <span className="field__label">Also protect these paths</span>
-            <textarea
+            <textarea dir="auto"
               rows={3}
               value={paths}
               placeholder="src/billing"

@@ -178,7 +178,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
             <label className="field__label" htmlFor={`${id}-instruction`}>
               Extra instruction (optional)
             </label>
-            <textarea
+            <textarea dir="auto"
               id={`${id}-instruction`}
               className="textarea textarea--short"
               rows={3}

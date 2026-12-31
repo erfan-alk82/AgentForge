@@ -159,7 +159,7 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
         <label className="field__label" htmlFor={`${id}-message`}>
           Commit message (optional)
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-message`}
           className="input"
           value={options.message}
@@ -175,7 +175,7 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
           <label className="field__label" htmlFor={`${id}-comment`}>
             Comment on the issue (optional)
           </label>
-          <textarea
+          <textarea dir="auto"
             id={`${id}-comment`}
             className="textarea textarea--short"
             rows={3}
@@ -242,7 +242,7 @@ function Replies({ threads, replies, onChange }: RepliesProps) {
           <p className="field__hint github-text" id={`${id}-${thread.id}-said`}>
             {thread.comments[0]?.body}
           </p>
-          <textarea
+          <textarea dir="auto"
             id={`${id}-${thread.id}`}
             className="textarea textarea--short"
             rows={2}

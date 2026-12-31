@@ -424,7 +424,7 @@ function SkillEditor({
         <label className="field__label" htmlFor={`${id}-name`}>
           Name
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-name`}
           className="input"
           value={draft.name}
@@ -443,7 +443,7 @@ function SkillEditor({
         <label className="field__label" htmlFor={`${id}-desc`}>
           When to use it
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-desc`}
           className="input"
           value={draft.description}
@@ -463,7 +463,7 @@ function SkillEditor({
         <label className="field__label" htmlFor={`${id}-body`}>
           Guidance (Markdown)
         </label>
-        <textarea
+        <textarea dir="auto"
           id={`${id}-body`}
           className="textarea skill-body__input"
           value={draft.body}

@@ -332,3 +332,14 @@
     max-width: 46vw;
   }
 }
+
+/* Resolve hard line breaks independently, including partially streamed replies. */
+textarea[dir="auto"],
+.msg__text {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+.msg__code {
+  unicode-bidi: isolate;
+}

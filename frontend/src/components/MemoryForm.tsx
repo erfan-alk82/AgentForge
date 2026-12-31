@@ -98,7 +98,7 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
         <label className="field__label" htmlFor={`${id}-body`}>
           Details
         </label>
-        <textarea
+        <textarea dir="auto"
           id={`${id}-body`}
           className="textarea"
           value={draft.body}
@@ -117,7 +117,7 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
         <label className="field__label" htmlFor={`${id}-paths`}>
           Files and folders
         </label>
-        <textarea
+        <textarea dir="auto"
           id={`${id}-paths`}
           className="textarea textarea--short mono"
           value={draft.pathsText}

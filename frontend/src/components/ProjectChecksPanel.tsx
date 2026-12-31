@@ -68,7 +68,7 @@ function ProjectChecksForm({
       <form className="split__body panel stack" onSubmit={(event) => void save(event)}>
         <label className="field">
           <span className="field__label">Test command</span>
-          <input
+          <input dir="auto"
             className="input mono"
             value={test}
             maxLength={1000}
@@ -83,7 +83,7 @@ function ProjectChecksForm({
         </label>
         <label className="field">
           <span className="field__label">Lint command</span>
-          <input
+          <input dir="auto"
             className="input mono"
             value={lint}
             maxLength={1000}

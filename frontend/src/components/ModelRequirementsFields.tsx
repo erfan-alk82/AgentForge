@@ -69,7 +69,7 @@ export function ModelRequirementsFields({ value, onChange, onValidityChange }: P
           <label className="field__label" htmlFor={`${id}-price`}>
             Max input price <span className="field__hint">· USD per 1M tokens</span>
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-price`}
             className="input"
             inputMode="decimal"

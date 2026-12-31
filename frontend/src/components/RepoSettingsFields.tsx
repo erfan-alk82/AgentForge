@@ -103,7 +103,7 @@ export function RepoSettingsFields({ draft, onChange, inherited, fallback, probl
   const text = (key: DraftKey, label: string, options: { hint?: string; mono?: boolean } = {}) => (
     <Field id={`${id}-${key}`} label={label} hint={options.hint} error={problems[key]}>
       {(describedBy) => (
-        <input
+        <input dir="auto"
           id={`${id}-${key}`}
           className={options.mono ? "input mono" : "input"}
           value={draft[key]}

@@ -378,7 +378,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
           <label className="field__label" htmlFor={`${id}-name`}>
             Workflow name
           </label>
-          <input
+          <input dir="auto"
             ref={nameRef}
             id={`${id}-name`}
             className="input wf-editor__name"
@@ -401,7 +401,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
           <label className="field__label" htmlFor={`${id}-desc`}>
             When to use it <span className="field__hint">· optional</span>
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-desc`}
             className="input"
             value={draft.description}
@@ -505,7 +505,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
               <label className="visually-hidden" htmlFor={`${id}-palette`}>
                 Filter agents
               </label>
-              <input
+              <input dir="auto"
                 id={`${id}-palette`}
                 type="search"
                 className="input"
@@ -685,7 +685,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
               <label className="field__label" htmlFor={`${id}-job`}>
                 Job in this workflow
               </label>
-              <textarea
+              <textarea dir="auto"
                 id={`${id}-job`}
                 className="textarea textarea--short"
                 value={editing.job}

@@ -227,7 +227,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           </Field>
         )}
         <Field id={`${id}-name`} label="Name" error={errors.name}>
-          <input id={`${id}-name`} className="input" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} />
+          <input dir="auto" id={`${id}-name`} className="input" value={name} onChange={(e) => { setName(e.target.value); clearError("name"); }} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? `${id}-name-error` : undefined} />
         </Field>
         <Field id={`${id}-kind`} label="API format">
           <Select
@@ -262,7 +262,7 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
           hint={kind === "litellm" ? "provider/model, e.g. gemini/gemini-2.0-flash, mistral/mistral-large-latest" : undefined}
           error={errors.model}
         >
-          <input id={`${id}-model`} className="input mono" value={model} onChange={(e) => { setModel(e.target.value); clearError("model"); }} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : kind === "litellm" ? `${id}-model-hint` : undefined} />
+          <input dir="auto" id={`${id}-model`} className="input mono" value={model} onChange={(e) => { setModel(e.target.value); clearError("model"); }} autoComplete="off" spellCheck={false} aria-invalid={Boolean(errors.model)} aria-describedby={errors.model ? `${id}-model-error` : kind === "litellm" ? `${id}-model-hint` : undefined} />
         </Field>
         <Field id={`${id}-key`} label="API key" hint={keyHint}>
           <PasswordInput id={`${id}-key`} className="input mono" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby={`${id}-key-hint`} />
@@ -302,13 +302,13 @@ export function ProviderForm({ editing, presets, inContainer, onSubmit, onCancel
                 />
               </Field>
               <Field id={`${id}-ctx`} label="Context window (tokens)">
-                <input id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
+                <input dir="auto" id={`${id}-ctx`} className="input mono" inputMode="numeric" value={draft.context_window} placeholder="e.g. 32768" onChange={(e) => setText("context_window", e.target.value)} />
               </Field>
               <Field id={`${id}-in`} label="Input price ($ / 1M tokens)">
-                <input id={`${id}-in`} className="input mono" inputMode="decimal" value={draft.input_price} onChange={(e) => setText("input_price", e.target.value)} />
+                <input dir="auto" id={`${id}-in`} className="input mono" inputMode="decimal" value={draft.input_price} onChange={(e) => setText("input_price", e.target.value)} />
               </Field>
               <Field id={`${id}-out`} label="Output price ($ / 1M tokens)">
-                <input id={`${id}-out`} className="input mono" inputMode="decimal" value={draft.output_price} onChange={(e) => setText("output_price", e.target.value)} />
+                <input dir="auto" id={`${id}-out`} className="input mono" inputMode="decimal" value={draft.output_price} onChange={(e) => setText("output_price", e.target.value)} />
               </Field>
             </div>
           </div>

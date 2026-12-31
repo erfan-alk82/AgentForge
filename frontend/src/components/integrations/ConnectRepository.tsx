@@ -137,7 +137,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
           <label className="field__label" htmlFor={`${id}-repo`}>
             Repository
           </label>
-          <input
+          <input dir="auto"
             ref={inputRef}
             id={`${id}-repo`}
             className="input mono"
@@ -209,7 +209,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
             <label className="field__label" htmlFor={`${id}-parent`}>
               Put it inside
             </label>
-            <input
+            <input dir="auto"
               id={`${id}-parent`}
               className="input mono"
               value={cloneInto}

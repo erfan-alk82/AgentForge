@@ -49,7 +49,7 @@ export function SpecEditor({
         <label className="field__label" htmlFor={`${id}-text`}>
           Spec text
         </label>
-        <textarea
+        <textarea dir="auto"
           ref={field}
           id={`${id}-text`}
           className="textarea mono spec-editor"

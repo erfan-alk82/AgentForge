@@ -99,7 +99,7 @@ function DeployForm({
     <form className="panel stack" onSubmit={(event) => void save(event)}>
       <label className="field">
         <span className="field__label">Deploy command</span>
-        <input
+        <input dir="auto"
           className="input mono"
           value={deploy}
           maxLength={2000}
@@ -110,7 +110,7 @@ function DeployForm({
       </label>
       <label className="field">
         <span className="field__label">Rollback command</span>
-        <input
+        <input dir="auto"
           className="input mono"
           value={rollback}
           maxLength={2000}

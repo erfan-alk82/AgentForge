@@ -173,7 +173,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-name`}>
                   Name
                 </label>
-                <input
+                <input dir="auto"
                   ref={nameRef}
                   id={`${id}-name`}
                   className="input"
@@ -211,7 +211,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-description`}>
                   Short description <span className="field__hint">· optional</span>
                 </label>
-                <input
+                <input dir="auto"
                   id={`${id}-description`}
                   className="input"
                   value={draft.description}
@@ -285,7 +285,7 @@ export function AgentEditor({ agent, providers, tools, skills, onSave, onClose }
                 <label className="field__label" htmlFor={`${id}-instructions`}>
                   Instructions
                 </label>
-                <textarea
+                <textarea dir="auto"
                   id={`${id}-instructions`}
                   className="textarea textarea--short"
                   value={draft.instructions}

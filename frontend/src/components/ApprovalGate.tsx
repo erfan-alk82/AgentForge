@@ -126,7 +126,7 @@ export function ApprovalGate({ approvalId, tool, approvalReason, decisions = [],
         <label className="visually-hidden" htmlFor={`${id}-reason`}>
           Note for the agent (optional)
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-reason`}
           className="input gate__reason"
           value={reason}

@@ -208,7 +208,7 @@ export function ApprovalsView() {
             <label className="visually-hidden" htmlFor="inbox-note">
               Note for the agents (optional)
             </label>
-            <input
+            <input dir="auto"
               id="inbox-note"
               className="input inbox__note"
               value={note}

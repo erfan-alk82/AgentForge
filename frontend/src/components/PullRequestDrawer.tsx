@@ -108,7 +108,7 @@ export function PullRequestDrawer({ task, onClose, onPublished }: Props) {
       {FIELDS.map(({ name, label, placeholder }) => (
         <label className="field" key={name}>
           <span className="field__label">{label}</span>
-          <input
+          <input dir="auto"
             className="input mono"
             value={target[name]}
             maxLength={200}

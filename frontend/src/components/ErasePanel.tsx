@@ -168,7 +168,7 @@ function EraseForm({
       )}
       <label className="field">
         <span className="field__label">Type {preview.confirm} to confirm</span>
-        <input
+        <input dir="auto"
           className="input"
           value={typed}
           autoComplete="off"

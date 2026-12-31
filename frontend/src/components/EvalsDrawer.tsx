@@ -210,7 +210,7 @@ function TestFields({ number, draft, showsMissing, onChange, onRemove }: FieldsP
   const area = (key: "prompt" | "expect" | "reject", label: string, rows: number) => (
     <label className="field">
       <span className="field__label">{label}</span>
-      <textarea
+      <textarea dir="auto"
         className="textarea textarea--short"
         rows={rows}
         value={draft[key]}
@@ -224,7 +224,7 @@ function TestFields({ number, draft, showsMissing, onChange, onRemove }: FieldsP
       <legend className="field__label">Test {number}</legend>
       <label className="field">
         <span className="field__label">Name</span>
-        <input
+        <input dir="auto"
           className="input"
           value={draft.name}
           maxLength={60}

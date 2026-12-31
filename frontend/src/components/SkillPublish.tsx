@@ -74,7 +74,7 @@ export function SkillPublish({ skill, onClose }: Props) {
       <label className="field__label" htmlFor={`${id}-${key}`}>
         {label}
       </label>
-      <input
+      <input dir="auto"
         id={`${id}-${key}`}
         className="input mono"
         value={target[key] ?? ""}
@@ -138,7 +138,7 @@ export function SkillPublish({ skill, onClose }: Props) {
         <label className="field__label" htmlFor={`${id}-message`}>
           Commit message <span className="field__hint">· optional</span>
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-message`}
           className="input"
           value={message}

@@ -203,7 +203,7 @@ export function MemoryView({ workspaces }: Props) {
                   <label className="visually-hidden" htmlFor={`${id}-q`}>
                     Search memory
                   </label>
-                  <input
+                  <input dir="auto"
                     id={`${id}-q`}
                     className="input"
                     type="search"

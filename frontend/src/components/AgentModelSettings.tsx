@@ -258,7 +258,7 @@ function TryPrompt({
             <label className="field__label" htmlFor={`${id}-prompt`}>
               Test prompt
             </label>
-            <textarea
+            <textarea dir="auto"
               id={`${id}-prompt`}
               className="textarea textarea--short"
               value={prompt}

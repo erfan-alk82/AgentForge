@@ -144,7 +144,7 @@ export function AgentPackages({ agents, workflows = [], providers, onChanged }: 
             URL or GitHub path
           </label>
           <div className="package-source__row">
-            <input
+            <input dir="auto"
               id={`${id}-source`}
               className="input mono"
               value={source}

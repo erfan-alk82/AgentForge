@@ -109,7 +109,7 @@ export function GitHubConnections() {
         <form className="stack" onSubmit={add} aria-label="Add a connection">
           <label className="field">
             <span className="field__label">Connection name</span>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
+            <input dir="auto" className="input" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <div className="field">
             <label className="field__label" htmlFor={`${id}-token`}>
@@ -148,7 +148,7 @@ export function GitHubConnections() {
         {!data.app && (
           <label className="field">
             <span className="field__label">Organization (empty: your own account)</span>
-            <input
+            <input dir="auto"
               className="input"
               value={organization}
               onChange={(e) => setOrganization(e.target.value)}

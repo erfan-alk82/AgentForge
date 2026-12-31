@@ -91,7 +91,7 @@ export function NewSpec({
         <label className="field__label" htmlFor={`${id}-request`}>
           What do you need?
         </label>
-        <textarea
+        <textarea dir="auto"
           ref={field}
           id={`${id}-request`}
           className="textarea"

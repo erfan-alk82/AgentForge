@@ -47,7 +47,7 @@ export function ClaimIssue({ repo, number }: { repo: string; number: number }) {
           <label className="field__label" htmlFor={`${id}-comment`}>
             Comment
           </label>
-          <textarea
+          <textarea dir="auto"
             id={`${id}-comment`}
             className="textarea"
             placeholder="Working on this."
@@ -67,7 +67,7 @@ export function ClaimIssue({ repo, number }: { repo: string; number: number }) {
           <label className="field__label" htmlFor={`${id}-label`}>
             Add a label
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-label`}
             className="input"
             value={claim.label}
