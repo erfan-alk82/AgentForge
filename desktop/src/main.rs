@@ -59,6 +59,20 @@ fn main() {
                         const dark = new Image();
                         dark.src = '/brand/dark.svg';
                         await dark.decode();
+                        // Exercise the installed WebView and packaged font, including offline upgrades.
+                        const probe = document.createElement('textarea');
+                        probe.dir = 'auto';
+                        probe.value = '🌱 ۱۲۳، می‌خواهم سَلام';
+                        document.body.appendChild(probe);
+                        const style = getComputedStyle(probe);
+                        if (style.direction !== 'rtl' || !style.fontFamily.includes('Vazir')) return;
+                        for (const weight of [400, 700]) {
+                          const faces = await document.fonts.load(weight + ' 16px Vazir', probe.value);
+                          if (!faces.length || faces.some(face => face.status !== 'loaded')) return;
+                        }
+                        probe.value = 'English متن';
+                        if (getComputedStyle(probe).direction !== 'ltr') return;
+                        probe.remove();
                         location.assign('/desktop/ready');
                       }
                     });
