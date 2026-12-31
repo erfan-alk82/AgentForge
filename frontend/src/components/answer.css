@@ -19,13 +19,12 @@
   padding-inline: 1.6em;
 }
 
-.answer blockquote:has(> p:first-child:dir(rtl)),
-.answer li:has(> p:first-child:dir(rtl)) {
-  direction: rtl;
-}
-
 .answer blockquote {
   margin-inline: 0;
+}
+
+/* Put the border on each paragraph so it follows its own native direction. */
+.answer blockquote > * {
   padding-inline-start: 1em;
   border-inline-start: 3px solid var(--border-strong);
 }
