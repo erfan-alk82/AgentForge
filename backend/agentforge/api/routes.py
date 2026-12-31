@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 
-from agentforge import __version__, pausing, product_owner, repos
+from agentforge import __version__, pausing, product_owner, repos, run_permissions
 from agentforge.agent import continuation, process_tree
 from agentforge.agent.continuation import Overrides
 from agentforge.agent.permissions import strictest
@@ -183,15 +183,13 @@ async def start_run(
         agent_id = body.agent_id or (linked.agent_id if body.mode is RunMode.SINGLE else None)
         lineup = await services.agents.resolve(body.mode, body.provider_id, agent_id, team)
     lineup = await services.agents.retier(lineup, tier, body.provider_id, why)
-    permissions = await _run_permissions(services, body.permissions)
+    permissions = await run_permissions.resolve(services.storage, body.permissions)
     external = _external_worker(services, body, permissions)
     mode = body.mode
     project = await services.storage.get_project(project_for_new_rows())
     if project is not None and project.product_owner_agent_id:
         lineup = await product_owner.lead(services.agents, project, lineup, body.provider_id)
         mode = RunMode.TEAM
-        if project.po_ask_level == "ask_first":
-            permissions = strictest(permissions, Permissions())
     if external is not None and mode is RunMode.TEAM:
         raise AppError("worker_single_only", "An external worker takes a single-agent task.")
     device = None
@@ -369,15 +367,12 @@ async def resume_run(run_id: str, services: ServicesDep, body: ContinueIn | None
     if instruction:
         changes["instruction"] = instruction
     lineup = await services.agents.restore(agents, run.edges, bool(setup.get("delegation", False)))
-    permissions = None
-    if body.permissions is not None:
-        permissions = await _run_permissions(services, body.permissions)
     overrides = Overrides(
         provider_id=body.provider_id if nodes is None else None,
         nodes=nodes,
         max_steps=body.max_steps,
         instruction=instruction,
-        permissions=permissions,
+        permissions=body.permissions,
         accept_changes=body.accept_changes,
         changes=changes,
     )
@@ -442,17 +437,6 @@ async def run_events_json(
     return [RunEventOut(**e.model_dump(exclude={"run_id"})) for e in events]
 
 
-async def _run_permissions(services: Services, requested: Permissions | None) -> Permissions:
-    """The project's defaults, or the task's own; only an owner may loosen them."""
-    defaults = await _default_permissions(services)
-    if requested is None:
-        return defaults
-    scope = current_scope.get()
-    if scope is None or scope.at_least("owner"):
-        return requested
-    return strictest(requested, defaults)
-
-
 @router.get("/api/v1/events")
 async def project_events(
     services: ServicesDep,
@@ -506,22 +490,15 @@ async def decide_approval(
 
 # -- settings -------------------------------------------------------------------
 
-PERMISSIONS_SETTING = "permissions"
-
-
-async def _default_permissions(services: Services) -> Permissions:
-    stored = await services.storage.get_setting(scoped_key(PERMISSIONS_SETTING))
-    return Permissions.model_validate(stored) if isinstance(stored, dict) else Permissions()
-
 
 @router.get("/api/v1/settings/permissions", response_model=Permissions)
 async def get_permissions(services: ServicesDep) -> Permissions:
-    return await _default_permissions(services)
+    return await run_permissions.defaults(services.storage)
 
 
 @router.put("/api/v1/settings/permissions", response_model=Permissions)
 async def set_permissions(body: Permissions, services: ServicesDep) -> Permissions:
-    await services.storage.set_setting(scoped_key(PERMISSIONS_SETTING), body.model_dump())
+    await services.storage.set_setting(scoped_key(run_permissions.SETTING), body.model_dump())
     return body
 
 

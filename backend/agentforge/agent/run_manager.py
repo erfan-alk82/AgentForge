@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
-from agentforge import pausing, repos, run_marks, step_commits
+from agentforge import pausing, repos, run_marks, run_permissions, step_commits
 from agentforge.acceptance import REJECTED, SpecGate
 from agentforge.agent import continuation
 from agentforge.agent.checks import Checks, VerificationError
@@ -325,7 +325,9 @@ class RunManager:
             )
         root = Path(run.workspace)
         work = await self._worktree_of(run.id, root) or root
-        permissions = over.permissions or run.permissions
+        permissions = await run_permissions.resolve(
+            self._storage, over.permissions or run.permissions
+        )
         crew = await self._crew(
             lineup.assignments,
             run.id,

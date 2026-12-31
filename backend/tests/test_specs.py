@@ -126,6 +126,19 @@ def test_a_folder_without_git_is_refused_before_the_model_is_asked(
     assert model.replies == ["unused"]
 
 
+def test_prototype_inherits_project_permissions(
+    api: TestClient, model: Model, settings: Settings
+) -> None:
+    make_repository(settings.default_workspace)
+    model.replies = [{"questions": []}]
+    spec = create_spec(api)
+    policy = {"files": "auto", "commands": "off", "github": "ask"}
+    assert api.put("/api/v1/settings/permissions", json=policy).status_code == 200
+    built = api.post(f"/api/v1/specs/{spec['id']}/prototype").json()
+    run = api.get(f"/api/v1/runs/{built['prototype_run_id']}").json()
+    assert run["permissions"] == policy
+
+
 def test_a_prototype_is_built_apart_and_discarded_with_the_feedback_kept(
     api: TestClient, model: Model, settings: Settings
 ) -> None:
