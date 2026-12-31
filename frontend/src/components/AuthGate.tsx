@@ -63,7 +63,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       <form className="panel stack" onSubmit={(event) => void submit(event)}>
         <label className="field">
           <span className="field__label">Name</span>
-          <input
+          <input dir="auto"
             className="input"
             autoComplete="username"
             value={name}

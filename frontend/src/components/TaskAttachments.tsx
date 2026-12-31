@@ -374,7 +374,7 @@ function WorkspaceFilesDrawer({
         <label className="visually-hidden" htmlFor="pick-find">
           Find files
         </label>
-        <input
+        <input dir="auto"
           id="pick-find"
           type="search"
           className="input"
@@ -500,7 +500,7 @@ function ContextDrawer({
             <label className="visually-hidden" htmlFor="context-search">
               Search earlier tasks
             </label>
-            <input
+            <input dir="auto"
               id="context-search"
               type="search"
               className="input"

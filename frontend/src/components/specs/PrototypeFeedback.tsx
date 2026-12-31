@@ -64,7 +64,7 @@ export function PrototypeFeedback({
             <label className="field__label" htmlFor={`${id}-reaction`}>
               What do you think of it?
             </label>
-            <textarea
+            <textarea dir="auto"
               id={`${id}-reaction`}
               className="textarea textarea--short"
               rows={3}

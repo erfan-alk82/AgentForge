@@ -65,7 +65,7 @@ export function Questions({
                 ))}
               </div>
             )}
-            <input
+            <input dir="auto"
               id={`${id}-${index}`}
               className="input"
               maxLength={ANSWER_MAX}

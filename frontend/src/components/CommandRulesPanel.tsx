@@ -147,7 +147,7 @@ export function CommandRulesForm({
           </div>
           <label className="field">
             <span className="field__label">Command pattern</span>
-            <input
+            <input dir="auto"
               ref={patternRef}
               className="input mono"
               value={draft.pattern}
@@ -168,7 +168,7 @@ export function CommandRulesForm({
           )}
           <label className="field">
             <span className="field__label">Folder pattern (optional)</span>
-            <input
+            <input dir="auto"
               className="input mono"
               value={draft.directory}
               maxLength={300}

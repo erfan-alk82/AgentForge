@@ -131,7 +131,7 @@ export function MarketplacePanel({ installed, onPreview }: PanelProps) {
           <label className="visually-hidden" htmlFor="catalog-search">
             Search skills
           </label>
-          <input
+          <input dir="auto"
             id="catalog-search"
             type="search"
             className="input"
@@ -421,7 +421,7 @@ export function PreviewDrawer({
               <label className="field__label" htmlFor={`${id}-pin`}>
                 Pin to a version <span className="field__hint">· optional</span>
               </label>
-              <input
+              <input dir="auto"
                 id={`${id}-pin`}
                 className="input mono"
                 value={pin}

@@ -76,7 +76,7 @@ export function ChatView({ chatId, providers }: Props) {
                 aria-current={chat.id === chatId ? "page" : undefined}
               >
                 <MessageSquare size={14} aria-hidden />
-                <span className="chat__item-title">{chat.title}</span>
+                <span dir="auto" className="chat__item-title">{chat.title}</span>
                 <span className="chat__item-time">{relativeTime(chat.updated_at)}</span>
               </a>
             </li>
@@ -232,7 +232,7 @@ function Conversation({
   return (
     <section className="chat__main" aria-labelledby={`${id}-title`}>
       <header className="chat__head">
-        <h1 className="chat__title" id={`${id}-title`}>
+        <h1 dir="auto" className="chat__title" id={`${id}-title`}>
           {chat?.title ?? "New chat"}
         </h1>
         <label className="visually-hidden" htmlFor={`${id}-model`}>
@@ -324,7 +324,7 @@ function Conversation({
         <label className="visually-hidden" htmlFor={`${id}-input`}>
           Message
         </label>
-        <textarea
+        <textarea dir="auto"
           id={`${id}-input`}
           ref={inputRef}
           className="textarea chat__input"
@@ -389,17 +389,17 @@ function MessageBubble({ message, providerId }: { message: ChatMessage; provider
 }
 
 /** Text with fenced code blocks and `inline code`; always rendered as text, never HTML. */
-function MessageBody({ text }: { text: string }) {
+export function MessageBody({ text }: { text: string }) {
   return (
     <>
       {splitMessage(text).map((part, index) =>
         part.kind === "code" ? (
           <CodeBlock key={index} code={part.text} language={part.language} />
         ) : (
-          <p key={index} className="msg__text">
+          <p key={index} dir="auto" className="msg__text">
             {part.text.split(/(`[^`\n]+`)/g).map((chunk, i) =>
               chunk.length > 2 && chunk.startsWith("`") && chunk.endsWith("`") ? (
-                <code key={i} className="msg__code">
+                <code key={i} dir="ltr" className="msg__code">
                   {chunk.slice(1, -1)}
                 </code>
               ) : (
@@ -415,7 +415,7 @@ function MessageBody({ text }: { text: string }) {
 
 function CodeBlock({ code, language }: { code: string; language: string }) {
   return (
-    <div className="msg__codeblock">
+    <div dir="ltr" className="msg__codeblock">
       <div className="msg__codehead">
         <span>{language || "code"}</span>
         <CopyButton text={code} what="code" showLabel className="msg__action" />

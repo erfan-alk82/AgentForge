@@ -97,7 +97,7 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
             <label className="field__label" htmlFor={`${id}-more`}>
               Extra instruction (optional)
             </label>
-            <textarea
+            <textarea dir="auto"
               id={`${id}-more`}
               className="textarea textarea--short"
               rows={3}

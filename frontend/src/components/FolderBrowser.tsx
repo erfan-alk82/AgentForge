@@ -156,7 +156,7 @@ export function FolderBrowser({ isOpen, onClose, onPick }: Props) {
         <label className="visually-hidden" htmlFor={`${id}-new`}>
           New folder name
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-new`}
           className="input"
           value={newName}

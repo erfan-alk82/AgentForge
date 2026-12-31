@@ -51,7 +51,7 @@ export function ReviewPull({ repo }: { repo: string }) {
           <label className="field__label" htmlFor={`${id}-number`}>
             Pull request number
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-number`}
             className="input"
             inputMode="numeric"
@@ -97,7 +97,7 @@ export function ReviewPull({ repo }: { repo: string }) {
           )}
           <label className="field">
             <span className="field__label">Findings to post</span>
-            <textarea
+            <textarea dir="auto"
               className="textarea"
               rows={10}
               value={draft.body}

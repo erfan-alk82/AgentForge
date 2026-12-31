@@ -118,7 +118,7 @@ export function QuickSwitcher({ runs }: { runs: readonly Run[] }) {
         >
           <div className="quick__field">
             <Search size={18} aria-hidden />
-            <input
+            <input dir="auto"
               className="quick__input"
               role="combobox"
               aria-label="Search pages and tasks"

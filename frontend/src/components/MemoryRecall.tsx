@@ -55,7 +55,7 @@ export function MemoryRecall({ workspace, onOpen }: Props) {
         <label className="visually-hidden" htmlFor={`${id}-files`}>
           Files (optional)
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-files`}
           className="input mono"
           value={files}

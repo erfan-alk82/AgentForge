@@ -306,7 +306,7 @@ function FilesPanel({ workspace }: { workspace: Workspace }) {
         <label className="visually-hidden" htmlFor="ws-find">
           Find files
         </label>
-        <input
+        <input dir="auto"
           id="ws-find"
           type="search"
           className="input"

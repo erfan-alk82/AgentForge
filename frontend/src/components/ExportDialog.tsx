@@ -129,9 +129,9 @@ function ExportForm({ choice, onClose }: { choice: ExportChoice; onClose: () => 
           {label}
         </label>
         {multiline ? (
-          <textarea className="textarea textarea--short" rows={3} {...shared} />
+          <textarea dir="auto" className="textarea textarea--short" rows={3} {...shared} />
         ) : (
-          <input className="input" {...shared} />
+          <input dir="auto" className="input" {...shared} />
         )}
         {problem && (
           <span className="field__error" id={`${id}-${key}-error`} role="alert">

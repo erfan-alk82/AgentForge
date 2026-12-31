@@ -46,7 +46,7 @@ export function ContinueBox({ run, onStarted }: Props) {
         <CornerDownRight size={14} aria-hidden /> Follow up on this task
       </label>
       <div className="continue__row">
-        <textarea
+        <textarea dir="auto"
           id={`${id}-next`}
           className="textarea textarea--short"
           value={task}

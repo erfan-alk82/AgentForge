@@ -70,7 +70,7 @@ export function SignOff({
         <label className="field__label" htmlFor={`${id}-reason`}>
           What should change?
         </label>
-        <textarea
+        <textarea dir="auto"
           ref={field}
           id={`${id}-reason`}
           className="textarea textarea--short"

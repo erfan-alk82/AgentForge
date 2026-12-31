@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
 
-/** A password or token field with a show/hide toggle. Takes the same props as <input>. */
+/** A password or token field with a show/hide toggle. Takes the same props as <input dir="auto">. */
 export function PasswordInput({ className = "input", ...props }: Props) {
   const [isVisible, setVisible] = useState(false);
   const label = isVisible ? "Hide value" : "Show value";

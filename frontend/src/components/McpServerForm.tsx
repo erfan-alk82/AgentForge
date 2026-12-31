@@ -116,7 +116,7 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
         <label className="field__label" htmlFor={`${id}-name`}>
           Name
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-name`}
           className="input"
           value={name}
@@ -130,7 +130,7 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
         <label className="field__label" htmlFor={`${id}-command`}>
           Command
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-command`}
           className="input mono"
           value={command}
@@ -144,7 +144,7 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
         <label className="field__label" htmlFor={`${id}-args`}>
           Arguments
         </label>
-        <textarea
+        <textarea dir="ltr"
           id={`${id}-args`}
           className="input mono"
           rows={3}
@@ -163,7 +163,7 @@ export function McpServerForm({ isOpen, server, onClose, onSave }: Props) {
         <label className="field__label" htmlFor={`${id}-env`}>
           Environment variables
         </label>
-        <textarea
+        <textarea dir="ltr"
           id={`${id}-env`}
           className="input mono"
           rows={3}

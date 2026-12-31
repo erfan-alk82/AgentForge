@@ -183,7 +183,7 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
           <label className="field__label" htmlFor={`${id}-name`}>
             Name
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-name`}
             className="input"
             value={name}
@@ -196,7 +196,7 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
           <label className="field__label" htmlFor={`${id}-location`}>
             {kind === "github" ? "Repository" : kind === "folder" ? "Folder" : "Index URL"}
           </label>
-          <input
+          <input dir="auto"
             id={`${id}-location`}
             className="input mono"
             value={location}
@@ -215,7 +215,7 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
               <label className="field__label" htmlFor={`${id}-ref`}>
                 Branch or tag
               </label>
-              <input
+              <input dir="auto"
                 id={`${id}-ref`}
                 className="input mono"
                 value={ref}

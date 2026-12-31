@@ -202,7 +202,7 @@ function RunList({ route, runs }: { route: Route; runs: Resource<Run[]> }) {
           <label className="visually-hidden" htmlFor="run-search">
             Search tasks
           </label>
-          <input
+          <input dir="auto"
             id="run-search"
             type="search"
             className="sidebar__search-input"

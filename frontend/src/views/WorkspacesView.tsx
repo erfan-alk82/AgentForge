@@ -135,7 +135,7 @@ export function WorkspacesView({ workspaces, roots }: Props) {
                 <label className="visually-hidden" htmlFor="ws-search">
                   Filter workspaces
                 </label>
-                <input
+                <input dir="auto"
                   id="ws-search"
                   type="search"
                   className="input"
@@ -278,7 +278,7 @@ function RenameForm({
       <label className="visually-hidden" htmlFor="ws-rename">
         Workspace name
       </label>
-      <input
+      <input dir="auto"
         id="ws-rename"
         className="input"
         value={name}
@@ -386,7 +386,7 @@ function CloneDrawer({
         <label className="field__label" htmlFor={`${id}-repo`}>
           Repository
         </label>
-        <input
+        <input dir="auto"
           ref={repoRef}
           id={`${id}-repo`}
           className="input mono"
@@ -410,7 +410,7 @@ function CloneDrawer({
         <label className="field__label" htmlFor={`${id}-parent`}>
           Put it inside
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-parent`}
           className="input mono"
           value={target}
@@ -422,7 +422,7 @@ function CloneDrawer({
           Folder name{" "}
           <span className="field__hint">· optional, defaults to the repository name</span>
         </label>
-        <input
+        <input dir="auto"
           id={`${id}-folder`}
           className="input mono"
           value={folder}
