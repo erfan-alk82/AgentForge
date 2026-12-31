@@ -26,9 +26,15 @@ def test_a_fixable_cause_pauses_and_survives_a_restart(
         run = _finished(api, run_id)
         assert (run["status"], run["paused"]["reason"]) == ("failed", reason)
     with _server(settings, Models(fault)) as api:  # type: ignore[arg-type]
-        assert api.get(f"/api/v1/runs/{run_id}").json()["paused"]["reason"] == reason
+        url = f"/api/v1/runs/{run_id}"
+        detail = api.get(url).json()
+        assert detail["paused"]["reason"] == reason
+        listed = next(r for r in api.get("/api/v1/runs").json() if r["id"] == run_id)
+        assert detail["resumable"] and listed["resumable"]
+        assert api.get(f"{url}/continuation").json()["can_continue"]
         stopped = api.post(f"/api/v1/runs/{run_id}/cancel").json()
         assert (stopped["status"], stopped["paused"]) == ("cancelled", None)
+        assert stopped["resumable"] == api.get(url).json()["resumable"] is True
 
 
 def test_pausing_can_be_turned_off(settings: Settings, tmp_path: Path) -> None:

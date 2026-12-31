@@ -399,7 +399,8 @@ async def set_pause_policy(body: PausePolicy, services: ServicesDep) -> PausePol
 
 @router.post("/api/v1/runs/{run_id}/cancel", response_model=RunOut)
 async def cancel_run(run_id: str, services: ServicesDep) -> RunOut:
-    return RunOut.from_record(await services.runs.cancel(run_id))
+    await services.runs.cancel(run_id)
+    return await get_run(run_id, services)
 
 
 @router.get("/api/v1/runs/{run_id}/events")

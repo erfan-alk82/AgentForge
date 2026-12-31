@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { api } from "../api/client";
 import type { Run } from "../api/types";
@@ -12,10 +12,14 @@ import { LoadError } from "./States";
 
 /** Tasks waiting for a person or for time, listed beside the approvals. */
 export function PausedTasks() {
-  const runs = useResource(api.listRuns);
+  const runs = useResource(api.listRuns, 15_000);
   const [continuing, setContinuing] = useState<Run | null>(null);
   useProjectEvents(["run."], runs.reload);
-  const paused = (runs.data ?? []).filter((run) => run.paused);
+  const paused = (runs.data ?? []).filter((run) => run.paused && run.status === "failed");
+  const stillPaused = paused.some((run) => run.id === continuing?.id && run.resumable);
+  useEffect(() => {
+    if (!stillPaused) setContinuing(null);
+  }, [stillPaused]);
 
   if (runs.error && !runs.data) {
     return <LoadError message={`Couldn’t load paused tasks. ${runs.error}`} onRetry={runs.reload} />;
@@ -34,22 +38,28 @@ export function PausedTasks() {
               <a href={routeHref.run(run.id)}>{firstLine(run.task)}</a>
               <span className="field__hint">{pauseReason(run.paused!)}</span>
             </div>
-            <button
-              type="button"
-              className="btn"
-              aria-label={`Continue ${firstLine(run.task)}`}
-              onClick={() => setContinuing(run)}
-            >
-              <Play size={14} aria-hidden /> Continue
-            </button>
+            {run.resumable ? (
+              <button
+                type="button"
+                className="btn"
+                aria-label={`Continue ${firstLine(run.task)}`}
+                onClick={() => setContinuing(run)}
+              >
+                <Play size={14} aria-hidden /> Continue
+              </button>
+            ) : <a href={routeHref.run(run.id)}>View task</a>}
           </li>
         ))}
       </ul>
-      {continuing && (
+      {continuing && stillPaused && (
         <ContinueDrawer
           run={continuing}
           onClose={() => setContinuing(null)}
-          onContinued={(next) => navigate(routeHref.run(next.id))}
+          onContinued={(next) => {
+            setContinuing(null);
+            void runs.reload();
+            navigate(routeHref.run(next.id));
+          }}
         />
       )}
     </section>

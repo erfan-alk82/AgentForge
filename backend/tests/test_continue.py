@@ -126,7 +126,8 @@ def test_a_cancelled_task_continues_once_and_asks_about_changed_files(
     with _server(settings, models) as api:  # type: ignore[arg-type]
         run_id, good = _start(api, tmp_path / "work")
         _until(lambda: ("bad", "step2") in models.calls)
-        api.post(f"/api/v1/runs/{run_id}/cancel")
+        stopped = api.post(f"/api/v1/runs/{run_id}/cancel").json()
+        assert stopped["resumable"]
         cancelled = _finished(api, run_id)
         assert (cancelled["status"], cancelled["error_code"]) == ("cancelled", "cancelled")
 
