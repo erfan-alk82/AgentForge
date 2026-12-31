@@ -11,7 +11,7 @@ resolution-markers = [
 
 [[package]]
 name = "agentforge"
-version = "1.2.0"
+version = "1.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -54,7 +54,7 @@ rust = [{ name = "agentforge-core", directory = "../rust/agentforge-core" }]
 
 [[package]]
 name = "agentforge-core"
-version = "1.2.0"
+version = "1.4.0"
 source = { directory = "../rust/agentforge-core" }
 
 [[package]]
