@@ -2,7 +2,8 @@
 
 The web build uses the horizontal Manrope outlines in `frontend/public/brand`.
 The editable vector paths and exports live in `AgentForge-logo-patina`.
-The native bridge keeps the existing desktop mark and skips web palette activation.
+The desktop shell uses the same palette and wordmark. Generate desktop icons from
+`frontend/public/favicon.svg` with `tauri icon` and copy icon.png, icon.ico and icon.icns into `desktop/icons`.
 
 ## Run a separate local preview
 

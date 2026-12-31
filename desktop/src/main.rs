@@ -46,7 +46,21 @@ fn main() {
                     window.addEventListener('load', async () => {
                       const r = await fetch('/api/v1/monitoring/summary');
                       if (r.ok && typeof (await r.json()).active_runs === 'number'
-                          && document.querySelector('#root > *')) location.assign('/desktop/ready');
+                          && document.documentElement.dataset.palette === 'patina') {
+                        // AuthGate resolves asynchronously after window load.
+                        let mark;
+                        for (let i = 0; i < 200; i++) {
+                          mark = document.querySelector('.brand__wordmark');
+                          if (mark) break;
+                          await new Promise(resolve => setTimeout(resolve, 100));
+                        }
+                        if (!mark) return;
+                        await mark.decode();
+                        const dark = new Image();
+                        dark.src = '/brand/dark.svg';
+                        await dark.decode();
+                        location.assign('/desktop/ready');
+                      }
                     });
                 "#,
                 );
