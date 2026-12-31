@@ -17,7 +17,7 @@ const KINDS: { kind: Kind; label: string; tools: string; Icon: typeof Terminal }
 
 const MODES: { mode: PermissionMode; label: string; hint: string }[] = [
   { mode: "ask", label: "Ask", hint: "Wait for my approval each time" },
-  { mode: "auto", label: "Auto", hint: "Run without asking" },
+  { mode: "auto", label: "Auto", hint: "Run eligible actions without asking" },
   { mode: "off", label: "Off", hint: "Agents cannot do this" },
 ];
 

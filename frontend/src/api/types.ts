@@ -262,6 +262,7 @@ export interface Approval {
 
 /** A pending approval with what is needed to decide it (GET /approvals/inbox). */
 export interface InboxItem extends Approval {
+  approval_reason?: string | null;
   run_task: string;
   workspace: string;
   run_status: RunStatus;

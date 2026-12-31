@@ -89,6 +89,7 @@ def test_inbox_lists_pending_approvals_across_tasks_with_context(
     assert item["run_task"] == "alpha task" and item["workspace"] == str(tmp_path)
     assert item["tool"] == "write_file" and item["arguments"]["path"] == "alpha.txt"
     assert item["run_status"] == "awaiting_approval"
+    assert item["approval_reason"] == "File changes require approval for this task."
     assert item["preview"] and "alpha.txt" in item["preview"], "the diff to review"
     assert inbox[1]["preview"] is None, "a new file has no diff; the UI shows its content"
 

@@ -28,6 +28,7 @@ class InboxItem:
     preview: str | None
     agent_name: str | None = None
     warnings: tuple[str, ...] = ()
+    approval_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ async def pending_items(storage: StorageBackend) -> list[InboxItem]:
                     preview=call.get("preview"),
                     agent_name=call.get("agent_name"),
                     warnings=tuple(call.get("warnings") or ()),
+                    approval_reason=call.get("approval_reason"),
                 )
             )
     items.sort(key=lambda item: item.approval.created_at)

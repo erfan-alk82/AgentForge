@@ -171,24 +171,42 @@ def approval(
     rules: Sequence[CommandRule] = (),
 ) -> str:
     """Returns "ask" (a person), "auto", or "rule" when an allow rule spares the question."""
+    return approval_decision(
+        tool, arguments, permissions, root, configured=configured, rules=rules
+    )[0]
+
+
+def approval_decision(
+    tool: Tool,
+    arguments: dict[str, Any],
+    permissions: Permissions | None,
+    root: Path | None = None,
+    *,
+    configured: bool = False,
+    rules: Sequence[CommandRule] = (),
+) -> tuple[str, str | None]:
+    """Return the mode and a user-facing explanation without repeating tool inputs."""
     if tool.always_ask:
-        return "ask"
+        return "ask", "This tool always requires confirmation."
     kind = category(tool)
     if kind is None:
-        return "auto"
+        return "auto", None
     if kind == "mcp":
-        return "auto" if tool.auto_approve else "ask"
+        if tool.auto_approve:
+            return "auto", None
+        return "ask", "This MCP tool is set to Ask in Integrations."
     if permissions is None or getattr(permissions, kind) != "auto":
-        return "ask"
+        label = {"files": "File changes", "commands": "Commands", "github": "GitHub actions"}[kind]
+        return "ask", f"{label} require approval for this task."
     if kind != "commands":
-        return "auto"
+        return "auto", None
     if is_risky(arguments):
-        return "ask"
+        return "ask", "This command may be destructive or hard to undo."
     # A project owner wrote the test and lint commands, so they are not second-guessed.
     if configured:
-        return "auto"
+        return "auto", None
     if root is None:
-        return "ask"
+        return "ask", "The workspace is unavailable for command review."
     found = review_command(tool, arguments, root)
     by_rule = False
     if found.reason is not None:
@@ -199,12 +217,12 @@ def approval(
             and allowed_by(rules, found.needs, _folders(found, root))
         )
         if not by_rule:
-            return "ask"
+            return "ask", "This command falls outside the workspace's automatic command rules."
     if found.changes and permissions.files != "auto":
-        return "ask"
+        return "ask", "This command changes files and file changes are not set to Auto."
     if found.publishes and permissions.github != "auto":
-        return "ask"
-    return "rule" if by_rule else "auto"
+        return "ask", "This command publishes changes and GitHub actions are not set to Auto."
+    return ("rule" if by_rule else "auto"), None
 
 
 _STRICTNESS = {"off": 0, "ask": 1, "auto": 2}

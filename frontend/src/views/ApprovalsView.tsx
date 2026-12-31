@@ -324,6 +324,7 @@ function InboxRow(props: RowProps) {
           </span>
           <time dateTime={item.created_at}>{relativeTime(item.created_at)}</time>
         </p>
+        {item.approval_reason && <p className="field__hint">{item.approval_reason}</p>}
         <MemoryWarnings warnings={item.warnings ?? []} />
         <RequestDetail item={item} isOpen={isOpen} />
       </div>

@@ -14,7 +14,12 @@ from typing import Any
 
 from agentforge.agent.checks import MAX_FIX_ROUNDS, Checks, VerificationError, publishes
 from agentforge.agent.escalation import FAILURES_PER_TIER, TierLadder
-from agentforge.agent.permissions import approval, changed_paths, is_protected_path, refusing_rule
+from agentforge.agent.permissions import (
+    approval_decision,
+    changed_paths,
+    is_protected_path,
+    refusing_rule,
+)
 from agentforge.agent.policy import ActionRecord, Oversight, describe, outcome_of
 from agentforge.agent.roles import PublishGuard, RejectionHook
 from agentforge.agent.text_tools import looks_like_tool_call, parse_text_tool_calls
@@ -312,8 +317,9 @@ class AgentLoop:
         root = self._workspace.root
         denied = refusing_rule(tool, call.arguments, root, rules) if tool else None
         gate = "auto"
+        reason = None
         if tool is not None:
-            gate = approval(
+            gate, reason = approval_decision(
                 tool,
                 call.arguments,
                 self._permissions,
@@ -326,13 +332,23 @@ class AgentLoop:
             rule = await tool.gate(self._workspace, call.arguments)
         if rule == "allowed":
             gate = "auto"
+            reason = None
+        elif rule == "ask":
+            reason = "The repository policy requires review of this action."
         # Nothing set up in the project lifts this: not permissions, rules or repositories.
         if tool is not None and tool.requires_approval and self._workspace.always_ask:
             gate = "ask"
+            reason = "This task requires manual review of every change."
         # A change to a file with recorded decisions always asks, even if permissions allow it,
         # and so does a change to a file that can make git or an editor run code.
         repeated = (
             tool is not None and tool.requires_approval and call_key(call) in self._unconfirmed
+        )
+        unread_command = unread and tool is not None and tool.name == "run_command"
+        protected = (
+            tool is not None
+            and tool.name in FILE_CHANGE_TOOLS
+            and is_protected_path(root, call.arguments.get("path"))
         )
         must_ask = (
             denied is None
@@ -341,15 +357,19 @@ class AgentLoop:
                 gate == "ask"
                 or rule == "ask"
                 or repeated
-                or (unread and tool is not None and tool.name == "run_command")
+                or unread_command
                 or bool(decisions)
-                or (
-                    tool is not None
-                    and tool.name in FILE_CHANGE_TOOLS
-                    and is_protected_path(root, call.arguments.get("path"))
-                )
+                or protected
             )
         )
+        if repeated:
+            reason = "The previous attempt was interrupted. This action may already have run."
+        elif unread_command:
+            reason = "The project command rules could not be loaded."
+        elif decisions:
+            reason = "This file has recorded decisions that need review."
+        elif protected:
+            reason = "This file can affect how other tools execute code."
         warnings = await self._warnings_about(tool, call) if must_ask and not preview_error else []
         await self._emit(
             "tool.call",
@@ -358,6 +378,7 @@ class AgentLoop:
                 "tool": call.name,
                 "arguments": call.arguments,
                 "requires_approval": must_ask,
+                **({"approval_reason": reason} if must_ask and not preview_error else {}),
                 # Allowed by the task's permissions or a project rule without asking.
                 "auto_approved": bool(
                     tool

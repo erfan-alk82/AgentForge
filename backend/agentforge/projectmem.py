@@ -292,6 +292,9 @@ class OutcomeRecorder:
                 "tool": call.name,
                 "arguments": args,
                 "requires_approval": mode == "ask",
+                "approval_reason": "This project memory tool requires review."
+                if mode == "ask"
+                else None,
                 "auto_approved": mode == "auto",
                 "preview": None,
             },

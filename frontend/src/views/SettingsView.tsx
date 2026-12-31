@@ -64,9 +64,15 @@ export function SettingsView() {
               <ShieldCheck size={16} aria-hidden /> Approvals and access
             </h3>
             <p className="field__hint">
-              Defaults for every new task; a task can change them for itself. Ask: each action
-              waits for you. Auto: it runs without asking and still shows in the timeline. Off:
-              agents don't get those tools at all.
+              These defaults apply to new tasks in this project. A task can have its own settings.
+              Continuing a task keeps its saved choices within project limits. Ask waits for
+              confirmation. Auto runs eligible actions and records them in the timeline. Off
+              removes those tools.
+            </p>
+            <p className="field__hint">
+              Protected files, recorded decisions and interrupted actions with unknown results
+              still need review. Manage MCP tools individually in Integrations. A paused task
+              may need a model, budget or quota change before it can continue.
             </p>
           </div>
           <form className="split__body panel stack" onSubmit={(event) => void save(event)}>

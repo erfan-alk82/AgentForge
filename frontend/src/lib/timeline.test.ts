@@ -11,6 +11,23 @@ const ev = (type: string, data: Record<string, unknown> = {}): RunEvent => ({
 });
 
 describe("buildTimeline", () => {
+  it("keeps decisions and reasons on the right node when call IDs collide", () => {
+    const entries = buildTimeline([
+      ev("tool.call", { node: "a", call_id: "1", approval_reason: "Protected file" }),
+      ev("tool.call", { node: "b", call_id: "1", approval_reason: "Manual review" }),
+      ev("approval.requested", { node: "a", call_id: "1", approval_id: "x" }),
+      ev("approval.requested", { node: "b", call_id: "1", approval_id: "y" }),
+      ev("approval.decided", { approval_id: "x", approved: true }),
+      ev("tool.result", { node: "a", call_id: "1", ok: true, output: "done" }),
+    ]);
+    expect(entries[0]).toMatchObject({
+      approvalReason: "Protected file", approval: { state: "approved" }, result: { ok: true },
+    });
+    expect(entries[1]).toMatchObject({
+      approvalReason: "Manual review", approval: { state: "pending" }, result: null,
+    });
+  });
+
   it("folds approval and result into the matching tool call", () => {
     const entries = buildTimeline([
       ev("run.started", { workspace: "/ws" }),

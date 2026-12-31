@@ -345,6 +345,7 @@ class InboxItemOut(ApprovalOut):
     agent_name: str | None = None
     node: str | None
     preview: str | None = Field(description="Diff or command preview, when the tool has one.")
+    approval_reason: str | None = None
     warnings: list[str] = Field(
         default_factory=list, description="Past trouble with the file, from project memory."
     )
@@ -360,6 +361,7 @@ class InboxItemOut(ApprovalOut):
             agent_name=item.agent_name,
             node=item.node,
             preview=item.preview,
+            approval_reason=item.approval_reason,
             warnings=list(item.warnings),
         )
 
