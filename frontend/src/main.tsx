@@ -17,6 +17,7 @@ import "./controls.css";
 import "./github.css";
 import "./specs.css";
 import "./integrations.css";
+import "./patina.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
