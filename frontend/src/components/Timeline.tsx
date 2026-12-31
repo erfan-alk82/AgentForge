@@ -9,6 +9,7 @@ import {
   FilePen,
   FileText,
   FolderOpen,
+  Pause,
   MessageSquare,
   PenLine,
   Play,
@@ -22,7 +23,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { MemoryEntry, TimelineEntry, ToolEntry } from "../lib/timeline";
+import type { EndStatus, MemoryEntry, TimelineEntry, ToolEntry } from "../lib/timeline";
 import { routeHref } from "../hooks/useHashRoute";
 import { ApprovalGate } from "./ApprovalGate";
 import { CopyButton } from "./ui/CopyButton";
@@ -377,9 +378,10 @@ function ToolOutput({ entry }: { entry: ToolEntry }) {
   );
 }
 
-function EndRow({ status, text }: { status: "completed" | "failed" | "cancelled"; text: string }) {
+function EndRow({ status, text }: { status: EndStatus; text: string }) {
   const config = {
     completed: { icon: CheckCircle2, title: "Done", tone: "ok" as const },
+    paused: { icon: Pause, title: "Paused", tone: "gate" as const },
     failed: { icon: XCircle, title: "Failed", tone: "error" as const },
     cancelled: { icon: Ban, title: "Cancelled", tone: undefined },
   }[status];

@@ -86,8 +86,16 @@ def next_attempt(
     pause: dict[str, Any], events: Sequence[RunEvent], rules: PausePolicy, now: datetime
 ) -> bool:
     """Whether a paused run should continue by itself now."""
+    at = next_retry_at(pause, events, rules, now)
+    return at is not None and now >= at
+
+
+def next_retry_at(
+    pause: dict[str, Any], events: Sequence[RunEvent], rules: PausePolicy, now: datetime
+) -> datetime | None:
+    """Earliest eligible retry, shared by the scheduler and the continuation preview."""
     if not (rules.enabled and rules.auto_continue) or pause.get("reason") not in AUTO:
-        return False
+        return None
     # Counted since a person last continued it.
     attempts, first = 0, None
     for event in events:
@@ -99,13 +107,15 @@ def next_attempt(
         elif event.type == "run.failed" and event.data.get("paused") and first is None:
             first = event.created_at
     if attempts >= rules.max_attempts:
-        return False
-    if first is not None and now - first > timedelta(hours=rules.max_hours):
-        return False
+        return None
     until = pause.get("until")
     if until:
-        return now >= datetime.fromisoformat(until)
-    return now >= datetime.fromisoformat(pause["at"]) + timedelta(seconds=BACKOFF_S * 2**attempts)
+        at = datetime.fromisoformat(until)
+    else:
+        at = datetime.fromisoformat(pause["at"]) + timedelta(seconds=BACKOFF_S * 2**attempts)
+    if first is not None and max(now, at) - first > timedelta(hours=rules.max_hours):
+        return None
+    return at
 
 
 class AutoContinuer:

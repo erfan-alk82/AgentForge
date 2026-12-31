@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import type { Run } from "../api/types";
 import { ContinueDrawer } from "./ContinueDrawer";
 
@@ -12,6 +12,27 @@ const RUN = {
 
 describe("continuing a stopped task", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("refreshes the preview after a concurrent retry and prevents duplicate submissions", async () => {
+    vi.spyOn(api, "listProviders").mockResolvedValue([]);
+    vi.spyOn(api, "continuation").mockResolvedValueOnce({
+      can_continue: true, why_not: null, error_code: null, error: null, suggestion: null,
+      steps: [], changed_files: [], changed_count: 0, folder_checked: true,
+      next_retry_at: "2026-12-01T10:00:00Z",
+    }).mockResolvedValueOnce({
+      can_continue: false, why_not: "Already running.", error_code: null, error: null,
+      suggestion: null, steps: [], changed_files: [], changed_count: 0, folder_checked: true,
+    });
+    const resume = vi.spyOn(api, "resumeRun").mockRejectedValue(
+      new ApiError(409, "run_not_resumable", "This task is already being continued."),
+    );
+    render(<ContinueDrawer run={RUN} onClose={vi.fn()} onContinued={vi.fn()} />);
+    expect(await screen.findByText(/Automatic retry eligible/)).toBeVisible();
+    await userEvent.dblClick(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Already running.")).toBeVisible();
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
 
   it("waits for a yes when the folder changed", async () => {
     const user = userEvent.setup();

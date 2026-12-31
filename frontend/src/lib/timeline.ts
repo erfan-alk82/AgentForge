@@ -32,7 +32,7 @@ export interface Decision {
   body: string;
 }
 
-export type EndStatus = "completed" | "failed" | "cancelled";
+export type EndStatus = "completed" | "failed" | "cancelled" | "paused";
 
 export interface MemoryRef {
   id: string;
@@ -259,7 +259,8 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
       // The final summary is also the last agent message; show it once, in the result.
       const last = entries.at(-1);
       if (last?.kind === "message" && last.text === text) entries.pop();
-      entries.push({ kind: "end", key, status: END_EVENTS[type], text });
+      const status = type === "run.failed" && data.paused ? "paused" : END_EVENTS[type];
+      entries.push({ kind: "end", key, status, text });
     }
   }
   return entries.at(-1)?.kind === "end" ? entries.map(expirePending) : entries;

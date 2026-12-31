@@ -29,7 +29,9 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
   const running = runs.filter((r) => r.status === "running").length;
   // The same tasks as the count beside Approvals in the sidebar.
   const waiting = runs.filter((r) => r.status === "awaiting_approval").length;
-  const paused = runs.filter((r) => r.paused).length;
+  const pausedTasks = runs.filter((r) => r.paused && r.status === "failed");
+  const paused = pausedTasks.length;
+  const destination = paused === 1 && !waiting ? routeHref.run(pausedTasks[0].id) : routeHref.approvals;
   const needsYou = waiting + paused;
   const section = pageLabel(route.name);
   const group = groupLabel(route.name);
@@ -81,7 +83,7 @@ export function Topbar({ route, runs, isNavOpen, onOpenNav }: Props) {
       <QuickSwitcher runs={runs} />
       <div className="topbar__status" aria-live="polite">
         {needsYou > 0 && (
-          <a className="status-pill status-pill--gate" href={routeHref.approvals}>
+          <a className="status-pill status-pill--gate" href={destination}>
             {waiting > 0 ? <ShieldAlert size={14} aria-hidden /> : <Pause size={14} aria-hidden />}
             <span>
               {needsYou} <span className="status-pill__text">{needsText(waiting, paused)}</span>

@@ -552,6 +552,7 @@ class ContinuationStep(BaseModel):
 
 
 class ContinuationOut(BaseModel):
+    next_retry_at: datetime | None = None
     can_continue: bool
     why_not: str | None
     error_code: str | None

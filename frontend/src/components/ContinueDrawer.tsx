@@ -1,6 +1,6 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Circle, Play, RotateCw } from "lucide-react";
-import { api, errorMessage } from "../api/client";
+import { api, ApiError, errorMessage } from "../api/client";
 import type { Continuation, ContinueOptions, Permissions, Run } from "../api/types";
 import { useResource } from "../hooks/useResource";
 import { modelLabel } from "../lib/format";
@@ -32,10 +32,11 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
   const [needsAnswer, setNeedsAnswer] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
-  const preview = loaded.data;
+  const submitting = useRef(false);
+  const preview = loaded.error ? undefined : loaded.data;
 
   const submit = async () => {
-    if (!preview?.can_continue || isBusy) return;
+    if (!preview?.can_continue || submitting.current) return;
     if (preview.changed_count > 0 && !accepted) {
       setNeedsAnswer(true);
       document.getElementById(`${id}-accept`)?.focus();
@@ -43,6 +44,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
     }
     // The field already says what is wrong with it.
     if (steps !== null && numberProblem(steps, STEP_RANGE)) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
     const options: ContinueOptions = {
@@ -57,6 +59,12 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
       onContinued(await api.resumeRun(run.id, options));
     } catch (err) {
       setError(errorMessage(err));
+      if (err instanceof ApiError && (err.status === 409 || err.status === 0)) {
+        setAccepted(false);
+        setNeedsAnswer(false);
+        await loaded.reload();
+      }
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -68,12 +76,12 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
     <Drawer
       isOpen
       title="Continue the stopped task"
-      description="Finished agents are not run again. Approvals are asked again."
-      onClose={onClose}
+      description="Finished steps are kept. Actions with an unknown outcome may need your approval."
+      onClose={() => { if (!submitting.current) onClose(); }}
       onSubmit={() => void submit()}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} disabled={isBusy}>
             {preview && !preview.can_continue ? "Close" : "Cancel"}
           </button>
           {preview?.can_continue !== false && (
@@ -94,7 +102,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
       )}
       {!preview && loaded.error && <LoadError message={loaded.error} onRetry={loaded.reload} />}
       {preview && !preview.can_continue && (
-        <div className="notice">
+        <div className="notice" role="status">
           <AlertTriangle size={16} aria-hidden /> <span>{preview.why_not}</span>
         </div>
       )}
@@ -182,7 +190,7 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
           <PermissionsPicker value={permissions} onChange={setPermissions} isCompact />
         </>
       )}
-      {error && (
+      {error && preview?.can_continue && (
         <div className="notice notice--error" role="alert">
           {error}
         </div>
@@ -194,6 +202,13 @@ export function ContinueDrawer({ run, onClose, onContinued }: Props) {
 function WhatHappens({ preview }: { preview: Continuation }) {
   return (
     <>
+      {preview.next_retry_at && (
+        <p className="field__hint" role="status">
+          Automatic retry eligible from{" "}
+          <time dateTime={preview.next_retry_at}>{new Date(preview.next_retry_at).toLocaleString()}</time>.
+          You can also continue manually.
+        </p>
+      )}
       {(preview.error || preview.suggestion) && (
         <div className="notice">
           <AlertTriangle size={16} aria-hidden />

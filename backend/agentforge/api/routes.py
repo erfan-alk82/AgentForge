@@ -56,7 +56,7 @@ from agentforge.context import build_context, load_context_runs
 from agentforge.errors import AppError, ConflictError
 from agentforge.identity import current_scope, project_for_new_rows, scoped_key
 from agentforge.memory.tools import MEMORY_TOOL_INFO
-from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode, SpecRecord
+from agentforge.models import ApprovalStatus, ModelTier, Permissions, RunMode, SpecRecord, utcnow
 from agentforge.pausing import PausePolicy
 from agentforge.providers.litellm_adapter import litellm_available
 from agentforge.services import Services, get_services
@@ -319,6 +319,11 @@ async def continuation_preview(run_id: str, services: ServicesDep) -> Continuati
             state = "stopped"
         steps.append(ContinuationStep(node=node, name=agent.name, state=state))
     return ContinuationOut(
+        next_retry_at=pausing.next_retry_at(
+            run.paused, events, await pausing.policy(services.storage), utcnow()
+        )
+        if run.paused and blocked is None
+        else None,
         can_continue=blocked is None,
         why_not=blocked[1] if blocked else None,
         error_code=run.error_code,

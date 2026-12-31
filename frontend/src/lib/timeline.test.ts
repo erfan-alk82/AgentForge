@@ -11,6 +11,15 @@ const ev = (type: string, data: Record<string, unknown> = {}): RunEvent => ({
 });
 
 describe("buildTimeline", () => {
+  it("distinguishes a recoverable pause from an ordinary failure", () => {
+    const entries = buildTimeline([
+      ev("run.failed", { paused: { reason: "provider_quota" }, error: "Quota reached" }),
+      ev("run.resumed"),
+      ev("run.failed", { error: "Internal error" }),
+    ]);
+    expect(entries[0]).toMatchObject({ kind: "end", status: "paused" });
+    expect(entries[2]).toMatchObject({ kind: "end", status: "failed" });
+  });
   it("keeps decisions and reasons on the right node when call IDs collide", () => {
     const entries = buildTimeline([
       ev("tool.call", { node: "a", call_id: "1", approval_reason: "Protected file" }),

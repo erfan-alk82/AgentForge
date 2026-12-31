@@ -219,6 +219,7 @@ export interface ContinueOptions {
 }
 
 export interface Continuation {
+  next_retry_at?: string | null;
   can_continue: boolean;
   why_not: string | null;
   error_code: string | null;
