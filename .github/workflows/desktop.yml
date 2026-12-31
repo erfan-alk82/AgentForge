@@ -13,12 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            bundle: nsis
-          - os: macos-latest
+          - os: macos-15
             bundle: dmg
-          - os: ubuntu-24.04
-            bundle: appimage
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
