@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { confirmAction } from "../lib/confirm";
 import {
   AlertCircle,
@@ -54,6 +54,9 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCancelling, setCancelling] = useState(false);
   const [isContinuing, setContinuing] = useState(false);
+  const [isPausing, setPausing] = useState(false);
+  const activity = useRef<HTMLDivElement>(null);
+  const focusActivity = useRef(false);
   // Bumped to read the task again after a failed load.
   const [attempt, setAttempt] = useState(0);
   // Bumped after a resume, to follow the run's live events again.
@@ -71,14 +74,34 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
       .getRun(runId)
       .then((next) => {
         if (!isCurrent) return;
-        setRun(next);
+        setRun((current) => current && current.id === next.id &&
+          Date.parse(current.updated_at) > Date.parse(next.updated_at) ? current : next);
         setLoadError(null);
       })
       .catch((err: unknown) => isCurrent && setLoadError(errorMessage(err)));
     return () => {
       isCurrent = false;
     };
-  }, [runId, lastEvent?.seq, attempt]);
+  }, [runId, lastEvent?.seq, attempt, stream]);
+
+  // An ended SSE stream cannot announce a retry from the inbox, another tab or the server.
+  const listed = runs.find((item) => item.id === runId);
+  useEffect(() => {
+    if (!run || !listed || ACTIVE_STATUSES.has(run.status)) return;
+    if (!(Date.parse(listed.updated_at) > Date.parse(run.updated_at))) return;
+    setRun(listed);
+    setContinuing(false);
+    setStream((n) => n + 1);
+  }, [listed, run]);
+
+  useEffect(() => {
+    if (run?.status !== "running") setPausing(false);
+    if (focusActivity.current && activity.current) {
+      focusActivity.current = false;
+      activity.current.focus({ preventScroll: true });
+      activity.current.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [run, stream]);
 
   const status = run?.status;
   useEffect(() => {
@@ -102,6 +125,7 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
 
   const provider = providers.find((p) => p.id === run.provider_id);
   const isActive = ACTIVE_STATUSES.has(run.status);
+  const canContinue = !isActive && run.status !== "completed" && run.resumable;
   const pending = findPendingApproval(entries);
   // Live totals while running; the stored totals cover runs loaded after they finished.
   const usage = latestUsage(events) ?? { input: run.input_tokens, output: run.output_tokens };
@@ -138,6 +162,8 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
     setActionError(null);
     try {
       setRun(await api.cancelRun(run.id));
+      setContinuing(false);
+      setStream((n) => n + 1);
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -146,17 +172,26 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
   };
 
   const pause = async () => {
+    if (isPausing) return;
+    setPausing(true);
     setActionError(null);
     try {
       await api.pauseRun(run.id);
       toast("Pausing after the current step");
     } catch (err) {
+      setPausing(false);
       setActionError(errorMessage(err));
     }
   };
 
   const continued = (next: Run) => {
     setContinuing(false);
+    setActionError(null);
+    if (next.id !== runId) {
+      navigate(routeHref.run(next.id));
+      return;
+    }
+    focusActivity.current = true;
     setRun(next);
     setStream((n) => n + 1);
   };
@@ -173,30 +208,27 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
             {run.task}
           </h1>
           <div className="run-head__actions">
-          {isActive && (
-            <button type="button" className="btn" onClick={() => void pause()}>
-              <Pause size={14} aria-hidden /> Pause
+          {run.status === "running" && (
+            <button type="button" className="btn" disabled={isPausing || isCancelling} onClick={() => void pause()}>
+              <Pause size={14} aria-hidden /> {isPausing ? "Pausing…" : "Pause"}
             </button>
           )}
-          {run.paused && (
+          {(isActive || run.paused) && (
             <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
               <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
             </button>
           )}
-          {isActive ? (
-            <button type="button" className="btn" onClick={cancel} disabled={isCancelling}>
-              <Square size={14} aria-hidden /> {isCancelling ? "Stopping…" : "Stop"}
-            </button>
-          ) : run.resumable ? (
+          {canContinue ? (
             <button
               type="button"
               className="btn btn--primary"
               onClick={() => setContinuing(true)}
+              disabled={isCancelling}
               aria-describedby="resume-note"
             >
               <Play size={14} aria-hidden /> Continue
             </button>
-          ) : (
+          ) : !isActive && (
             <button type="button" className="btn" onClick={runAgain}>
               <RotateCcw size={14} aria-hidden /> Run again
             </button>
@@ -213,16 +245,6 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           >
             {isTaskOpen ? "Show less" : "Show the whole task"}
           </button>
-        )}
-        {run.resumable && !isActive && (
-          <p className="notice" id="resume-note">
-            {run.paused ? <Pause size={16} aria-hidden /> : <AlertCircle size={16} aria-hidden />}
-            <span>
-              {run.paused && <strong>Paused. {pauseReason(run.paused)}. </strong>}
-              {run.suggestion ?? "This task stopped."} <strong>Continue</strong> picks it up after
-              the last finished step, with another model if you like.
-            </span>
-          </p>
         )}
         {actionError && (
           <div className="notice notice--error" role="alert">
@@ -323,6 +345,24 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
 
       <Timeline entries={entries} />
 
+      <div ref={activity} tabIndex={-1} role="region" aria-label="Current task step">
+      {canContinue && (
+        <section className="panel stack" aria-labelledby="resume-title">
+          <h2 className="panel__title" id="resume-title">
+            {run.paused ? pauseReason(run.paused) : "Task stopped"}
+          </h2>
+          <p id="resume-note">
+            {run.suggestion && `${run.suggestion} `}
+            Continue from the last saved step in this workspace. Finished steps are kept.
+          </p>
+          <div className="run-head__actions">
+            <button type="button" className="btn btn--primary" disabled={isCancelling}
+              onClick={() => setContinuing(true)} aria-describedby="resume-note">
+              <Play size={14} aria-hidden /> Continue from here
+            </button>
+          </div>
+        </section>
+      )}
       {isActive && !pending && (
         <p className="working" role="status">
           <Loader2 size={16} className="spin" aria-hidden /> Agent is working…
@@ -337,7 +377,14 @@ export function RunView({ runId, providers, onStatusChange, runs }: Props) {
           </button>
         </p>
       )}
-      {!isActive && <ContinueBox run={run} onStarted={onStatusChange} />}
+      </div>
+      {!isActive && !canContinue && <ContinueBox run={run} onStarted={onStatusChange} />}
+      {canContinue && (
+        <details>
+          <summary>Start a separate follow-up instead</summary>
+          <ContinueBox run={run} onStarted={onStatusChange} />
+        </details>
+      )}
       </div>
       </div>
       {isContinuing && (

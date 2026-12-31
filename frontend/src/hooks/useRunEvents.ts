@@ -18,8 +18,11 @@ export function useRunEvents(
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [state, setState] = useState<StreamState>("connecting");
 
+  // Keep the timeline mounted while the same task reconnects after Continue.
+  // Replay is deduplicated by sequence below.
+  useEffect(() => setEvents([]), [runId]);
+
   useEffect(() => {
-    setEvents([]);
     setState("connecting");
     // A resumed run goes on after an earlier `run.failed`, so only the latest event counts.
     let lastType = "";
