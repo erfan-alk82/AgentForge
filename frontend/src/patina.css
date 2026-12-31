@@ -32,4 +32,3 @@
 :root[data-web] .nav-item[aria-current="page"] {
   color: var(--accent);
 }
-
