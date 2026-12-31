@@ -58,6 +58,8 @@ def test_automatic_continuation_stops_at_its_limit(
         run_id, _ = _start(api, tmp_path / "work")
         _finished(api, run_id)
         continuer = api.app.state.continuer  # type: ignore[attr-defined]
+        preview = api.get(f"/api/v1/runs/{run_id}/continuation").json()
+        assert bool(preview["next_retry_at"]) == (fault == "quota")
         later = utcnow() + timedelta(hours=2)
         for _ in range(5):
             api.portal.call(continuer.tick, later)  # type: ignore[union-attr]
@@ -66,6 +68,7 @@ def test_automatic_continuation_stops_at_its_limit(
         automatic = [e for e in events if e["type"] == "run.resumed" and e["data"].get("auto")]
         # A wrong key needs a person; a quota is tried the allowed number of times.
         assert len(automatic) == attempts
+        assert api.get(f"/api/v1/runs/{run_id}/continuation").json()["next_retry_at"] is None
 
 
 def test_nothing_continues_by_itself_unless_the_project_says_so(
