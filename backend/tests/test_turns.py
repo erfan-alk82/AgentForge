@@ -103,6 +103,8 @@ def test_a_call_with_an_unknown_outcome_is_not_repeated_without_approval(
             lambda: api.get("/api/v1/approvals", params={"status": "pending"}).json()
         )
         assert second_write[0]["tool"] == "write_file"
+        inbox = api.get("/api/v1/approvals/inbox").json()
+        assert "may already have run" in inbox[0]["approval_reason"]
         assert not (tmp_path / "work" / "out.txt").exists()
 
 

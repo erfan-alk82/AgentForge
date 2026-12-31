@@ -13,6 +13,7 @@ export interface ToolEntry {
   tool: string;
   args: Record<string, unknown>;
   requiresApproval: boolean;
+  approvalReason?: string;
   /** Allowed by the task's approval settings without asking. */
   autoApproved: boolean;
   /** Unified diff the server computed before asking for approval, if any. */
@@ -110,17 +111,18 @@ function isStructuredReply(agent: string | null, text: string): boolean {
 export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   const toolIndex = new Map<string, number>();
-  const approvalToCall = new Map<string, string>();
+  const approvalToCall = new Map<string, number>();
   const memoryCalls = new Map<string, string | null>();
 
-  const updateTool = (callId: string, patch: Partial<ToolEntry>) => {
-    const index = toolIndex.get(callId);
+  const updateTool = (index: number | undefined, patch: Partial<ToolEntry>) => {
     if (index === undefined) return;
     entries[index] = { ...(entries[index] as ToolEntry), ...patch };
   };
 
   for (const { seq, type, data } of events) {
     const key = String(seq);
+    // Parallel agents may reuse a provider call ID. Older events may omit the node.
+    const callKey = JSON.stringify([str(data.node), str(data.call_id)]);
     if (type === "run.started") {
       entries.push({ kind: "start", key, workspace: str(data.workspace) });
     } else if (type === "assistant.message") {
@@ -215,7 +217,8 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
       }
     } else if (type === "tool.call") {
       const callId = str(data.call_id);
-      toolIndex.set(callId, entries.length);
+      toolIndex.set(callKey, entries.length);
+      toolIndex.set(JSON.stringify(["", callId]), entries.length);
       entries.push({
         kind: "tool",
         key,
@@ -225,6 +228,7 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
         agentName: str(data.agent_name) || null,
         args: (data.arguments as Record<string, unknown> | undefined) ?? {},
         requiresApproval: Boolean(data.requires_approval),
+        approvalReason: str(data.approval_reason) || undefined,
         autoApproved: Boolean(data.auto_approved),
         preview: str(data.preview) || null,
         decisions: decisionsOf(data.decisions),
@@ -234,19 +238,20 @@ export function buildTimeline(events: readonly RunEvent[]): TimelineEntry[] {
       });
     } else if (type === "approval.requested") {
       const id = str(data.approval_id);
-      approvalToCall.set(id, str(data.call_id));
-      updateTool(str(data.call_id), { approval: { id, state: "pending", reason: null } });
+      const index = toolIndex.get(callKey);
+      if (index !== undefined) approvalToCall.set(id, index);
+      updateTool(index, { approval: { id, state: "pending", reason: null } });
     } else if (type === "approval.decided") {
       const id = str(data.approval_id);
       const state = data.approved ? "approved" : "rejected";
-      updateTool(approvalToCall.get(id) ?? "", {
+      updateTool(approvalToCall.get(id), {
         approval: { id, state, reason: str(data.reason) || null },
       });
     } else if (type === "approval.expired") {
       const id = str(data.approval_id);
-      updateTool(approvalToCall.get(id) ?? "", { approval: { id, state: "expired", reason: null } });
+      updateTool(approvalToCall.get(id), { approval: { id, state: "expired", reason: null } });
     } else if (type === "tool.result") {
-      updateTool(str(data.call_id), {
+      updateTool(toolIndex.get(callKey), {
         result: { ok: Boolean(data.ok), rejected: Boolean(data.rejected), output: str(data.output) },
       });
     } else if (type in END_EVENTS) {

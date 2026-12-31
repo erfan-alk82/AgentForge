@@ -7,6 +7,11 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("ApprovalGate", () => {
+  it("explains why this action needs review", () => {
+    render(<ApprovalGate approvalId="a1" tool="write_file" approvalReason="Protected file" />);
+    expect(screen.getByText("Protected file")).toBeInTheDocument();
+  });
+
   it("shows project memory warnings for the file", () => {
     render(
       <ApprovalGate

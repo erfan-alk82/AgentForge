@@ -80,11 +80,12 @@ describe("ApprovalsView", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("shows each request with its task, agent and what will happen", async () => {
-    mockServer([[COMMAND, WRITE]]);
+    mockServer([[{ ...COMMAND, approval_reason: "Manual review required" }, WRITE]]);
     render(<ApprovalsView />);
 
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText("Manual review required")).toBeInTheDocument();
     expect(within(rows[0]).getByText("$ npm test")).toBeInTheDocument();
     expect(within(rows[0]).getByRole("link", { name: /task a1/i })).toHaveAttribute("href", "#/runs/run-a1");
     expect(within(rows[1]).getByText("hello")).toBeInTheDocument();

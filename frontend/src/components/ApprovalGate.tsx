@@ -6,6 +6,7 @@ import { MemoryWarnings } from "./MemoryWarnings";
 
 type Props = {
   approvalId: string;
+  approvalReason?: string;
   tool: string;
   /** Recorded decisions about the file being changed (workspace memory). */
   decisions?: readonly Decision[];
@@ -27,7 +28,7 @@ const PROMPTS: Record<string, string> = {
  * scrolled into view and announced instead; the A / R shortcuts only work once
  * the user has deliberately moved focus into the gate.
  */
-export function ApprovalGate({ approvalId, tool, decisions = [], warnings = [] }: Props) {
+export function ApprovalGate({ approvalId, tool, approvalReason, decisions = [], warnings = [] }: Props) {
   const id = useId();
   const gateRef = useRef<HTMLDivElement>(null);
   const [reason, setReason] = useState("");
@@ -79,7 +80,7 @@ export function ApprovalGate({ approvalId, tool, decisions = [], warnings = [] }
         <ShieldAlert size={16} aria-hidden /> Approval needed
       </p>
       <p className="gate__hint" id={`${id}-hint`}>
-        {prompt} Review it above, then decide.
+        {prompt} {approvalReason && <strong>{approvalReason} </strong>}Review it above, then decide.
       </p>
       {decisions.length > 0 && (
         <div className="gate__decisions">
