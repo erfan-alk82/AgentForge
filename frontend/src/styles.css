@@ -1086,6 +1086,11 @@ details.output > summary:hover {
   background: var(--danger-bg);
 }
 
+.result--paused {
+  border-color: var(--gate-border);
+  background: var(--gate-bg);
+}
+
 .result--cancelled {
   border-color: var(--border-strong);
   background: var(--surface-2);
