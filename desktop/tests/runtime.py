@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import subprocess
@@ -5,8 +6,10 @@ import tempfile
 from pathlib import Path
 
 import httpx
+import agentforge
 
 root = Path(__file__).resolve().parents[1]
+assert agentforge.__version__ == json.loads((root / "tauri.conf.json").read_text())["version"]
 python = root / "payload/runtime" / ("python.exe" if os.name == "nt" else "bin/python3")
 cmd = [python, "-I", "-B", root / "server.py"]
 with tempfile.TemporaryDirectory() as tmp:
