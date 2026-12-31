@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from agentforge import prototypes, run_marks
+from agentforge import prototypes, run_marks, run_permissions
 from agentforge.acceptance import TEST_TASK_TITLE
 from agentforge.agent.roles import extract_json
 from agentforge.agent.run_manager import RunManager
@@ -136,6 +136,7 @@ class SpecService:
                 root,
                 RunMode.SINGLE,
                 provider_id=spec.provider_id,
+                permissions=await run_permissions.resolve(self._storage, None),
                 context=document(spec),
                 verify=False,  # thrown away, never reviewed or published
                 private_source=await run_marks.private_spec(self._storage, spec.id),
