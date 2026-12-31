@@ -282,12 +282,12 @@ export function AgentsView({ providers }: Props) {
               return (
                 <li key={agent.id} className="agent-tile" data-role={agent.role}>
                   <div className="agent-tile__head">
-                    <span className="agent-badge" data-agent={agent.role}>
+                    <span dir="auto" className="agent-badge" data-agent={agent.role}>
                       {ROLE_LABEL[agent.role]}
                     </span>
-                    <h2 className="agent-tile__name">{agent.name}</h2>
+                    <h2 dir="auto" className="agent-tile__name">{agent.name}</h2>
                   </div>
-                  <p className="agent-tile__desc">
+                  <p dir="auto" className="agent-tile__desc">
                     {agent.description || agent.instructions || "No description."}
                   </p>
                   <div className="agent-tile__facts">

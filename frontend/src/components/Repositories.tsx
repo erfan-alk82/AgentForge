@@ -118,7 +118,7 @@ function RepositoryRow({ repo }: { repo: ConnectedRepo }) {
         <span className="repo-row__facts">{facts.join(" · ")}</span>
         {why && <span className="repo-row__why">{why}</span>}
       </div>
-      <span className="badge" data-status={state.tone}>
+      <span dir="auto" className="badge" data-status={state.tone}>
         {state.label}
       </span>
       <ChevronRight size={18} className="repo-row__go" aria-hidden />

@@ -12,7 +12,7 @@ export function SkillFindings({ findings }: { findings: readonly SkillFinding[] 
     <ul className="skill-findings">
       {findings.map((f, index) => (
         <li key={`${index}-${f.excerpt}`} data-severity={f.severity}>
-          <span className="tag">{LABEL[f.severity]}</span>{" "}
+          <span dir="auto" className="tag">{LABEL[f.severity]}</span>{" "}
           {f.skill && <strong>{f.skill}: </strong>}
           {f.reason}
           <code>{f.excerpt}</code>

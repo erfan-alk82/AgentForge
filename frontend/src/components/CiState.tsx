@@ -17,17 +17,17 @@ export function CiState({ ci }: { ci: CiSummary }) {
   const failed = ci.checks.filter((check) => check.outcome === "failed");
   return (
     <p className="provider-row__meta">
-      <span className="badge" data-status={tone}>
+      <span dir="auto" className="badge" data-status={tone}>
         {label}
       </span>
-      {ci.detail && ci.status !== "passed" && <span>{ci.detail}</span>}
+      {ci.detail && ci.status !== "passed" && <span dir="auto">{ci.detail}</span>}
       {failed.map((check) =>
         check.url.startsWith("https://") ? (
-          <a key={check.url} href={check.url} target="_blank" rel="noreferrer">
+          <a dir="auto" key={check.url} href={check.url} target="_blank" rel="noreferrer">
             {check.name}
           </a>
         ) : (
-          <span key={check.name}>{check.name}</span>
+          <span dir="auto" key={check.name}>{check.name}</span>
         ),
       )}
       {ci.fix_run_id && <a href={routeHref.run(ci.fix_run_id)}>Open the fix</a>}

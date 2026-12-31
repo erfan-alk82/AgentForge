@@ -30,7 +30,7 @@ export function SpecRecord({ spec }: { spec: Spec }) {
           <ul>
             {spec.feedback.map((note, index) => (
               <li key={index} data-depth={0}>
-                <span>{note}</span>
+                <span dir="auto">{note}</span>
               </li>
             ))}
           </ul>

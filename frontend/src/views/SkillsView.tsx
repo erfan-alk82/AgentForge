@@ -193,8 +193,8 @@ export function SkillsView() {
                   <div className="skill-row__main">
                     <div className="skill-row__name">
                       <Sparkles size={14} aria-hidden />
-                      <span className="skill-row__title">{skill.name}</span>
-                      <span className={skill.source === "custom" ? "tag" : "tag tag--accent"}>
+                      <span dir="auto" className="skill-row__title">{skill.name}</span>
+                      <span dir="auto" className={skill.source === "custom" ? "tag" : "tag tag--accent"}>
                         {sourceName(skill.source)}
                       </span>
                       {skill.pinned && (
@@ -204,7 +204,7 @@ export function SkillsView() {
                       )}
                       {update && <span className="tag tag--update">Update available</span>}
                     </div>
-                    <p className="skill-row__desc">{skill.description}</p>
+                    <p dir="auto" className="skill-row__desc">{skill.description}</p>
                     <p className="field__hint">
                       {users.length ? `Default for ${users.join(", ")}` : "Not on any agent"}
                       {skill.license && ` · ${skill.license}`}
@@ -411,7 +411,7 @@ function SkillEditor({
       }
     >
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}

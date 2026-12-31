@@ -27,7 +27,7 @@ export function SpecSignOffs() {
           onClick={() => rememberSpec(spec.id)}
         >
           <FileText size={18} aria-hidden />
-          <span className="attention__text">{spec.title}</span>
+          <span dir="auto" className="attention__text">{spec.title}</span>
           <span className="attention__action">
             Review <ArrowRight size={16} aria-hidden />
           </span>

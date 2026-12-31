@@ -62,7 +62,7 @@ export function AgentTemplates({ templates, onAdded }: Props) {
             <div className="template__text">
               <h3 className="template__name">
                 {template.name}
-                <span className="agent-badge" data-agent={template.role}>
+                <span dir="auto" className="agent-badge" data-agent={template.role}>
                   {ROLE_LABEL[template.role]}
                 </span>
                 {template.read_only && (
@@ -71,7 +71,7 @@ export function AgentTemplates({ templates, onAdded }: Props) {
                   </span>
                 )}
               </h3>
-              <p className="template__desc">{template.description}</p>
+              <p dir="auto" className="template__desc">{template.description}</p>
               <p className="template__meta">
                 {template.tools.length} tools · max {template.max_steps} turns
                 {template.suggested_skills.length > 0 && (

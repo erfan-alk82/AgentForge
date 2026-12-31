@@ -250,12 +250,12 @@ export function MarketplacePanel({ installed, onPreview }: PanelProps) {
                         setOpening(null);
                       }}
                     >
-                      <span className="catalog-item__name">{skill.name}</span>
+                      <span dir="auto" className="catalog-item__name">{skill.name}</span>
                       {skill.description && (
-                        <span className="catalog-item__desc">{skill.description}</span>
+                        <span dir="auto" className="catalog-item__desc">{skill.description}</span>
                       )}
                       <span className="catalog-item__meta">
-                        <span className="tag">{names[skill.source] ?? skill.source}</span>
+                        <span dir="auto" className="tag">{names[skill.source] ?? skill.source}</span>
                         {skill.tags.slice(0, 2).map((t) => (
                           <span key={t} className="tag tag--topic">
                             {t}
@@ -390,7 +390,7 @@ export function PreviewDrawer({
       }
     >
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}
@@ -399,7 +399,7 @@ export function PreviewDrawer({
           <dl className="skill-meta">
             <div>
               <dt>Source</dt>
-              <dd>{sourceName}</dd>
+              <dd dir="auto">{sourceName}</dd>
             </div>
             <div>
               <dt>Author</dt>
@@ -431,7 +431,7 @@ export function PreviewDrawer({
                 aria-describedby={`${id}-pin-hint`}
                 onChange={(e) => setPin(e.target.value)}
               />
-              <p id={`${id}-pin-hint`} className={pinError ? "field__error" : "field__hint"}>
+              <p dir="auto" id={`${id}-pin-hint`} className={pinError ? "field__error" : "field__hint"}>
                 {pinError ??
                   "Empty installs the latest and offers updates. A pinned skill stays at that version until you update it."}
               </p>

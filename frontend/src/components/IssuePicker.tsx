@@ -86,7 +86,7 @@ export function IssuePicker({ issues, onChange }: Props) {
             </button>
           </div>
           {error && (
-            <span className="field__error" id={`${id}-error`} role="alert">
+            <span dir="auto" className="field__error" id={`${id}-error`} role="alert">
               {error}
             </span>
           )}

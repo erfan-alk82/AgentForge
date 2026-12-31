@@ -111,8 +111,8 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
         aria-describedby={`${id}-${key}-hint`}
         onChange={(e) => change({ [key]: e.target.checked })}
       />
-      <span className="check__label">{label}</span>
-      <span className="check__hint" id={`${id}-${key}-hint`}>
+      <span dir="auto" className="check__label">{label}</span>
+      <span dir="auto" className="check__hint" id={`${id}-${key}-hint`}>
         {hint}
       </span>
     </label>
@@ -198,7 +198,7 @@ export function FinishDrawer({ runId, parentId, onClose, onDone }: Props) {
         />
       )}
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}
@@ -239,7 +239,7 @@ function Replies({ threads, replies, onChange }: RepliesProps) {
           <label className="field__label" htmlFor={`${id}-${thread.id}`}>
             Reply to {thread.comments[0]?.author} on {thread.path}
           </label>
-          <p className="field__hint github-text" id={`${id}-${thread.id}-said`}>
+          <p dir="auto" className="field__hint github-text" id={`${id}-${thread.id}-said`}>
             {thread.comments[0]?.body}
           </p>
           <textarea

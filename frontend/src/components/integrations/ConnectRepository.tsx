@@ -110,7 +110,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
       footer={
         <>
           {error && (
-            <p className="field__error drawer-error" role="alert">
+            <p dir="auto" className="field__error drawer-error" role="alert">
               {error}
             </p>
           )}
@@ -154,7 +154,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
               {repoProblem}
             </span>
           )}
-          <span className="field__hint" id={`${id}-repo-hint`} role="status">
+          <span dir="auto" className="field__hint" id={`${id}-repo-hint`} role="status">
             {available.error && !available.data
               ? `Your repositories could not be listed (${available.error}) Type the name instead.`
               : available.data
@@ -196,7 +196,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
             aria-describedby={`${id}-ws-hint`}
             onChange={setChoice}
           />
-          <span className="field__hint" id={`${id}-ws-hint`}>
+          <span dir="auto" className="field__hint" id={`${id}-ws-hint`}>
             {choice === null && isSuggested
               ? "This workspace is already a clone of it."
               : workspace
@@ -221,7 +221,7 @@ export function ConnectRepository({ connected, onClose, onDone }: Props) {
               }}
             />
             {problem?.field === "parent" && (
-              <span className="field__error" id={`${id}-parent-error`} role="alert">
+              <span dir="auto" className="field__error" id={`${id}-parent-error`} role="alert">
                 {problem.text}
               </span>
             )}

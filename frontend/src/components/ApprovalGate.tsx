@@ -80,7 +80,7 @@ export function ApprovalGate({ approvalId, tool, approvalReason, decisions = [],
         <ShieldAlert size={16} aria-hidden /> Approval needed
       </p>
       <p className="gate__hint" id={`${id}-hint`}>
-        {prompt} {approvalReason && <strong>{approvalReason} </strong>}Review it above, then decide.
+        {prompt} {approvalReason && <strong dir="auto">{approvalReason} </strong>}Review it above, then decide.
       </p>
       {decisions.length > 0 && (
         <div className="gate__decisions">
@@ -91,7 +91,7 @@ export function ApprovalGate({ approvalId, tool, approvalReason, decisions = [],
           <ul>
             {decisions.map((d) => (
               <li key={d.id}>
-                <strong>{d.title}</strong>
+                <strong dir="auto">{d.title}</strong>
                 {d.body && <span> — {d.body}</span>}
               </li>
             ))}
@@ -100,7 +100,7 @@ export function ApprovalGate({ approvalId, tool, approvalReason, decisions = [],
       )}
       <MemoryWarnings warnings={warnings} />
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}

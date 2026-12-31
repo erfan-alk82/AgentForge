@@ -10,7 +10,7 @@ export function PackageNeeds({ missing }: { missing?: PackageNeed[] }) {
         <ul>
           {missing.map((need) => (
             <li key={`${need.kind}-${need.name}`}>
-              {need.kind} <strong>{need.name}</strong>: {need.detail}
+              {need.kind} <strong dir="auto">{need.name}</strong>: {need.detail}
             </li>
           ))}
         </ul>

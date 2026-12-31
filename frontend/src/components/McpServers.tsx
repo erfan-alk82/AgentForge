@@ -122,7 +122,7 @@ function ProjectmemPreset({
           )}
         </span>
         {error && (
-          <span className="field__error" role="alert">
+          <span dir="auto" className="field__error" role="alert">
             {error}
           </span>
         )}

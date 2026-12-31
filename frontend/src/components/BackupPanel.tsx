@@ -62,7 +62,7 @@ function BackupSection() {
       <div className="split__body panel stack">
         {!state && !stored.error && <LoadingState label="Loading backups…" />}
         {!state && stored.error && <LoadError message={stored.error} onRetry={stored.reload} />}
-        {state && !state.supported && <p>{state.reason}</p>}
+        {state && !state.supported && <p dir="auto">{state.reason}</p>}
         {state?.supported && (
           <>
             <LastBackup state={state} />
@@ -78,7 +78,7 @@ function BackupSection() {
               </button>
             </div>
             {error && (
-              <p className="field__error" role="alert">
+              <p dir="auto" className="field__error" role="alert">
                 {error}
               </p>
             )}
@@ -187,7 +187,7 @@ function ScheduleForm({
         </span>
       </label>
       {error && (
-        <p className="field__error" role="alert">
+        <p dir="auto" className="field__error" role="alert">
           {error}
         </p>
       )}

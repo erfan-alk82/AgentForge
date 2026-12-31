@@ -59,10 +59,10 @@ function AgentNode({ id, data, selected }: NodeProps<AgentFlowNode>) {
         <span className="flow-node__step" aria-hidden>
           {data.step}
         </span>
-        <span className="agent-badge" data-agent={role}>
+        <span dir="auto" className="agent-badge" data-agent={role}>
           {data.role ? ROLE_LABEL[data.role] : "?"}
         </span>
-        <span className="flow-node__name">{data.agentName}</span>
+        <span dir="auto" className="flow-node__name">{data.agentName}</span>
         {data.activity === "working" && <Loader2 className="spin" size={14} aria-hidden />}
         {data.activity === "done" && <Check size={14} aria-hidden className="flow-node__done" />}
         {data.activity === "stopped" && <X size={14} aria-hidden className="flow-node__stopped" />}

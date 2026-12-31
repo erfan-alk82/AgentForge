@@ -42,7 +42,7 @@ export function MonitoringView() {
       {summary.data && summary.data.pending_approvals > 0 && (
         <a className="attention" href={routeHref.approvals}>
           <ShieldAlert size={18} aria-hidden />
-          <span className="attention__text">
+          <span dir="auto" className="attention__text">
             {summary.data.pending_approvals === 1
               ? "1 action is waiting for your approval"
               : `${summary.data.pending_approvals} actions are waiting for your approval`}
@@ -100,9 +100,9 @@ function SummaryPanel({ data }: { data: MonitoringSummary }) {
       <ul className="tiles" aria-label="Totals">
         {tiles.map((tile) => (
           <li key={tile.label} className="tile">
-            <span className="tile__label">{tile.label}</span>
+            <span dir="auto" className="tile__label">{tile.label}</span>
             <span className="tile__value">{tile.value}</span>
-            <span className="tile__note">{tile.note}</span>
+            <span dir="auto" className="tile__note">{tile.note}</span>
           </li>
         ))}
       </ul>
@@ -127,7 +127,7 @@ function SummaryPanel({ data }: { data: MonitoringSummary }) {
               <tbody>
                 {data.by_provider.map((row) => (
                   <tr key={row.provider_id ?? row.name}>
-                    <th scope="row">
+                    <th dir="auto" scope="row">
                       {modelLabel(row.name, row.model)}
                     </th>
                     <td>{row.runs}</td>
@@ -150,7 +150,7 @@ function SummaryPanel({ data }: { data: MonitoringSummary }) {
               <li key={f.id} className="provider-row">
                 <a className="failure" href={routeHref.run(f.id)}>
                   <AlertTriangle size={14} aria-hidden />
-                  <span className="failure__task">{firstLine(f.task)}</span>
+                  <span dir="auto" className="failure__task">{firstLine(f.task)}</span>
                   <span className="field__hint">{f.error ?? "Unknown error"} · {relativeTime(f.at)}</span>
                 </a>
               </li>
@@ -194,7 +194,7 @@ function ActivityChart({ activity }: { activity: MonitoringSummary["activity"] }
           <span>{activity.at(-1)?.day.slice(5)}</span>
         </div>
       </div>
-      <p className="chart__readout" aria-live="polite">
+      <p dir="auto" className="chart__readout" aria-live="polite">
         {shown
           ? `${shown.day}: ${shown.runs} tasks · ${shown.failed} failed · ${formatTokens(shown.tokens)} tokens`
           : "Hover or focus a day for details."}
@@ -242,13 +242,13 @@ function Meter({ label, icon, percent, detail }: { label: string; icon: React.Re
           {icon} {label}
         </span>
         <span className="meter__value">
-          {percent.toFixed(0)}% <span className="meter__state">{LEVEL_LABEL[state]}</span>
+          {percent.toFixed(0)}% <span dir="auto" className="meter__state">{LEVEL_LABEL[state]}</span>
         </span>
       </div>
       <div className="meter__track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label={label}>
         <span className="meter__fill" style={{ width: `${Math.min(100, percent)}%` }} />
       </div>
-      <span className="tile__note">{detail}</span>
+      <span dir="auto" className="tile__note">{detail}</span>
     </div>
   );
 }

@@ -108,7 +108,7 @@ function ReviewDrawer({ runId, onClose }: { runId: string; onClose: () => void }
         </>
       )}
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}
@@ -161,11 +161,11 @@ function Verdicts({ review, onRefresh }: { review: PullReview; onRefresh: () => 
               <li key={index} className="talk__item">
                 <p className="talk__head">
                   <strong>{verdict.author}</strong>
-                  <span className="badge" data-status={tone}>
+                  <span dir="auto" className="badge" data-status={tone}>
                     {label}
                   </span>
                 </p>
-                {verdict.body && <p className="github-text">{verdict.body}</p>}
+                {verdict.body && <p dir="auto" className="github-text">{verdict.body}</p>}
               </li>
             );
           })}
@@ -208,7 +208,7 @@ function Thread({ thread, isChosen, onToggle }: ThreadProps) {
       {thread.comments.map((said, index) => (
         <div key={index} className="thread__said">
           <strong>{said.author}</strong>
-          <p className="github-text">{said.body}</p>
+          <p dir="auto" className="github-text">{said.body}</p>
         </div>
       ))}
     </div>

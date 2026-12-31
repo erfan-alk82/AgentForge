@@ -68,7 +68,7 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
           aria-describedby={`${id}-kind-hint`}
           onChange={(next) => set("kind", next as MemoryKind)}
         />
-        <span className="field__hint" id={`${id}-kind-hint`}>
+        <span dir="auto" className="field__hint" id={`${id}-kind-hint`}>
           {kindHint}
         </span>
       </div>
@@ -88,7 +88,7 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
           onChange={(e) => set("title", e.target.value)}
         />
         {problems.title && (
-          <span className="field__error" id={`${id}-title-error`}>
+          <span dir="auto" className="field__error" id={`${id}-title-error`}>
             {problems.title}
           </span>
         )}
@@ -132,7 +132,7 @@ export function MemoryForm({ draft, onChange, showProblems }: Props) {
           whenever they change one of its files.
         </span>
         {problems.paths && (
-          <span className="field__error" id={`${id}-paths-error`}>
+          <span dir="auto" className="field__error" id={`${id}-paths-error`}>
             {problems.paths}
           </span>
         )}

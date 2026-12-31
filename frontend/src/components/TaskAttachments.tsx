@@ -180,7 +180,7 @@ export function TaskAttachments({
       )}
       {error && (
         <div className="attach__failed">
-          <p className="field__error" role="alert">
+          <p dir="auto" className="field__error" role="alert">
             {error}
           </p>
           {failed.length > 0 && (
@@ -205,7 +205,7 @@ export function TaskAttachments({
                   </span>
                 )}
                 <span className="upload__info">
-                  <span className="upload__name" title={u.name}>
+                  <span dir="auto" className="upload__name" title={u.name}>
                     {u.name}
                   </span>
                   <span className="upload__meta">
@@ -246,7 +246,7 @@ export function TaskAttachments({
           {contextIds.map((id) => (
             <li key={`c-${id}`} className="attach-chip attach-chip--context">
               <Link2 size={13} aria-hidden />
-              <span className="attach-chip__label">{firstLine(taskOf(id))}</span>
+              <span dir="auto" className="attach-chip__label">{firstLine(taskOf(id))}</span>
               <button
                 type="button"
                 className="attach-chip__remove"
@@ -385,7 +385,7 @@ function WorkspaceFilesDrawer({
         <ClearButton value={query} onClear={() => setQuery("")} />
       </div>
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}
@@ -425,7 +425,7 @@ function WorkspaceFilesDrawer({
                   <li key={entry.path}>
                     <button type="button" className="file-row" onClick={() => setPath(entry.path)}>
                       <Folder size={14} aria-hidden className="file-row__dir" />
-                      <span className="file-row__name">{entry.name}</span>
+                      <span dir="auto" className="file-row__name">{entry.name}</span>
                       <ChevronRight size={14} aria-hidden />
                     </button>
                   </li>

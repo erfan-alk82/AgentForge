@@ -584,8 +584,8 @@ function SkillPicker({
                   onChange(isOn ? value.filter((v) => v !== skill.id) : [...value, skill.id])
                 }
               />
-              <span className="check__label">{skill.name}</span>
-              <span className="check__hint">{skill.description}</span>
+              <span dir="auto" className="check__label">{skill.name}</span>
+              <span dir="auto" className="check__hint">{skill.description}</span>
             </label>
           );
         })}

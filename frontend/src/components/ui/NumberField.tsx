@@ -35,7 +35,7 @@ export function NumberField({
   const problem = wasLeft && !isFine ? numberProblem(value, { min, max }) : null;
   return (
     <div className="field number-field">
-      <label className="field__label" htmlFor={id}>
+      <label dir="auto" className="field__label" htmlFor={id}>
         {label}
       </label>
       <input
@@ -55,7 +55,7 @@ export function NumberField({
         }
       />
       {(problem || hint) && (
-        <span
+        <span dir="auto"
           id={`${id}-note`}
           className={problem ? "field__error" : "field__hint"}
           role={problem ? "alert" : undefined}

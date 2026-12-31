@@ -43,7 +43,7 @@ export function Questions({
         const isMissing = wasTried && !answers[index].trim();
         return (
           <div className="field spec-question" key={index}>
-            <label className="field__label" htmlFor={`${id}-${index}`}>
+            <label dir="auto" className="field__label" htmlFor={`${id}-${index}`}>
               {question.text}
             </label>
             {question.choices.length > 0 && (

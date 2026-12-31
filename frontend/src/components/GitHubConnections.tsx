@@ -90,7 +90,7 @@ export function GitHubConnections() {
       <summary>More connections and GitHub App</summary>
       <div className="stack">
         {error && (
-          <div className="notice notice--error" role="alert">
+          <div dir="auto" className="notice notice--error" role="alert">
             {error}
           </div>
         )}
@@ -252,7 +252,7 @@ function Webhook() {
         JSON and the same secret. {state.data?.enabled ? "They are on." : "They are off."}
       </p>
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}

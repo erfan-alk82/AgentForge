@@ -63,7 +63,7 @@ export function AgentModelSettings(props: Props) {
         <div className="form-grid">
           {numbers.map((field) => (
             <div className="field" key={field.key}>
-              <label className="field__label" htmlFor={`${id}-${field.key}`}>
+              <label dir="auto" className="field__label" htmlFor={`${id}-${field.key}`}>
                 {field.label}
               </label>
               <input

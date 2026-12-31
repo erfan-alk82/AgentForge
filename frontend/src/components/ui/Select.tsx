@@ -238,7 +238,7 @@ export function Select({
         onClick={() => (isOpen ? closeMenu() : openMenu())}
         onKeyDown={handleKeyDown}
       >
-        <span className="select-trigger__value">{selected?.label ?? placeholder}</span>
+        <span dir="auto" className="select-trigger__value">{selected?.label ?? placeholder}</span>
         <ChevronDown size={16} aria-hidden className="select-trigger__chevron" />
       </button>
 
@@ -276,7 +276,7 @@ export function Select({
                   onMouseEnter={() => !option.disabled && setActiveIndex(index)}
                   onClick={() => commit(index)}
                 >
-                  <span className="select-menu__label">{option.label}</span>
+                  <span dir="auto" className="select-menu__label">{option.label}</span>
                   {isSelected && <Check size={14} aria-hidden className="select-menu__check" />}
                 </li>
               );

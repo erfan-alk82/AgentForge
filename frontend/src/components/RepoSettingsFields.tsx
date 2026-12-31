@@ -45,17 +45,17 @@ function Field({ id, label, hint, error, children }: FieldProps) {
   const described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
   return (
     <div className="field">
-      <label className="field__label" htmlFor={id}>
+      <label dir="auto" className="field__label" htmlFor={id}>
         {label}
       </label>
       {children(described || undefined)}
       {error && (
-        <span className="field__error" id={`${id}-error`} role="alert">
+        <span dir="auto" className="field__error" id={`${id}-error`} role="alert">
           {error}
         </span>
       )}
       {hint && (
-        <span className="field__hint" id={`${id}-hint`}>
+        <span dir="auto" className="field__hint" id={`${id}-hint`}>
           {hint}
         </span>
       )}
@@ -77,7 +77,7 @@ export function SettingsGroup({
   return (
     <section className="split repo-group" aria-labelledby={id}>
       <div className="split__intro">
-        <h3 className="panel__title" id={id}>
+        <h3 dir="auto" className="panel__title" id={id}>
           {title}
         </h3>
         {about && <p className="field__hint">{about}</p>}

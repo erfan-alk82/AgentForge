@@ -82,7 +82,7 @@ export function ReviewPull({ repo }: { repo: string }) {
         </div>
       </form>
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}

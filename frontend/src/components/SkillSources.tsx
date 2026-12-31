@@ -193,7 +193,7 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
           />
         </div>
         <div className="field">
-          <label className="field__label" htmlFor={`${id}-location`}>
+          <label dir="auto" className="field__label" htmlFor={`${id}-location`}>
             {kind === "github" ? "Repository" : kind === "folder" ? "Folder" : "Index URL"}
           </label>
           <input
@@ -205,7 +205,7 @@ export function SkillSources({ isOpen, sources, onClose, onChanged }: Props) {
             onChange={(e) => setLocation(e.target.value)}
             aria-describedby={`${id}-location-hint`}
           />
-          <span className="field__hint" id={`${id}-location-hint`}>
+          <span dir="auto" className="field__hint" id={`${id}-location-hint`}>
             {spec.hint}
           </span>
         </div>

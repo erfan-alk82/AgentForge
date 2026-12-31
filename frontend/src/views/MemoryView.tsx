@@ -165,10 +165,10 @@ export function MemoryView({ workspaces }: Props) {
                       className="memory-waiting__open"
                       onClick={() => setOpenId(item.id)}
                     >
-                      <span className="memory-kind" data-kind={item.kind}>
+                      <span dir="auto" className="memory-kind" data-kind={item.kind}>
                         {KIND_LABEL[item.kind]}
                       </span>
-                      <span className="memory-waiting__name">{item.title}</span>
+                      <span dir="auto" className="memory-waiting__name">{item.title}</span>
                       <span className="field__hint">from {sourceLabel(item.source)}</span>
                     </button>
                     <span className="memory-waiting__actions">
@@ -247,7 +247,7 @@ export function MemoryView({ workspaces }: Props) {
               </div>
 
               {error && (
-                <p className="notice notice--error" role="alert">
+                <p dir="auto" className="notice notice--error" role="alert">
                   {error}
                 </p>
               )}
@@ -292,24 +292,24 @@ export function MemoryView({ workspaces }: Props) {
 function MemoryRow({ item, onOpen }: { item: MemoryItem; onOpen: () => void }) {
   return (
     <button type="button" className="memory-row" onClick={onOpen}>
-      <span className="memory-kind" data-kind={item.kind}>
+      <span dir="auto" className="memory-kind" data-kind={item.kind}>
         {KIND_LABEL[item.kind]}
       </span>
       <span className="memory-row__main">
         <span className="memory-row__title">
-          <span>{item.title}</span>
+          <span dir="auto">{item.title}</span>
           {item.status !== "active" && (
-            <span className="memory-status" data-status={item.status}>
+            <span dir="auto" className="memory-status" data-status={item.status}>
               {STATUS_LABEL[item.status]}
             </span>
           )}
         </span>
-        {item.body && <span className="memory-row__body">{item.body}</span>}
+        {item.body && <span dir="auto" className="memory-row__body">{item.body}</span>}
         <span className="memory-row__meta">
-          <span>{sourceLabel(item.source)}</span>
+          <span dir="auto">{sourceLabel(item.source)}</span>
           {item.author && <span>by {item.author}</span>}
           {item.shared && <span className="tag">Shared</span>}
-          <span title={`${Math.round(item.confidence * 100)}% confidence`}>
+          <span dir="auto" title={`${Math.round(item.confidence * 100)}% confidence`}>
             {confidenceLabel(item.confidence)}
           </span>
           {item.paths.length > 0 && <span className="mono">{item.paths.join(", ")}</span>}

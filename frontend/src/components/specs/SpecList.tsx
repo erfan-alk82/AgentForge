@@ -36,10 +36,10 @@ export function SpecList({
                     aria-current={spec.id === selectedId ? "true" : undefined}
                     onClick={() => onSelect(spec.id)}
                   >
-                    <span className="spec-row__name">{spec.title}</span>
+                    <span dir="auto" className="spec-row__name">{spec.title}</span>
                     <span className="spec-row__meta">
                       {spec.status !== "approved" && (
-                        <span className="badge" data-status={status.tone}>
+                        <span dir="auto" className="badge" data-status={status.tone}>
                           {status.label}
                         </span>
                       )}

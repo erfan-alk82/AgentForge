@@ -34,14 +34,14 @@ export function ProviderLimitsFields({ draft, onChange, error, isPriced }: Props
             </p>
           )}
           {error && (
-            <p className="field__error" role="alert" tabIndex={-1}>
+            <p dir="auto" className="field__error" role="alert" tabIndex={-1}>
               {error}
             </p>
           )}
           <div className="form-grid">
             {LIMIT_FIELDS.map(({ key, label, hint, whole }) => (
               <div className="field" key={key}>
-                <label className="field__label" htmlFor={`${id}-${key}`}>
+                <label dir="auto" className="field__label" htmlFor={`${id}-${key}`}>
                   {label}
                 </label>
                 <input
@@ -53,7 +53,7 @@ export function ProviderLimitsFields({ draft, onChange, error, isPriced }: Props
                   aria-describedby={`${id}-${key}-hint`}
                   onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
                 />
-                <span className="field__hint" id={`${id}-${key}-hint`}>
+                <span dir="auto" className="field__hint" id={`${id}-${key}-hint`}>
                   {hint}
                 </span>
               </div>

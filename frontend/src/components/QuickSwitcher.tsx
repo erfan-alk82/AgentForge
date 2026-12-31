@@ -156,8 +156,8 @@ export function QuickSwitcher({ runs }: { runs: readonly Run[] }) {
                 ) : (
                   <Search size={16} aria-hidden />
                 )}
-                <span className="quick__label">{option.label}</span>
-                <span className="quick__detail">{option.detail}</span>
+                <span dir="auto" className="quick__label">{option.label}</span>
+                <span dir="auto" className="quick__detail">{option.detail}</span>
               </li>
             ))}
           </ul>

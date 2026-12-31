@@ -71,7 +71,7 @@ export function SkillPublish({ skill, onClose }: Props) {
 
   const field = (key: "repo" | "branch" | "path", label: string, placeholder: string) => (
     <div className="field">
-      <label className="field__label" htmlFor={`${id}-${key}`}>
+      <label dir="auto" className="field__label" htmlFor={`${id}-${key}`}>
         {label}
       </label>
       <input
@@ -84,7 +84,7 @@ export function SkillPublish({ skill, onClose }: Props) {
         onChange={(e) => setTarget({ ...target, [key]: e.target.value })}
       />
       {errors[key] && (
-        <p id={`${id}-${key}-error`} className="field__error">
+        <p dir="auto" id={`${id}-${key}-error`} className="field__error">
           {errors[key]}
         </p>
       )}
@@ -119,7 +119,7 @@ export function SkillPublish({ skill, onClose }: Props) {
         </p>
       )}
       {error && (
-        <p className="notice notice--error" role="alert">
+        <p dir="auto" className="notice notice--error" role="alert">
           {error}
         </p>
       )}

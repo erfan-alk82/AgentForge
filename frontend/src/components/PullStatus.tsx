@@ -74,7 +74,7 @@ export function PullStatus({ runId }: { runId: string }) {
         </button>
       )}
       {message && (
-        <span className="field__error" role="alert">
+        <span dir="auto" className="field__error" role="alert">
           {message}
         </span>
       )}

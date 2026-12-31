@@ -144,7 +144,7 @@ function Evals({ agent, cases, providers, onClose }: Props & { agent: Agent; cas
               <li key={r.name} data-passed={r.passed}>
                 {r.passed ? <CheckCircle2 size={15} aria-hidden /> : <XCircle size={15} aria-hidden />}
                 <span>
-                  <strong>{r.name}</strong> {r.detail}
+                  <strong dir="auto">{r.name}</strong> {r.detail}
                 </span>
               </li>
             ))}
@@ -188,7 +188,7 @@ function Evals({ agent, cases, providers, onClose }: Props & { agent: Agent; cas
         </div>
       )}
       {error && (
-        <div className="notice notice--error" role="alert">
+        <div dir="auto" className="notice notice--error" role="alert">
           {error}
         </div>
       )}
@@ -209,7 +209,7 @@ function TestFields({ number, draft, showsMissing, onChange, onRemove }: FieldsP
   const isMissing = (value: string) => showsMissing && !value.trim();
   const area = (key: "prompt" | "expect" | "reject", label: string, rows: number) => (
     <label className="field">
-      <span className="field__label">{label}</span>
+      <span dir="auto" className="field__label">{label}</span>
       <textarea
         className="textarea textarea--short"
         rows={rows}

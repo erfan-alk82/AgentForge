@@ -438,7 +438,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
 
       <div className="studio" data-full={isFull} onKeyDown={onKeyDown}>
         <div className="studio__toolbar" role="toolbar" aria-label="Workflow tools">
-          {isFull && <strong className="studio__name">{draft.name}</strong>}
+          {isFull && <strong dir="auto" className="studio__name">{draft.name}</strong>}
           <div className="studio__group">
             <button type="button" className="tool-btn" onClick={() => setHistory(undo)} disabled={!history.past.length} title="Undo (Ctrl+Z)">
               <Undo2 size={15} aria-hidden /> <span>Undo</span>
@@ -528,8 +528,8 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
                 >
                   <GripVertical size={14} aria-hidden className="palette__grip" />
                   <span className="palette__text">
-                    <span className="palette__name">{agent.name}</span>
-                    <span className="agent-badge" data-agent={agent.role}>
+                    <span dir="auto" className="palette__name">{agent.name}</span>
+                    <span dir="auto" className="agent-badge" data-agent={agent.role}>
                       {ROLE_LABEL[agent.role]}
                     </span>
                   </span>
@@ -625,7 +625,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
             return (
               <li key={nodeId} className="wf-order__item">
                 <button type="button" className="wf-order__step" onClick={() => setEditingId(nodeId)}>
-                  <strong>{agentName(node)}</strong>
+                  <strong dir="auto">{agentName(node)}</strong>
                   <span className="wf-order__job">{node.job || "No job described yet"}</span>
                 </button>
                 {next.length > 0 && (
@@ -711,7 +711,7 @@ function Editor({ workflow, agents, providers, onSaved, onDeleted, actions }: Pr
                           disabled={Boolean(problem)}
                           onChange={() => (isOn ? removeEdge(editing.id, other.id) : connect(editing.id, other.id))}
                         />
-                        <span className="check__label">{agentName(other)}</span>
+                        <span dir="auto" className="check__label">{agentName(other)}</span>
                         <span className="check__hint">{problem ?? (other.job || "No job yet")}</span>
                       </label>
                     );

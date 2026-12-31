@@ -114,7 +114,7 @@ export function IssueDrawer(props: Props) {
       {found && (
         <>
           {error && (
-            <div className="notice notice--error" role="alert">
+            <div dir="auto" className="notice notice--error" role="alert">
               {error}
             </div>
           )}
@@ -145,7 +145,7 @@ function IssueText({ issue, workspace }: { issue: IssueDetail; workspace: string
     <>
       {warnings(issue, workspace).map((text) => (
         <div key={text} className="notice">
-          <AlertTriangle size={16} aria-hidden /> <span>{text}</span>
+          <AlertTriangle size={16} aria-hidden /> <span dir="auto">{text}</span>
         </div>
       ))}
       <div className="issue-facts">
@@ -153,7 +153,7 @@ function IssueText({ issue, workspace }: { issue: IssueDetail; workspace: string
           {issue.state === "open" ? "Open" : "Closed"}
         </span>
         {issue.labels.map((label) => (
-          <span key={label} className="tag">
+          <span dir="auto" key={label} className="tag">
             {label}
           </span>
         ))}
@@ -181,9 +181,9 @@ function Said({ author, note, body }: { author: string; note: string; body: stri
   return (
     <li className="talk__item">
       <p className="talk__head">
-        <strong>{author}</strong> <span className="field__hint">{note}</span>
+        <strong>{author}</strong> <span dir="auto" className="field__hint">{note}</span>
       </p>
-      <p className="github-text">{body.trim() || "No description."}</p>
+      <p dir="auto" className="github-text">{body.trim() || "No description."}</p>
     </li>
   );
 }
