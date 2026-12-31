@@ -5,4 +5,3 @@ try {
 } catch (e) {
   // Storage unavailable: follow the system theme.
 }
-if (!("agentForgeNative" in window)) document.documentElement.dataset.web = "";

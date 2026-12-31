@@ -285,16 +285,6 @@ textarea {
   text-decoration: none;
 }
 
-.brand__mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius);
-  background: #1f2a44;
-  color: #f2b53c;
-}
-
 .sidebar__section-label {
   padding: var(--space-4) var(--space-4) var(--space-2);
   font-size: var(--text-xs);

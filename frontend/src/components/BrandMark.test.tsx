@@ -11,9 +11,8 @@ it("keeps the web wordmark accessible and linked to the new task route", () => {
   expect(screen.getByRole("img", { name: "AgentForge" })).toHaveAttribute("src", "/brand/light.svg");
 });
 
-it("leaves the native shell on its existing mark", () => {
+it("uses the same wordmark inside the desktop shell", () => {
   vi.stubGlobal("agentForgeNative", true);
   render(<BrandMark />);
-  expect(screen.getByRole("link", { name: "AgentForge" }).querySelector("svg")).toBeTruthy();
-  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("img", { name: "AgentForge" })).toHaveAttribute("src", "/brand/light.svg");
 });

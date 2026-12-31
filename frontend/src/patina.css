@@ -1,5 +1,5 @@
 /* Follow the existing color-scheme switch, including the system preference. */
-:root[data-web] {
+:root[data-palette="patina"] {
   --bg: light-dark(#f8fafc, #1b2428);
   --surface: light-dark(#ffffff, #2e3b41);
   --surface-2: light-dark(#ecf0f0, #263238);
@@ -25,10 +25,10 @@
   --rail-accent-ink: var(--accent-ink);
 }
 
-:root[data-web] .sidebar {
+:root[data-palette="patina"] .sidebar {
   color-scheme: inherit;
 }
 
-:root[data-web] .nav-item[aria-current="page"] {
+:root[data-palette="patina"] .nav-item[aria-current="page"] {
   color: var(--accent);
 }

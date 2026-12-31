@@ -116,19 +116,11 @@
   color: #1b0c00;
 }
 
-/* ---- Brand mark: hot metal on steel ----------------------------------------- */
+/* ---- Brand ----------------------------------------- */
 
 .brand {
   font-size: 1.0625rem;
   font-weight: 600;
-}
-
-.brand__mark {
-  background: #0a141c;
-  color: #ff9638;
-  box-shadow:
-    inset 0 0 0 1px rgb(255 150 56 / 0.35),
-    inset 0 -8px 12px -8px rgb(255 122 26 / 0.55);
 }
 
 /* ---- Surfaces and controls --------------------------------------------------- */
